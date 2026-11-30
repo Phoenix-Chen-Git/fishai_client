@@ -1,0 +1,1 @@
+import{yH as e}from"./shared-l-p-m-w-8-Cmyvkkhk.js";function t(){return e("claude-ai:project-tag:update")}export{t};

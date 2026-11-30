@@ -1,0 +1,1 @@
+import"./c5cb8177e-CRcMSvnp.js";function e(e){return e.formatMessage({defaultMessage:"Terminal",id:"GE7Vqp"})}function t(t,n,r){return n.name??(r?e(t):t.formatMessage({defaultMessage:"Terminal {n}",id:"dVnXY3"},{n:n.ordinal}))}export{e as n,t as r};

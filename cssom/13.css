@@ -1,0 +1,1 @@
+.footer-column:has(:is(a, button):hover) :is(a, button):not(:hover) { color: var(--muted-as-secondary,var(--cds-text-muted)); }

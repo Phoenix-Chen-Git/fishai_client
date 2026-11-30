@@ -1,0 +1,58 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Settings</title>
+<link rel="stylesheet" href="/_local/common.css"><script src="/_local/common.js"></script>
+<style>body{padding:22px 26px;overflow:auto}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+section{margin-bottom:18px}.prof{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.prof:first-of-type{border-top:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.x{font-size:20px;line-height:1;padding:2px 9px}
+.active-pill{background:var(--accent);color:#fff;font-size:11px;padding:1px 7px;border-radius:99px}</style></head><body>
+<div class="top"><h1>Settings</h1><button class="x" onclick="closeOverlay()" aria-label="Close">×</button></div>
+
+<section class="card"><h2>API keys</h2>
+<p class="muted">Choose which API key the whole app uses (Chat, Design, and Code). Keys are stored locally on this computer only (<code>data/local-settings.json</code>).</p>
+<div id="profiles"></div>
+<div class="row" style="margin-top:10px"><button id="add">+ Add API key</button><span id="effective" class="muted"></span></div>
+<form id="form" hidden style="margin-top:14px;border-top:1px solid var(--line);padding-top:6px">
+<div class="grid"><div><label class="f">Name</label><input id="f-name" placeholder="My relay or Anthropic" required></div>
+<div><label class="f">Type</label><select id="f-type"><option value="relay">Relay / unified API (Bearer token)</option><option value="anthropic">Anthropic API (x-api-key)</option></select></div></div>
+<label class="f">Base URL</label><input id="f-url" placeholder="https://fishapi.kdns.fr">
+<label class="f">API key <span id="f-hint" class="muted"></span></label><input id="f-token" type="password" autocomplete="off" placeholder="paste key">
+<label class="f">Default model (optional)</label><input id="f-model" placeholder="claude-sonnet-5-5-medium">
+<div class="row" style="margin-top:12px"><button class="primary" type="submit">Save</button><button type="button" id="cancel">Cancel</button><span id="msg" class="muted"></span></div></form></section>
+
+<section class="card"><h2>Code agent</h2>
+<label class="f">Default workspace folder</label><input id="ws" placeholder="/Users/you/projects/my-app">
+<label class="row" style="margin-top:10px;gap:8px"><input id="auto" type="checkbox" style="width:auto"> Run file edits and shell commands without asking (off = ask each time)</label>
+<div class="row" style="margin-top:10px"><button id="saveAgent">Save</button></div></section>
+
+<section class="card" id="contact"><h2>Contact the author (Get help)</h2>
+<p class="muted">“Get help” in the account menu emails this address. Leave blank until you are ready to set the author's email.</p>
+<div class="row"><input id="email" type="email" placeholder="author@example.com" class="grow"><button id="saveEmail">Save</button><button id="openMail" type="button">Email now</button></div></section>
+<script>
+let S=null,editing=null;const $=id=>document.getElementById(id);
+async function load(){S=await api('/settings');render()}
+function render(){
+ const envRow=`<div class="prof"><input type="radio" name="act" style="width:auto" ${!S.activeId?'checked':''} data-use="">
+ <div class="grow"><b>Built-in .env default</b> <span class="badge">.env</span>${!S.activeId?' <span class="active-pill">Active</span>':''}
+ <div class="muted">${esc(S.effective.baseUrl)} · key ${S.effective.hasToken?'configured':'missing'}${!S.activeId&&S.effective.model?' · '+esc(S.effective.model):''}</div></div>
+ <button data-test="">Test</button></div>`;
+ const rows=S.profiles.map(p=>`<div class="prof"><input type="radio" name="act" style="width:auto" ${p.id===S.activeId?'checked':''} data-use="${p.id}">
+ <div class="grow"><b>${esc(p.name)}</b> <span class="badge">${p.type}</span>${p.id===S.activeId?' <span class="active-pill">Active</span>':''}
+ <div class="muted">${esc(p.baseUrl||'default URL')} · key ${p.hasToken?esc(p.tokenHint):'missing'}${p.model?' · '+esc(p.model):''}</div></div>
+ <button data-test="${p.id}">Test</button><button data-edit="${p.id}">Edit</button><button class="danger" data-del="${p.id}">Delete</button></div>`).join('');
+ $('profiles').innerHTML=envRow+rows;
+ $('ws').value=S.agent.workspace||'';$('auto').checked=!!S.agent.autoRun;$('email').value=S.authorEmail||'';
+}
+$('profiles').addEventListener('click',async e=>{const t=e.target;
+ try{
+ if('use' in t.dataset){S=await api('/settings/active',{method:'POST',body:{id:t.dataset.use||null}});render();toast('Switched API key')}
+ if(t.dataset.del&&confirm('Delete this API key?')){S=await api('/settings/profiles/'+t.dataset.del,{method:'DELETE'});render()}
+ if(t.dataset.edit)openForm(S.profiles.find(p=>p.id===t.dataset.edit));
+ if('test' in t.dataset){t.textContent='Testing…';const r=await api('/settings/test',{method:'POST',body:{id:t.dataset.test||null}});t.textContent='Test';toast(r.ok?'Connection OK':'Failed: '+(r.message||r.status))}
+ }catch(x){toast(x.message)}});
+function openForm(p){editing=p||null;$('form').hidden=false;$('f-name').value=p?p.name:'Fish API';$('f-type').value=p?p.type:'relay';$('f-url').value=p?p.baseUrl:'https://fishapi.kdns.fr';$('f-token').value='';$('f-model').value=p?p.model:'';$('f-hint').textContent=p&&p.hasToken?'(leave blank to keep '+p.tokenHint+')':'';$('msg').textContent='';$('f-token').focus()}
+$('add').onclick=()=>openForm(null);$('cancel').onclick=()=>$('form').hidden=true;
+$('form').onsubmit=async e=>{e.preventDefault();try{S=await api('/settings/profiles',{method:'POST',body:{id:editing?.id,name:$('f-name').value,type:$('f-type').value,baseUrl:$('f-url').value,token:$('f-token').value,model:$('f-model').value}});$('form').hidden=true;render();toast('Saved')}catch(x){$('msg').textContent=x.message}};
+$('saveAgent').onclick=async()=>{try{S=await api('/settings',{method:'PUT',body:{agent:{workspace:$('ws').value,autoRun:$('auto').checked}}});toast('Saved')}catch(x){toast(x.message)}};
+$('saveEmail').onclick=async()=>{try{S=await api('/settings',{method:'PUT',body:{authorEmail:$('email').value}});toast('Saved')}catch(x){toast(x.message)}};
+$('openMail').onclick=()=>{const addr=($('email').value||S?.authorEmail||'').trim();window.top.location.href='mailto:'+addr+'?subject='+encodeURIComponent('Help request')};
+load().then(()=>{if(location.hash==='#contact'){$('contact').scrollIntoView();$('email').focus()}});
+</script></body></html>

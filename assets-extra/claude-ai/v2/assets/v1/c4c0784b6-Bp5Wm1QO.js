@@ -1,0 +1,1 @@
+import{$a as e}from"./vendor-frame-DIRkt6D3.js";var t=e(void 0);export{t};

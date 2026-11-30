@@ -1,0 +1,8 @@
+.header-menu-panel { animation: 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0s 1 normal none running header-menu-curtain; }
+@keyframes header-menu-curtain { 
+  0% { clip-path: inset(0px 0px 100%); opacity: 0; }
+  100% { clip-path: inset(0px); opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .header-menu-panel { animation: auto ease 0s 1 normal none running none; }
+}

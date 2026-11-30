@@ -1,0 +1,14 @@
+node_modules/
+dist/
+data/
+.env
+.env.*
+!.env.example
+.DS_Store
+playwright-report/
+test-results/
+*.log
+logs/
+page.html
+layout.json
+metadata.json

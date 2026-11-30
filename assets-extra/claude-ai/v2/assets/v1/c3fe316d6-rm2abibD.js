@@ -1,0 +1,1 @@
+import{Yn as e}from"./shared-1-C-qiZHb1.js";import{_wk as t,ot as n}from"./c03935b01-CUuo4mSX.js";function r(e){return e.sourceAttested===!0&&(e.provider===void 0||e.provider==="github")&&t(e)===null}function i(t,r){return!n(t,r)||t.shownArtifact?.sessionId!==r?null:e(t.shownArtifact.url)?.toLowerCase()??null}export{r as _9o,i as t};

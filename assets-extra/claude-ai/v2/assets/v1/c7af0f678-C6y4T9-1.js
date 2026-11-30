@@ -1,0 +1,1 @@
+import{pG as e}from"./shared-l-p-m-w-0-Ct7nQbWv.js";function t(){return e("amber_tributary_client_quality_telemetry_killswitch",!1)!==!0}export{t};

@@ -1,0 +1,1 @@
+import{h_ as e}from"./shared-l-p-m-w-1-BQl9XV16.js";function t(t){return t.current.pathname===t.next.pathname&&e(t.current.search,t.next.search)}export{t};

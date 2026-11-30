@@ -1,0 +1,1 @@
+import{u as e}from"./cf53e1812-pZcyh7n7.js";function t(t){return(t.tileHost?.rootRowWidth(e("chat"))??1/0)>600}export{t};

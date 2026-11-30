@@ -1,0 +1,1 @@
+import{Ha as e}from"./vendor-frame-DIRkt6D3.js";import{J0,J1,J9,K0,K1}from"./shared-frame-1XAIooce.js";import{t}from"./c2d10921b-yEwztU38.js";import{t as n}from"./cf764c2b5-CxqaZjw4.js";function r(r){let $=J9(3),i=J0($,0)?K0($,0,e(n,{})):$[0];return J1($,1,r)?K1($,1,r,e(t,{...r,children:i})):$[2]}export{r as t};

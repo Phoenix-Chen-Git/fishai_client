@@ -1,0 +1,9 @@
+@keyframes navbar-mobile-item-enter { 
+  0% { opacity: 0; transform: translateY(20px); }
+  100% { opacity: 1; transform: translateY(0px); }
+}
+.navbar-mobile-section { animation-duration: 0.3s; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); animation-iteration-count: 1; animation-direction: normal; animation-fill-mode: backwards; animation-play-state: running; animation-name: navbar-mobile-item-enter; animation-timeline: auto; animation-range: normal; animation-delay: calc(.2s + var(--i,0) * 40ms); }
+.navbar-mobile-footer { animation: 0.3s cubic-bezier(0.22, 1, 0.36, 1) 0.3s 1 normal backwards running navbar-mobile-item-enter; }
+@media (prefers-reduced-motion: reduce) {
+  .navbar-mobile-section, .navbar-mobile-footer { animation: auto ease 0s 1 normal none running none; }
+}

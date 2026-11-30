@@ -1,0 +1,1 @@
+import{n as e,t}from"./c698cb777-COlIeHG6.js";function n(n,r){let i=r===null?null:e(r.intl,t(r.componentTypes));return i===null?n==="plugin"||n==="connector"?null:n:{phrase:i}}export{n as t};

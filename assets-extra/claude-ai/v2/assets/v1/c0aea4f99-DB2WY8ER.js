@@ -1,0 +1,1 @@
+import{Ha as e}from"./vendor-frame-DIRkt6D3.js";import{kK as t}from"./shared-frame-1XAIooce.js";import{Qv as r,pV as n}from"./shared-l-p-m-w-2-3opgzYJt.js";function i(e,t){return t==="rtl"||r(e)&&!n(e)?"auto":"ltr"}function a({as:n="bdi",children:r,...a}){let o=t();return e(n,{...a,dir:i(r??"",o),children:r})}export{i as n,a as t};

@@ -1,0 +1,1 @@
+import{J1,J9,K1}from"./shared-frame-1XAIooce.js";import{Uq as e}from"./shared-l-p-m-w-3-KJHivnr8.js";import{S7 as t}from"./shared-33-aTRD78FH.js";function n(){let $=J9(2),n=t();return J1($,0,n)?K1($,0,n,t=>{n(e({connector:t}))}):$[1]}export{n as t};

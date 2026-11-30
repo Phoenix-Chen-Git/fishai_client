@@ -1,0 +1,1 @@
+import"./vendor-frame-DIRkt6D3.js";var e={fontWeight:700};function t(t){return t?{size:"sm"}:{size:"xs",style:e}}var n="absolute start-0 top-[calc(0.64em_-_0.5rem)] select-none flex size-4 items-center justify-center";export{n as r,t as i};

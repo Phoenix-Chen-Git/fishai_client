@@ -1,0 +1,1 @@
+import{MI as t,ef as e}from"./shared-l-p-m-w-1-BQl9XV16.js";function n(){return i("payments")}var r={payments:"payments_hcaptcha_dismiss_aborts_submit",phone_send:"phone_send_hcaptcha_dismiss_aborts_submit",default:"hcaptcha_dismiss_cancels_submit"};function i(n){return e(r[n],null,t)!==!1}export{r as _f5,i as n,n as r};

@@ -1,0 +1,1 @@
+import{f as e}from"./vendor-intl-7gzU7mYn.js";var t=e({auto:{defaultMessage:"System",id:"ghSj3d"},light:{defaultMessage:"Light",id:"A0UsqI"},dark:{defaultMessage:"Dark",id:"BX2/Dc"}});export{t};

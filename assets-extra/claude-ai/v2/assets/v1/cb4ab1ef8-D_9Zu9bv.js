@@ -1,0 +1,1 @@
+import{hh as e}from"./shared-l-p-m-w-2-3opgzYJt.js";var t=/^9999(\d{7})$/;function n(e){return Number.parseInt(t.exec(e)?.[1]??e,10)}function r(t){let r=n(t);return Number.isNaN(r)?e(t):`v${r}`}export{n,r as t};

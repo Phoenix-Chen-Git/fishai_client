@@ -1,0 +1,1 @@
+import{Ha as e}from"./vendor-frame-DIRkt6D3.js";import{J1,J9,K1}from"./shared-frame-1XAIooce.js";import{t}from"./c654a921f-DgvbI39M.js";function n(n){let $=J9(2),{asset:r}=n;return J1($,0,r)?K1($,0,r,e(t,{asset:r,className:"size-full",videoClassName:"block h-full w-full scale-[1.01] object-cover"},r.id)):$[1]}export{n as DiscoveryVideoBody};import"./c0c76caf8-CMBb4lFu.js";

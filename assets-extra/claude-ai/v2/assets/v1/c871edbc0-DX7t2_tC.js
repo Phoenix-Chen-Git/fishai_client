@@ -1,0 +1,1 @@
+import{pB as e}from"./shared-8-C9twaRqY.js";import{r as t}from"./cfb69d299-B988ryNP.js";import{t as n}from"./cd6a03511-BvrMNdnu.js";import"./c2f5116da-C58ZFYv4.js";function r(r){let i=t(r.messages,"supportsHeading");return e({id:i,intl:r})??r.formatMessage(n.directory)}export{r as t};

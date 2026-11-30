@@ -1,0 +1,1 @@
+import{vN as e}from"./shared-l-p-m-w-2-3opgzYJt.js";import{n as t}from"./c501ba55e-H5dfs-Ht.js";function n(e,t){return e&&t.isShared?"shared_enable":e&&t.isOwnUpload?"own_upload_enable":"list_switch"}function r(n,r,i){let a=t(n,r);return a.says==="installed"?n.formatMessage(a.message,i):e({id:a.id,intl:n,dangerouslyVisiblePublicValues:i})}export{r as t,n as _WR};

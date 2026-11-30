@@ -1,0 +1,1344 @@
+[
+  {
+    "file": "assets/4.bin",
+    "url": "https://claude.ai/manifest.json",
+    "bytes": 972,
+    "contentType": "application/json",
+    "status": "saved"
+  },
+  {
+    "file": "assets/2.ico",
+    "url": "https://claude.ai/favicon.ico",
+    "bytes": 2445,
+    "contentType": "image/vnd.microsoft.icon",
+    "status": "saved"
+  },
+  {
+    "file": "assets/5.woff2",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c03e914a7-Cbkh73en.woff2",
+    "bytes": 240352,
+    "contentType": "font/woff2",
+    "status": "saved"
+  },
+  {
+    "file": "assets/7.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/index-eYutYC6P.js",
+    "bytes": 321,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/6.woff2",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c66fc489e-2VcCjn5t.woff2",
+    "bytes": 165536,
+    "contentType": "font/woff2",
+    "status": "saved"
+  },
+  {
+    "file": "assets/8.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/vendor-zod-C_Y-hemU.js",
+    "bytes": 100132,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/10.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/rolldown-runtime-rAyaPK2-.js",
+    "bytes": 1225,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/9.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/preload-helper-DEUTnlh2.js",
+    "bytes": 4447,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/12.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-frame-boot-CYKkraXz.js",
+    "bytes": 5900,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/11.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/vendor-frame-DIRkt6D3.js",
+    "bytes": 511877,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/13.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-frame-1XAIooce.js",
+    "bytes": 570034,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/14.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/vendor-query-CFLRU42Y.js",
+    "bytes": 48300,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/15.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/vendor-all-l-p-m-w-0-RPHfvK-4.js",
+    "bytes": 37094,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/16.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-l-p-m-w-0-Ct7nQbWv.js",
+    "bytes": 320507,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/17.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/vendor-datadog-DM1QrA96.js",
+    "bytes": 129945,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/18.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/vendor-flags-CC2uUGDq.js",
+    "bytes": 32002,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/19.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/vendor-router-go1L0WU7.js",
+    "bytes": 86708,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/20.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-l-p-m-w-1-BQl9XV16.js",
+    "bytes": 283122,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/21.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-l-p-m-w-8-Cmyvkkhk.js",
+    "bytes": 264894,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/23.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-l-p-m-w-2-3opgzYJt.js",
+    "bytes": 199142,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/22.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/vendor-intl-7gzU7mYn.js",
+    "bytes": 43709,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/24.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-l-p-m-w-3-KJHivnr8.js",
+    "bytes": 300896,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/26.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/vendor-base-ui-Dd2KEvFX.js",
+    "bytes": 32287,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/25.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-l-p-m-w-4-dMzex8nb.js",
+    "bytes": 510603,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/27.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-l-p-m-w-5-CO3Kr9Hb.js",
+    "bytes": 278253,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/28.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-l-p-m-w-14-r7L2h4OI.js",
+    "bytes": 300095,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/29.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-l-m-0-Dm_Z-el5.js",
+    "bytes": 193171,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/30.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-p-m-w-0-DHnPaq6u.js",
+    "bytes": 25928,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/31.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-p-m-0-Dqy9sJwq.js",
+    "bytes": 253472,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/33.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/vendor-motion-BQSwy6P-.js",
+    "bytes": 141565,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/34.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-m-w-0-Dwz1hGqu.js",
+    "bytes": 44016,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/32.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-m-0-CUVh5fuH.js",
+    "bytes": 206548,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/36.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-p-m-1-DnFOgRfm.js",
+    "bytes": 2859,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/35.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-m-4-YeYfCBL6.js",
+    "bytes": 155839,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/37.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-m-1-CywrPzY4.js",
+    "bytes": 376768,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/38.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/vendor-prosemirror-BqxAI6mf.js",
+    "bytes": 221968,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/39.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/vendor-tiptap-CnuB80__.js",
+    "bytes": 130488,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/40.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-m-2-BCcQFmPU.js",
+    "bytes": 281717,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/41.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-m-8-D_QPHXfj.js",
+    "bytes": 239954,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/42.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-l-0-CHKbFy_h.js",
+    "bytes": 103533,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/43.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-w-0-BsBDFiey.js",
+    "bytes": 31961,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/44.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-p-1-CdYviR1V.js",
+    "bytes": 1089,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/46.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-p-0-TwXUzNA6.js",
+    "bytes": 3070,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/45.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-0-B0hezq-B.js",
+    "bytes": 469715,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/47.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-1-C-qiZHb1.js",
+    "bytes": 387746,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/48.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/vendor-all-0-BUfgOsRG.js",
+    "bytes": 10335,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/49.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-3-_coyc0aY.js",
+    "bytes": 242862,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/50.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-29-DGbxCwyo.js",
+    "bytes": 222849,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/51.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-4-CmiMVPpy.js",
+    "bytes": 326672,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/52.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-styles-BYrb8JBf.js",
+    "bytes": 332,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/53.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-31-BNB5goRV.js",
+    "bytes": 374040,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/54.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/vendor-markdown-Bu6txKtg.js",
+    "bytes": 180647,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/55.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-5-BWw_67QK.js",
+    "bytes": 328008,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/57.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-37-19gs5_XG.js",
+    "bytes": 318945,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/56.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/vendor-utils-W7WaOuux.js",
+    "bytes": 29551,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/58.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-33-aTRD78FH.js",
+    "bytes": 451723,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/59.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-m-10-DBlZQTX_.js",
+    "bytes": 342627,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/60.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-41-C2LIDIPV.js",
+    "bytes": 180666,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/61.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-6-DL8QlYGS.js",
+    "bytes": 313427,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/62.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-36-Dhkw1sHJ.js",
+    "bytes": 569167,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/63.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-8-C9twaRqY.js",
+    "bytes": 548699,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/64.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-9-aSqTIsjm.js",
+    "bytes": 378753,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/66.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-frame-pager-CXt0q0jG.js",
+    "bytes": 8966,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/65.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-38-D6DIpykg.js",
+    "bytes": 306135,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/67.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-39-KSh6r1Fa.js",
+    "bytes": 529453,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/68.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-12-BkJh_m7i.js",
+    "bytes": 357251,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/69.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-40-BYUX-FXH.js",
+    "bytes": 382809,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/70.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-80-ssik606S.js",
+    "bytes": 505339,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/72.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-140-DroQ8ES1.js",
+    "bytes": 550950,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/71.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-100-duk_wHc0.js",
+    "bytes": 428537,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/75.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-19-D58aLPZs.js",
+    "bytes": 306748,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/73.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-160-Dl24rN-5.js",
+    "bytes": 389635,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/74.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-18-XXnzDhdd.js",
+    "bytes": 370976,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/76.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-20-t8HJJFmJ.js",
+    "bytes": 293319,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/78.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-21-BvjT6MUr.js",
+    "bytes": 426557,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/77.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-59-C_huRxA4.js",
+    "bytes": 281450,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/80.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-23-BBXV5Vmy.js",
+    "bytes": 199953,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/81.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-46-CX_1NaN4.js",
+    "bytes": 400614,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/79.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-22-BSRqVOtv.js",
+    "bytes": 405784,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/84.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c2e7eeaf0-At0vmDjW.js",
+    "bytes": 291,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/83.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-901-B09b-1OR.js",
+    "bytes": 273785,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/82.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-950-B-1_szw-.js",
+    "bytes": 229134,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/86.css",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cf1a02a1a-DdTz_5PL.css",
+    "bytes": 26372,
+    "contentType": "text/css; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/85.woff2",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c0f671921-DjPIPM7y.woff2",
+    "bytes": 172596,
+    "contentType": "font/woff2",
+    "status": "saved"
+  },
+  {
+    "file": "assets/87.css",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-frame-Bi9T7siw.css",
+    "bytes": 203,
+    "contentType": "text/css; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/88.css",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/shared-styles-DFb81g3e.css",
+    "bytes": 226687,
+    "contentType": "text/css; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/91.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c0c76caf8-CMBb4lFu.js",
+    "bytes": 3040,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/89.css",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c6a992d55-ZHXz3rYD.css",
+    "bytes": 2551006,
+    "contentType": "text/css; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/92.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c2ee5a788-CuvlxYff.js",
+    "bytes": 249,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/94.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/ce4768069-DPhYrEPc.js",
+    "bytes": 459,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/93.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cf6dcff02-Ci3QSknJ.js",
+    "bytes": 3130,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/95.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c4e89c700-R9gz2Ktg.js",
+    "bytes": 644,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/96.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cdd71488b-B6qz1s8H.js",
+    "bytes": 8581,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/98.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/caeb069d2-BSxlqx9V.js",
+    "bytes": 317,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/97.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c8a1c88e2-D5B3L2cN.js",
+    "bytes": 31772,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/100.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c05f61297-BGHo6vK5.js",
+    "bytes": 1449,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/99.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c60521e10-DG7kZL2b.js",
+    "bytes": 699,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/101.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c9b4cd5bb-C0g85Nd6.js",
+    "bytes": 11970,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/102.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c33bc04bb-rveFJ_ex.js",
+    "bytes": 5119,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/103.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/ce3c31c8b-DrNlu6BO.js",
+    "bytes": 149,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/104.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c85cd5d9a-7cvAzhq-.js",
+    "bytes": 1765,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/105.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c6b270778-DUcSAnjo.js",
+    "bytes": 3793,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/106.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c2caf02fe-B4O9fBmu.js",
+    "bytes": 19403,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/107.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cbeef1479-HHFIcrtQ.js",
+    "bytes": 783,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/108.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c9f4a09ed-Bf-TPofP.js",
+    "bytes": 545,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/109.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c9836d049-CxIc1ICW.js",
+    "bytes": 866,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/110.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c4d5aae0b-RI4C--0m.js",
+    "bytes": 8106,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/112.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c16662404-B7SYXsyf.js",
+    "bytes": 1322,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/111.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c54a73c2b-SG9RsoJG.js",
+    "bytes": 656,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/113.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c640872ab-7wCzj8zC.js",
+    "bytes": 768,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/114.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c5a3082c0-Sk3HWbye.js",
+    "bytes": 9671,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/115.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c77a4b9a8-DKFwyP9j.js",
+    "bytes": 14389,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/116.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c8f0d167d-D_Xp9cp6.js",
+    "bytes": 18955,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/117.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c6ce343d4-Da-kbZM8.js",
+    "bytes": 835,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/118.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cf9191950-FZDQZWcG.js",
+    "bytes": 1197,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/119.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cb8cb542c-DEx2_fdX.js",
+    "bytes": 3456,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/120.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c19b93ba9-nw7CcGvt.js",
+    "bytes": 598,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/121.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/ce6bfdeea-Ll-ToOmW.js",
+    "bytes": 48907,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/122.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c8a73d209-FnLRysUC.js",
+    "bytes": 6828,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/123.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c5886dc7c-D5TpquOC.js",
+    "bytes": 13080,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/124.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c71a94270-CypRU32u.js",
+    "bytes": 968,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/125.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c8cfee351-IF38aCtx.js",
+    "bytes": 103,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/126.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cdd591fff-XzhRQGJs.js",
+    "bytes": 296,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/128.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cd3254a42-iTcyPjma.js",
+    "bytes": 272,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/127.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c6054d506-O958fYvq.js",
+    "bytes": 2399,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/129.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c5b59a949-CEl6LYJS.js",
+    "bytes": 476,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/130.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c150bb404-BOK3sk4P.js",
+    "bytes": 4366,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/131.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c7ae4be5d-BqY2YDKN.js",
+    "bytes": 5659,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/132.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c763bfa47-KyUDl3Ok.js",
+    "bytes": 2306,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/133.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c93371e43-Ds1Eua0B.js",
+    "bytes": 7877,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/134.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c891dc3e3-ZfZu00SH.js",
+    "bytes": 918,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/135.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/ca371d777-BH2pWBbZ.js",
+    "bytes": 7992,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/136.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cb264bc23-B1J8OEMX.js",
+    "bytes": 13773,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/138.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cf61361f2-DhxCHF7D.js",
+    "bytes": 11024,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/137.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c0c371a67-DQ_VJg3y.js",
+    "bytes": 31523,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/139.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cfed57cef-C1NemFEP.js",
+    "bytes": 21142,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/140.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c8677db5f-CpmIoBf_.js",
+    "bytes": 60759,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/141.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c0a53d360-B5IvppbM.js",
+    "bytes": 2891,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/142.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c37274b2b-DbTYZ10y.js",
+    "bytes": 5550,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/143.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cfb648b81-CDZXtu6E.js",
+    "bytes": 10323,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/144.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c9f414608-fyIp2OBR.js",
+    "bytes": 973,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/145.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/ca5deb7fc-CyFAUozF.js",
+    "bytes": 1509,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/146.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c324e4c84-CjqZngBz.js",
+    "bytes": 8789,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/147.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c42ad6d6c-Ds36hexZ.js",
+    "bytes": 17570,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/148.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c3b3dae68-DmEobro4.js",
+    "bytes": 99,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/149.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cde5a4e62-CyFAYa4X.js",
+    "bytes": 1558,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/151.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c4070c701-C_yjTXjE.js",
+    "bytes": 11349,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/150.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cd0a1f21f-DmqZUlBN.js",
+    "bytes": 4149,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/152.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cafb6a47d-zy1jfl14.js",
+    "bytes": 1580,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/153.webp",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c11f05af5-CurpPZJs.webp",
+    "bytes": 5586,
+    "contentType": "image/webp",
+    "status": "saved"
+  },
+  {
+    "file": "assets/154.webp",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cfdbc338b-DzLBZ8y5.webp",
+    "bytes": 15330,
+    "contentType": "image/webp",
+    "status": "saved"
+  },
+  {
+    "file": "assets/155.webp",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cad72d2a3-BdO1sGSE.webp",
+    "bytes": 8524,
+    "contentType": "image/webp",
+    "status": "saved"
+  },
+  {
+    "file": "assets/156.webp",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c05229fc6-D3jyHLR7.webp",
+    "bytes": 18002,
+    "contentType": "image/webp",
+    "status": "saved"
+  },
+  {
+    "file": "assets/157.webp",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c5f27f6a0-KmDE0JK5.webp",
+    "bytes": 9050,
+    "contentType": "image/webp",
+    "status": "saved"
+  },
+  {
+    "file": "assets/158.webp",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cb88c22d9-Czafuwqo.webp",
+    "bytes": 11546,
+    "contentType": "image/webp",
+    "status": "saved"
+  },
+  {
+    "file": "assets/159.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c2fe9598e-B4eqH1jb.js",
+    "bytes": 3487,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/160.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cbaae0d6d-D3M6aAQe.js",
+    "bytes": 66193,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/162.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c9494e8c6-DxmA6GL_.js",
+    "bytes": 4176,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/161.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c79f7d2ef-D3YljS-L.js",
+    "bytes": 12992,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/163.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c82b155ed-jJt00JmF.js",
+    "bytes": 750,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/164.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c15f25ce4-CCUFrgzm.js",
+    "bytes": 3305,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/165.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c6f91d293-dOWcVFs1.js",
+    "bytes": 12514,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/166.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/ce00b945f-qHzarTce.js",
+    "bytes": 6837,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/168.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cbb0cb398-B3R7BQlK.js",
+    "bytes": 1248,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/167.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c8d13a287-BCG27BCT.js",
+    "bytes": 19312,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/169.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c5c981ddf-ib7-DwMB.js",
+    "bytes": 22934,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/170.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c0461fcaa-BuJvzDhG.js",
+    "bytes": 46830,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/171.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c623a1c74-DU55QbUV.js",
+    "bytes": 6502,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/172.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c0f59e829-D3JaCfXc.js",
+    "bytes": 5296,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/173.svg",
+    "url": "https://claude.ai/images/install-hub/powerpoint-icon.svg",
+    "bytes": 9630,
+    "contentType": "image/svg+xml",
+    "status": "saved"
+  },
+  {
+    "file": "assets/174.svg",
+    "url": "https://claude.ai/images/install-hub/powerpoint-icon-dark.svg",
+    "bytes": 9630,
+    "contentType": "image/svg+xml",
+    "status": "saved"
+  },
+  {
+    "file": "assets/176.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c4c42d58a-Dxoib8nR.js",
+    "bytes": 2582,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/175.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c95fcb9b2-SAzNwy3w.js",
+    "bytes": 926,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/178.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c2c1c9de0-mOZV3xu9.js",
+    "bytes": 2691,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/177.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c2bdd5e66-BG5YISy5.js",
+    "bytes": 12110,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/179.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cf8aafbfd-DOe6o8-d.js",
+    "bytes": 4011,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/180.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c4dd7b37d-CAbIzjy2.js",
+    "bytes": 533,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/181.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c8ff9f7ae-C_EwN7Gk.js",
+    "bytes": 15084,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/183.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c759e8c4e-CkLHLC54.js",
+    "bytes": 2780,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/182.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cabc35be4-Db5MUABm.js",
+    "bytes": 2402,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/184.js",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cddc29678-BkyfFaBN.js",
+    "bytes": 10221,
+    "contentType": "text/javascript; charset=utf-8",
+    "status": "saved"
+  },
+  {
+    "file": "assets/185.woff2",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cf5d8819d-D7oQwCA_.woff2",
+    "bytes": 20344,
+    "contentType": "font/woff2",
+    "status": "saved"
+  },
+  {
+    "file": "assets/186.woff2",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/ce6cfa480-T9ivnrk-.woff2",
+    "bytes": 19528,
+    "contentType": "font/woff2",
+    "status": "saved"
+  },
+  {
+    "url": "https://assets-proxy.anthropic.com/",
+    "status": "failed",
+    "reason": "Error: HTTP 403"
+  },
+  {
+    "file": "assets/1.svg",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cd02a42d9-Vq_H3mgS.svg",
+    "bytes": 2558,
+    "contentType": "image/svg+xml",
+    "status": "saved"
+  },
+  {
+    "file": "assets/3.png",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c129d018a-0ZbJsTbu.png",
+    "bytes": 47143,
+    "contentType": "image/png",
+    "status": "saved"
+  },
+  {
+    "file": "assets/90.js",
+    "url": "https://s-cdn.anthropic.com/s.js",
+    "bytes": 58420,
+    "contentType": "text/javascript",
+    "status": "saved"
+  },
+  {
+    "file": "assets/187.woff2",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c99400209-BuyVa9gS.woff2",
+    "bytes": 24896,
+    "contentType": "font/woff2",
+    "status": "saved"
+  },
+  {
+    "file": "assets/188.woff2",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/c28cfec68-DYV7mfZR.woff2",
+    "bytes": 25828,
+    "contentType": "font/woff2",
+    "status": "saved"
+  },
+  {
+    "file": "assets/190.woff2",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cf44730eb-BbzhsdCM.woff2",
+    "bytes": 25928,
+    "contentType": "font/woff2",
+    "status": "saved"
+  },
+  {
+    "file": "assets/189.woff2",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cf31ed6d8-BBLU1dOL.woff2",
+    "bytes": 25736,
+    "contentType": "font/woff2",
+    "status": "saved"
+  },
+  {
+    "file": "assets/191.woff2",
+    "url": "https://assets-proxy.anthropic.com/claude-ai/v2/assets/v1/cc27851ad-DDVos-BJ.woff2",
+    "bytes": 118172,
+    "contentType": "font/woff2",
+    "status": "saved"
+  }
+]

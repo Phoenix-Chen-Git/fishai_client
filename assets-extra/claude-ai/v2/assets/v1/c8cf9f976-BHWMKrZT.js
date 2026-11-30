@@ -1,0 +1,1 @@
+import{Co as e,lo as t}from"./vendor-frame-DIRkt6D3.js";import{T as n,h as r}from"./vendor-query-CFLRU42Y.js";function i(i,a){let o=r(a),s=o.getQueryCache();return e(t((e=>s.subscribe(n.batchCalls(e))),[s]),(()=>o.isFetching(i)),()=>o.isFetching(i))}export{i as t};;(globalThis.__idleCompile??=[]).push(()=>[i]);

@@ -1,0 +1,1 @@
+import{a as e}from"./cbf215181-B35mdHUr.js";function t(t){let n=`${t.owner.login}/${t.name}`,r=e(t);return r?`${n} \u00B7 ${r}`:n}function n(e){return e.ghe!==void 0||e.default_branch!==""||e.stubOrigin==="sessionHistory"&&e.vouchRejected!==!0}export{n,t as r};

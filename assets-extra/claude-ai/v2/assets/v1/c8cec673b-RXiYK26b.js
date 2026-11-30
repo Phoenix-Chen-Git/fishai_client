@@ -1,0 +1,1 @@
+import{q4 as e}from"./shared-l-p-m-w-3-KJHivnr8.js";var t=e()?.bootstrapConfig?.status==="supported";function n(){return!1}export{n,t};

@@ -1,0 +1,1 @@
+var e={merryAuroraNotice:"merry_aurora_notice"};export{e as t};

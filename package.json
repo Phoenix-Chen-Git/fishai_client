@@ -1,0 +1,62 @@
+{
+  "name": "fish-ai-client",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.mjs",
+  "scripts": {
+    "start": "node server.mjs",
+    "desktop": "electron .",
+    "build:mac": "electron-builder --mac",
+    "build:win": "electron-builder --win",
+    "set-key": "node tools/set-key.mjs",
+    "probe": "node tools/probe.mjs"
+  },
+  "build": {
+    "appId": "app.fishai.client",
+    "productName": "Fish AI",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "electron/**",
+      "local/**",
+      "build/icon.png",
+      "assets/**",
+      "assets-extra/**",
+      "cssom/**",
+      "svg/**",
+      "server.mjs",
+      "backend.mjs",
+      "local.mjs",
+      "artifact-sandbox.html",
+      "resource-manifest.json",
+      "package.json",
+      "!.env",
+      "!page.html",
+      "!layout.json",
+      "!metadata.json",
+      "!data/**",
+      "!logs/**",
+      "!tools/**"
+    ],
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.developer-tools",
+      "target": [
+        "dmg"
+      ]
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        "nsis"
+      ]
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  }
+}

@@ -1,0 +1,1 @@
+import{Ha as e,ho as t}from"./vendor-frame-DIRkt6D3.js";import{J1,J2,J9,K2}from"./shared-frame-1XAIooce.js";import{r as n}from"./c51c45b79-DCfnSuag.js";function r(t){let $=J9(6),r,i;return J1($,0,t)?({name:i,...r}=t,K2($,0,t,r,i)):(r=$[1],i=$[2]),J2($,3,r,i)?K2($,3,r,i,e(n,{...r,role:"rowheader","aria-label":i})):$[5]}function i(){return t()}export{i as n,r as t};

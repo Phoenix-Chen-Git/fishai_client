@@ -1,0 +1,1 @@
+import{Mb as e,kr as t}from"./shared-31-BNB5goRV.js";function n(n){let{displayName:r,displayExt:i,error:a}=t(n);return a||!r?{headerName:e(n),headerExt:null}:{headerName:e(r),headerExt:i}}export{n as t};

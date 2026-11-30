@@ -1,0 +1,1 @@
+import{Cw as e,EQ as n,oh as t}from"./shared-l-p-m-w-3-KJHivnr8.js";import{f as r}from"./vendor-intl-7gzU7mYn.js";var i=r({adminSet:{defaultMessage:"Set by admin",id:"8Kf+dG"},defaultValue:{defaultMessage:"Default",id:"7Aqe2/"}});function a(){let r=e(),i=n(t());return r&&i}export{i as n,a as t};

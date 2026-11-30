@@ -1,0 +1,1 @@
+import{So as e}from"./vendor-frame-DIRkt6D3.js";import{Jt as t}from"./shared-l-p-m-w-1-BQl9XV16.js";function n(){let[n]=e(t);return n}export{n as t};

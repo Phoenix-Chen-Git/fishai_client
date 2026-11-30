@@ -1,0 +1,1 @@
+import{BB as e,t$ as t}from"./shared-l-p-m-w-3-KJHivnr8.js";import{F6 as n}from"./shared-l-p-m-w-8-Cmyvkkhk.js";var r=n(!1);e("projects-setup-starting",a,{holdsClientNavigation:!1});function i(e){r.set(e)}function a(){return r.read()}function o(){return t(r,s)}function s(){return!1}export{i as n,o as r,a as t};

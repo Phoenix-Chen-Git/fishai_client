@@ -1,0 +1,1 @@
+import{t as e}from"./c6f17ef65-Dy4rKO20.js";export var t=(function(t){return!!t?.boundDeviceId&&e(t.externalMetadata)});export function n(e){return t(e)?e?.selfHostedPoolId&&e.securityTier==="elevated"?"protected-pool":!0:!1};(globalThis.__idleCompileCode??=[]).push(()=>[t]);

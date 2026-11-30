@@ -1,0 +1,1 @@
+import{FF as e,It as r,nS as n,yH as t}from"./shared-l-p-m-w-8-Cmyvkkhk.js";var i={roles:["primary_owner"],types:["member"],limit:1};function a(i){let a=n(),o=e(),s=t("iam:member:list"),c=r()?.role;return!a||o||!s||c==="user"&&i}export{a as n,i as t};

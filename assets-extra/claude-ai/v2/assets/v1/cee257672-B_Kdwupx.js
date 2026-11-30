@@ -1,0 +1,1 @@
+import{KF as e}from"./shared-8-C9twaRqY.js";function t(t){let n=e({authStatus:t.authStatus,authErrorSubtype:t.authErrorSubtype,authRemediation:t.authRemediation,connectionError:t.connectionError,connectionState:t.connectionState,lastConnectedAt:t.lastConnectedAt});return n?.kind==="fixable"&&n.via==="reconnect"}export{t};

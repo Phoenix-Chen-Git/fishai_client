@@ -1,0 +1,1 @@
+var e={variant:"secondary",size:"xs"};export{e as t};

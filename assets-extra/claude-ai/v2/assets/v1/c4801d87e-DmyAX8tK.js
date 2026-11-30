@@ -1,0 +1,1 @@
+import{$a as e,uo as t}from"./vendor-frame-DIRkt6D3.js";var n=e({mode:"rest",art:null});function r(){return t(n)}export{r as n,n as t};

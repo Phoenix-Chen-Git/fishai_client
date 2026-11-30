@@ -1,0 +1,1 @@
+import{Ha as e}from"./vendor-frame-DIRkt6D3.js";import{l as t,v as n}from"./c3a41fcbb-ZG689wec.js";import{n as r}from"./c1ec8a7a7-DNm3yzMk.js";function i({listClassName:i,trimmed:a=!1}){return e(r,{points:a?n:t,align:"center",className:i})}export{i as t};

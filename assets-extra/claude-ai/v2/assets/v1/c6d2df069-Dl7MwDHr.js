@@ -1,0 +1,1 @@
+function e(e,t,...n){return n.reduce((t,n)=>n?.trim()?e.formatMessage({defaultMessage:"{name}, {detail}",id:"0w62mf"},{name:t,detail:n}):t,t)}export{e as t};

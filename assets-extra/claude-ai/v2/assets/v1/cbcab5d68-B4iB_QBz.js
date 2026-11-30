@@ -1,0 +1,1 @@
+import{p as e}from"./vendor-intl-7gzU7mYn.js";import{Bn as t}from"./c03935b01-CUuo4mSX.js";function n(n,r){let i=e();return t(n,e=>e.fileEditDirty&&e.fileView?.path!==r)?i.formatMessage({defaultMessage:"Save or discard your edits first.",id:"HGRIVN"}):void 0}export{n as t};

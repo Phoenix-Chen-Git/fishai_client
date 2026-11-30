@@ -1,0 +1,1 @@
+globalThis.performance?.mark?.("entry_eval:start");function e(e){return[e.antOnlyClaudeBrowserExtensionId,e.claudeBrowserExtensionId].filter(e=>!!e)}export{e as t};

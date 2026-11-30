@@ -1,0 +1,1 @@
+import{lR as e,pr as t}from"./shared-l-p-m-w-1-BQl9XV16.js";import{O2 as n}from"./shared-m-4-YeYfCBL6.js";function r(){let r=e(),i=t("cowork_argonaut_main"),a=n();return r&&i&&!a}export{r as t};

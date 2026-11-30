@@ -1,0 +1,1 @@
+import{fc as e}from"./shared-l-p-m-w-1-BQl9XV16.js";function t(t,n,r){let i=t.findIndex(e=>e.id===n),a=e(r,0,t.length-1);if(i===-1||i===a)return null;let o=t.filter(e=>e.id!==n);return o.splice(a,0,t[i]),o}export{t};

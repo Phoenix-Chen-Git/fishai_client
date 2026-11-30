@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Artifact Preview Sandbox</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body, #root { margin: 0; padding: 0; width: 100%; height: 100%; overflow: auto; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #fff; color: #1a1a1a; }
+  body[data-mode="dark"] { background: #1e1e1e; color: #ececec; }
+  iframe.html-frame { width: 100%; height: 100%; border: 0; display: block; background: #fff; }
+  .svg-wrap { width: 100%; min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .svg-wrap svg { max-width: 100%; max-height: 100%; height: auto; }
+  .md-wrap { max-width: 820px; margin: 0 auto; padding: 28px 32px; line-height: 1.65; font-size: 15px; }
+  .md-wrap pre { background: rgba(127,127,127,0.12); padding: 14px 16px; border-radius: 8px; overflow: auto; }
+  .md-wrap code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace; font-size: 0.9em; }
+  .md-wrap table { border-collapse: collapse; width: 100%; margin: 12px 0; }
+  .md-wrap th, .md-wrap td { border: 1px solid rgba(127,127,127,0.3); padding: 6px 10px; text-align: left; }
+  .code-wrap { margin: 0; padding: 20px 24px; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace; font-size: 13px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+  .mermaid-wrap { width: 100%; min-height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px; }
+  .err-box { margin: 20px; padding: 14px 16px; border-radius: 8px; border: 1px solid #e5484d; background: rgba(229,72,77,0.08); color: #c62a2f; font-family: ui-monospace, monospace; font-size: 13px; white-space: pre-wrap; }
+  body[data-mode="dark"] .err-box { color: #ff8a8a; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+(() => {
+  const EMPTY = { "@type": "type.googleapis.com/google.protobuf.Empty" };
+  const METHOD_PREFIX = "anthropic.claude.usercontent.sandbox.";
+  const root = document.getElementById("root");
+  const qs = new URLSearchParams(location.search);
+  const parentOrigin = qs.get("parentOrigin") || "*";
+  if (qs.get("colorMode") === "dark") document.body.dataset.mode = "dark";
+
+  let port = null;
+  let reqSeq = 0;
+  let lastContent = null;
+  let lastType = null;
+  let renderSeq = 0;
+  let readySent = false;
+
+  function sendRaw(msg) {
+    if (port) port.postMessage(msg);
+    else if (window.parent && window.parent !== window) window.parent.postMessage(msg, parentOrigin);
+  }
+
+  function sendRequest(method, payload) {
+    const requestId = "sbx_" + (++reqSeq) + "_" + Date.now();
+    sendRaw({ channel: "request", method: METHOD_PREFIX + method, requestId, payload });
+  }
+
+  function sendResponse(requestId, status, payload) {
+    sendRaw({ channel: "response", status, requestId, payload: payload || EMPTY });
+  }
+
+  function announceReady() {
+    if (readySent) return;
+    readySent = true;
+    sendRequest("DOMContentLoaded", EMPTY);
+    sendRequest("ReadyForContent", EMPTY);
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function renderMarkdown(md) {
+    // Lightweight, clean Markdown renderer with zero external dependency.
+    const lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
+    let html = "", inCode = false, codeBuf = [], inList = false;
+    const flushList = () => { if (inList) { html += "</ul>"; inList = false; } };
+    const inline = (t) => escapeHtml(t)
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/\*([^*]+)\*/g, "<em>$1</em>")
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    for (const line of lines) {
+      if (line.startsWith("```")) {
+        flushList();
+        if (!inCode) { inCode = true; codeBuf = []; }
+        else { inCode = false; html += "<pre><code>" + escapeHtml(codeBuf.join("\n")) + "</code></pre>"; }
+        continue;
+      }
+      if (inCode) { codeBuf.push(line); continue; }
+      const h = line.match(/^(#{1,6})\s+(.*)$/);
+      if (h) { flushList(); const lvl = h[1].length; html += `<h${lvl}>${inline(h[2])}</h${lvl}>`; continue; }
+      const li = line.match(/^\s*[-*+]\s+(.*)$/);
+      if (li) { if (!inList) { html += "<ul>"; inList = true; } html += `<li>${inline(li[1])}</li>`; continue; }
+      flushList();
+      if (!line.trim()) continue;
+      if (/^---+$/.test(line.trim())) { html += "<hr>"; continue; }
+      html += `<p>${inline(line)}</p>`;
+    }
+    flushList();
+    if (inCode) html += "<pre><code>" + escapeHtml(codeBuf.join("\n")) + "</code></pre>";
+    return html;
+  }
+
+  function buildReactSrcdoc(code, dark) {
+    // Runs React JSX/TSX inside an isolated nested iframe with React 18 + Babel + Tailwind + Lucide fallback.
+    const safeCode = JSON.stringify(String(code || ""));
+    return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<script src="https://cdn.tailwindcss.com"><\/script>
+<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"><\/script>
+<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"><\/script>
+<script crossorigin src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.2/babel.min.js"><\/script>
+<style>html,body,#app{margin:0;padding:0;min-height:100%;}${dark ? "body{background:#1e1e1e;color:#ececec;}" : "body{background:#fff;color:#1a1a1a;}"}</style>
+</head><body><div id="app"></div><script>
+(function(){
+  const raw = ${safeCode};
+  function showErr(e){
+    document.getElementById("app").innerHTML = '<pre style="margin:16px;padding:12px;border:1px solid #e5484d;border-radius:8px;color:#c62a2f;white-space:pre-wrap;font-size:13px;">' + String(e && e.stack || e).replace(/</g,"&lt;") + '</pre>';
+  }
+  window.addEventListener("error", (ev) => showErr(ev.error || ev.message));
+  try {
+    // Minimal CommonJS module loader supporting react, react-dom, and lucide-react icon placeholders.
+    const iconProxy = new Proxy({}, {
+      get: (_, name) => function Icon(props) {
+        const size = (props && props.size) || 18;
+        return React.createElement("span", {
+          ...props,
+          style: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: size, height: size, fontSize: Math.max(10, size * 0.65), opacity: 0.85, ...(props && props.style) },
+          title: String(name),
+        }, "●");
+      }
+    });
+    const modules = { react: React, "react-dom": ReactDOM, "react-dom/client": ReactDOM, "lucide-react": iconProxy };
+    const req = (m) => {
+      if (modules[m]) return modules[m];
+      return new Proxy({}, { get: (_, k) => (k === "__esModule" ? true : () => null) });
+    };
+    const transformed = Babel.transform(raw, {
+      presets: [["react", { runtime: "classic" }], "typescript", ["env", { modules: "commonjs" }]],
+      filename: "artifact.tsx",
+    }).code;
+    const mod = { exports: {} };
+    const fn = new Function("require", "module", "exports", "React", "ReactDOM", transformed);
+    fn(req, mod, mod.exports, React, ReactDOM);
+    const Comp = mod.exports.default || Object.values(mod.exports).find((v) => typeof v === "function");
+    if (!Comp) throw new Error("No default React component exported.");
+    const r = ReactDOM.createRoot(document.getElementById("app"));
+    r.render(React.createElement(Comp));
+  } catch (e) { showErr(e); }
+})();
+<\/script></body></html>`;
+  }
+
+  function buildMermaidSrcdoc(code, dark) {
+    const safe = JSON.stringify(String(code || ""));
+    return `<!doctype html><html><head><meta charset="utf-8">
+<style>html,body{margin:0;padding:16px;min-height:100vh;display:flex;align-items:center;justify-content:center;background:${dark ? "#1e1e1e" : "#fff"};color:${dark ? "#ececec" : "#1a1a1a"};}</style>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.0/dist/mermaid.min.js"><\/script>
+</head><body><div id="m"></div><script>
+(async () => {
+  try {
+    mermaid.initialize({ startOnLoad: false, theme: ${dark ? '"dark"' : '"default"'}, securityLevel: "loose" });
+    const { svg } = await mermaid.render("diag", ${safe});
+    document.getElementById("m").innerHTML = svg;
+  } catch (e) {
+    document.getElementById("m").innerHTML = '<pre style="color:#c62a2f;white-space:pre-wrap;">' + String(e).replace(/</g,"&lt;") + '</pre>';
+  }
+})();
+<\/script></body></html>`;
+  }
+
+  function renderArtifact(payload) {
+    const content = typeof payload?.content === "string" ? payload.content : "";
+    const type = payload?.type || "text/plain";
+    const dark = payload?.theme?.mode === "dark" || document.body.dataset.mode === "dark";
+    document.body.dataset.mode = dark ? "dark" : "light";
+
+    if (content === lastContent && type === lastType) return;
+    lastContent = content;
+    lastType = type;
+    const seq = ++renderSeq;
+
+    if (type === "text/html") {
+      const ifr = document.createElement("iframe");
+      ifr.className = "html-frame";
+      ifr.setAttribute("sandbox", "allow-scripts allow-forms allow-modals allow-popups allow-downloads allow-pointer-lock");
+      ifr.srcdoc = content;
+      root.innerHTML = "";
+      root.appendChild(ifr);
+    } else if (type === "image/svg+xml") {
+      const wrap = document.createElement("div");
+      wrap.className = "svg-wrap";
+      wrap.innerHTML = content;
+      root.innerHTML = "";
+      root.appendChild(wrap);
+    } else if (type === "application/vnd.ant.react") {
+      const ifr = document.createElement("iframe");
+      ifr.className = "html-frame";
+      ifr.setAttribute("sandbox", "allow-scripts allow-forms allow-modals allow-popups allow-downloads");
+      ifr.srcdoc = buildReactSrcdoc(content, dark);
+      root.innerHTML = "";
+      root.appendChild(ifr);
+    } else if (type === "application/vnd.ant.mermaid") {
+      const ifr = document.createElement("iframe");
+      ifr.className = "html-frame";
+      ifr.setAttribute("sandbox", "allow-scripts");
+      ifr.srcdoc = buildMermaidSrcdoc(content, dark);
+      root.innerHTML = "";
+      root.appendChild(ifr);
+    } else if (type === "text/markdown") {
+      const div = document.createElement("div");
+      div.className = "md-wrap";
+      div.innerHTML = renderMarkdown(content);
+      root.innerHTML = "";
+      root.appendChild(div);
+    } else {
+      const pre = document.createElement("pre");
+      pre.className = "code-wrap";
+      pre.textContent = content;
+      root.innerHTML = "";
+      root.appendChild(pre);
+    }
+
+    if (seq === renderSeq && payload?.watchContentSize) {
+      setTimeout(() => {
+        sendRequest("BroadcastContentSize", {
+          "@type": "type.googleapis.com/anthropic.claude.usercontent.sandbox.BroadcastContentSizePayload",
+          width: Math.max(300, document.documentElement.scrollWidth || 600),
+          height: Math.max(240, document.documentElement.scrollHeight || 500),
+        });
+      }, 100);
+    }
+  }
+
+  function handleMessage(data) {
+    if (!data || typeof data !== "object") return;
+    if (data.channel !== "request") return;
+    const method = String(data.method || "");
+    const rid = data.requestId;
+    if (method === METHOD_PREFIX + "SetContent") {
+      renderArtifact(data.payload);
+      return sendResponse(rid, 200, EMPTY);
+    }
+    if (method === METHOD_PREFIX + "CopyHtmlContent") {
+      return sendResponse(rid, 200, {
+        "@type": "type.googleapis.com/anthropic.claude.usercontent.sandbox.CopyHtmlContentResponse",
+        reportHTMLContent: lastContent || "",
+      });
+    }
+    if (method === METHOD_PREFIX + "SetFramePreferences") {
+      if (data.payload?.colorMode) document.body.dataset.mode = data.payload.colorMode === "dark" ? "dark" : "light";
+      return sendResponse(rid, 200, EMPTY);
+    }
+    // Acknowledge any other host RPC cleanly so the host never stalls.
+    return sendResponse(rid, 200, EMPTY);
+  }
+
+  window.addEventListener("message", (ev) => {
+    const d = ev.data;
+    if (d && d.type === "__sandbox_handshake__" && ev.ports && ev.ports[0]) {
+      port = ev.ports[0];
+      port.onmessage = (pe) => handleMessage(pe.data);
+      announceReady();
+      return;
+    }
+    handleMessage(d);
+  });
+
+  // Request the MessageChannel port handshake from the host (exact claude.ai sandbox protocol).
+  function requestHandshake() {
+    if (readySent) return;
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: "__sandbox_handshake_request__" }, parentOrigin);
+    }
+  }
+  requestHandshake();
+  // Retry briefly in case the host attaches its listener slightly after iframe load.
+  const retryTimer = setInterval(() => {
+    if (readySent) { clearInterval(retryTimer); return; }
+    requestHandshake();
+  }, 150);
+  setTimeout(() => clearInterval(retryTimer), 4000);
+})();
+</script>
+</body>
+</html>

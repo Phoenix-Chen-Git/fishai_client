@@ -1,0 +1,1 @@
+import{vL as e}from"./rolldown-runtime-rAyaPK2-.js";import{$9 as n,T$ as r,gf as t}from"./shared-901-B09b-1OR.js";var i=e({ChatClientPage:()=>r,ChatClientPageBody:(()=>n),usePreNavigateDispatch:(()=>t)});export{r as ChatClientPage,n as ChatClientPageBody,i as t,t as usePreNavigateDispatch};

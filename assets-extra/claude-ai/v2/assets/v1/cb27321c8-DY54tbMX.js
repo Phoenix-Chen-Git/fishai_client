@@ -1,0 +1,1 @@
+import{J1,J9,K1}from"./shared-frame-1XAIooce.js";import{E_ as e}from"./shared-l-p-m-w-8-Cmyvkkhk.js";export function t(){let $=J9(2),{activeOrganization:t}=e(),n=t?.capabilities;return J1($,0,n)?K1($,0,n,!!n&&n.includes("chat")&&!n.includes("raven")):$[1]};(globalThis.__idleCompile??=[]).push(()=>[t]);

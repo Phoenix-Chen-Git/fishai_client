@@ -1,0 +1,1 @@
+import{J6 as e}from"./shared-l-0-CHKbFy_h.js";import{t}from"./ccee188ad-CzQM77zz.js";function n(n,r){return r instanceof t?e(n):void 0}export{n as t};

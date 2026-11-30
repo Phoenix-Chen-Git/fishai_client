@@ -1,0 +1,1 @@
+import{qk as e}from"./shared-l-p-m-w-0-Ct7nQbWv.js";var t="oauth-start";function n(n){e.setItem(t,`${Date.now()} ${n}`)}function r(n){let[r,i]=e.getItem(t)?.split(" ")??[];e.removeItem(t);let a=Date.now()-Number(r);return i?.toLowerCase()===n.toLowerCase()&&a>=0&&a<6e5}var i={href:"/build/connect",startedFrom:r};export{n,i as t};

@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tutorial</title>
+<link rel="stylesheet" href="/_local/common.css"><script src="/_local/common.js"></script>
+<style>body{padding:22px 28px;overflow:auto}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.x{font-size:20px;line-height:1;padding:2px 9px}.step{display:flex;gap:12px;margin:0 0 12px}.n{flex:none;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:600;font-size:13px}
+.card{margin-bottom:14px}
+[data-l]{display:none}body[data-lang=en] [data-l=en],body[data-lang=zh] [data-l=zh]{display:block}body[data-lang=en] span[data-l=en],body[data-lang=zh] span[data-l=zh]{display:inline}</style></head>
+<body data-lang="en">
+<div class="top"><h1><span data-l="en">How to use this app</span><span data-l="zh">使用教程</span></h1>
+<div class="row"><button id="lang">中文</button><button class="x" onclick="closeOverlay()" aria-label="Close">×</button></div></div>
+
+<div class="card"><h2><span data-l="en">1. Get started in 2 minutes</span><span data-l="zh">1. 两分钟上手</span></h2>
+<div class="step"><div class="n">1</div><div><div data-l="en">Open <b>Account menu → Settings</b> and add your API key (name, base URL, key). Press <b>Test</b> to confirm it works, then select it.</div><div data-l="zh">打开左下角<b>账号菜单 → Settings</b>，添加你的 API Key（名称、接口地址、密钥），点 <b>Test</b> 测试连接，然后选中它。</div></div></div>
+<div class="step"><div class="n">2</div><div><div data-l="en">Go to <b>New chat</b>, pick a model and thinking level at the bottom of the box, and start typing.</div><div data-l="zh">回到 <b>New chat</b>，在输入框底部选择模型和思考强度，直接开始对话。</div></div></div>
+<div class="step"><div class="n">3</div><div><div data-l="en">Switching keys later? Open Settings → API keys and choose another key. It applies to Chat, Code Mode, and Design immediately.</div><div data-l="zh">想换 Key？在 Settings → API keys 里切换即可，对话、Code 模式、Design 立即生效。</div></div></div></div>
+
+<div class="card"><h2><span data-l="en">2. Chat mode (default)</span><span data-l="zh">2. 对话模式（默认）</span></h2>
+<div data-l="en">By default, you are in pure <b>Chat</b> mode. Click “+” to attach images, PDFs, code, or documents. Ask for a page, chart, SVG, or diagram to preview it live as an <b>Artifact</b>. Enable <b>Web search</b> for current facts, and use <b>Projects</b> to organize chats with custom instructions and knowledge files.</div>
+<div data-l="zh">默认处于纯 <b>Chat</b> 模式。点“+”可上传图片、PDF、代码和文档；让它制作网页、图表、SVG 或流程图会在右侧以 <b>Artifact</b> 实时预览；开启 <b>Web search</b> 可联网检索；用 <b>Projects</b> 管理自定义指令与项目知识库。</div></div>
+
+<div class="card"><h2><span data-l="en">3. Code mode (agentic coding inside Chat)</span><span data-l="zh">3. Code 模式（内置在对话中的编程智能体）</span></h2>
+<div data-l="en">Click <b>Code</b> at the top of the sidebar to manually turn on <b>Code Mode</b> right inside Chat. Choose a local workspace folder from the top bar, then describe any coding task (“refactor auth.ts and run the tests”). The agent can read, search, edit files, and run any terminal command (`git`, `npm`, `python`, tests, builds). By default it <b>asks for your approval</b> before every file write or command — click <b>Allow</b>, <b>Allow all this turn</b>, or <b>Deny</b>. Click <b>Chat</b> or <b>Exit</b> anytime to return to pure Chat mode.</div>
+<div data-l="zh">点击侧边栏顶部的 <b>Code</b> 按钮，即可在当前对话界面中手动开启 <b>Code 模式</b>。在顶部栏选择本地工作区目录后，直接描述任务（如“重构 auth.ts 并运行测试”）。智能体可读取/搜索/修改文件并执行任意终端命令（`git`、`npm`、`python`、测试、构建等）。默认每次写入文件或执行命令前都会弹出审批条（<b>Allow</b> / <b>Allow all this turn</b> / <b>Deny</b>）。随时点 <b>Chat</b> 或 <b>Exit</b> 即可切回纯对话模式。</div></div>
+
+<div class="card"><h2><span data-l="en">4. Background Design studio</span><span data-l="zh">4. 后台 Design 工作台</span></h2>
+<div data-l="en">Click <b>Design</b> in the sidebar to open the Design Studio. Describe a landing page, app UI, slide deck, or poster — Claude generates it <b>in the background</b> while displaying live thinking tokens and progress, so you can freely switch back to Chat while it runs. Once ready, chat with the Design Agent to discuss choices, critique, and iterate across saved versions (v1, v2, v3…), or export the HTML.</div>
+<div data-l="zh">点击侧边栏的 <b>Design</b> 进入设计工作台。描述网页、App 界面、幻灯片或海报后，Claude 会在<b>后台持续设计</b>并实时显示思考内容与 token 数，你可以放心切回 Chat 处理其他事。完成后可直接在右侧预览并继续和 Agent 讨论修改，保留全部历史版本（v1、v2、v3…）并支持一键复制或下载 HTML。</div></div>
+
+<div class="card"><h2><span data-l="en">5. Need help?</span><span data-l="zh">5. 需要帮助？</span></h2>
+<div data-l="en">Choose <b>Account menu → Get help</b> to email the author.</div><div data-l="zh">点<b>账号菜单 → Get help</b> 即可给作者发邮件。</div></div>
+<script>const b=document.body;try{if((navigator.language||'').startsWith('zh'))b.dataset.lang='zh'}catch{}
+const L=document.getElementById('lang');const sync=()=>L.textContent=b.dataset.lang==='en'?'中文':'English';sync();
+L.onclick=()=>{b.dataset.lang=b.dataset.lang==='en'?'zh':'en';sync()}</script></body></html>

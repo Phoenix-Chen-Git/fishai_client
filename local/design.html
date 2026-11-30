@@ -1,0 +1,374 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Design - Fish AI</title>
+<link rel="icon" type="image/svg+xml" href="/_local/fish-icon.svg">
+<link rel="stylesheet" href="/_local/common.css"><script src="/_local/common.js"></script>
+<style>
+body{display:flex;height:100vh;overflow:hidden}
+/* Swimming Blue Fish sprite slot */
+.spark{display:inline-block;flex:none;color:#2563eb}
+@media(prefers-color-scheme:dark){.spark{color:#3b82f6}}
+.spark-slot{display:inline-flex;align-items:center;justify-content:center;flex:none}
+
+/* 3-column layout: Saved list | Design Agent Chat | Live Preview */
+.rail{width:228px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column;padding:12px;gap:8px;overflow:hidden;background:var(--bg)}
+.rail-list{flex:1;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.ditem{border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer;background:var(--panel);transition:border-color .15s}
+.ditem:hover{border-color:var(--accent)}.ditem.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.ditem .dt{display:flex;align-items:center;gap:6px;font-weight:500;font-size:13px;overflow:hidden}
+.ditem .dt>.dname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.ditem small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
+
+.chat{width:400px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column;min-width:0;background:var(--bg)}
+.chat-head{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
+.chat-log{flex:1;overflow:auto;padding:14px 12px;display:flex;flex-direction:column;gap:12px}
+.umsg{align-self:flex-end;max-width:88%;background:var(--panel);border:1px solid var(--line);border-radius:14px 14px 4px 14px;padding:9px 13px;white-space:pre-wrap;word-break:break-word}
+.amsg{display:flex;flex-direction:column;gap:8px}
+.amsg-text{white-space:pre-wrap;word-break:break-word;line-height:1.6}
+.think-box{border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
+.think-box>summary{padding:7px 10px;cursor:pointer;display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);user-select:none}
+.think-box>summary b{color:var(--ink);font-weight:500}
+.think-body{margin:0;padding:8px 12px 10px;border-top:1px solid var(--line);background:var(--code);font-size:12px;line-height:1.5;max-height:220px;overflow:auto;white-space:pre-wrap;color:var(--muted)}
+.ver-pill{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-size:12.5px;align-self:flex-start}
+.ver-pill:hover{border-color:var(--accent)}
+.tok-meta{font-size:11.5px;color:var(--muted);display:flex;gap:10px;flex-wrap:wrap}
+.live-card{border:1px solid rgba(37,99,235,.45);border-radius:12px;padding:10px 12px;background:var(--panel);display:flex;flex-direction:column;gap:8px}
+.live-top{display:flex;align-items:center;gap:9px;font-size:13px}
+.live-sub{font-size:11.5px;color:var(--muted)}
+.chat-foot{border-top:1px solid var(--line);padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:var(--bg)}
+.chat-foot textarea{min-height:60px;max-height:160px;resize:none}
+
+.preview{flex:1;display:flex;flex-direction:column;min-width:0;position:relative;background:var(--code)}
+.bar{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--bg);flex-wrap:wrap}
+.stage-wrap{flex:1;display:flex;flex-direction:column;position:relative;min-height:0;overflow:auto}
+iframe.stage{flex:1;border:0;background:#fff;width:100%;height:100%}
+pre.code-stage{flex:1;margin:0;padding:16px;border-radius:0;overflow:auto;font-size:12.5px;line-height:1.5}
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:var(--muted);padding:24px;text-align:center}
+.bg-banner{position:absolute;bottom:16px;right:16px;display:flex;align-items:center;gap:10px;padding:9px 14px;border-radius:12px;background:var(--panel);border:1px solid rgba(37,99,235,.5);box-shadow:0 8px 24px rgba(0,0,0,.15);font-size:12.5px;z-index:5}
+a.back{color:var(--muted);text-decoration:none;font-size:13px}a.back:hover{color:var(--ink)}
+.err-t{color:var(--bad);font-size:13px}
+@media(max-width:1020px){.rail{display:none}.chat{width:340px}}
+@media(max-width:740px){body{flex-direction:column;overflow:auto}.chat{width:auto;height:52vh;border-right:0;border-bottom:1px solid var(--line)}.preview{min-height:55vh}}
+</style></head><body>
+
+<aside class="rail">
+  <div class="row"><a class="back" href="/new">← Home</a><span class="grow"></span><button id="newBtn" class="primary" style="padding:5px 10px;font-size:12.5px">+ New</button></div>
+  <div class="muted" style="font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;margin-top:4px">Designs</div>
+  <div class="rail-list" id="list"></div>
+</aside>
+
+<section class="chat">
+  <div class="chat-head">
+    <select id="kind" style="width:auto;padding:5px 8px;font-size:12.5px" title="Design type">
+      <option value="web">Web page</option><option value="app">App UI</option><option value="slides">Slide deck</option><option value="poster">Poster</option>
+    </select>
+    <select id="model" class="grow" style="padding:5px 8px;font-size:12.5px" title="Model"></select>
+  </div>
+  <div class="chat-log" id="log"></div>
+  <div class="chat-foot">
+    <textarea id="prompt" placeholder="Describe what to design, ask questions about the design, or request changes… (Enter to send, Shift+Enter for newline)"></textarea>
+    <div class="row">
+      <span id="hint" class="muted grow" style="font-size:11.5px">Runs in background — safe to switch tabs</span>
+      <button id="stop" hidden class="danger">Stop</button>
+      <button id="send" class="primary">Send</button>
+    </div>
+  </div>
+</section>
+
+<main class="preview">
+  <div class="bar">
+    <b id="title" class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">New design</b>
+    <select id="verSel" style="width:auto;padding:5px 8px;font-size:12.5px" hidden title="Version"></select>
+    <select id="vp" style="width:auto;padding:5px 8px;font-size:12.5px" title="Viewport">
+      <option value="100%">Desktop</option><option value="768px">Tablet</option><option value="390px">Phone</option>
+    </select>
+    <button id="viewCode" disabled>HTML</button>
+    <button id="copy" disabled>Copy</button>
+    <button id="dl" disabled>Download</button>
+    <button id="del" class="danger" disabled>Delete</button>
+    <button onclick="openSettingsModal()">Settings</button>
+  </div>
+  <div class="stage-wrap" id="stageWrap">
+    <div id="stage" class="empty">
+      <img src="/_local/fish-icon.svg" width="44" height="44" alt="" style="display:block">
+      <div><b>Design Studio</b><div style="margin-top:4px;max-width:340px">Describe what to create, watch thinking &amp; tokens live, switch tabs freely while it builds in the background, then discuss and refine together.</div></div>
+    </div>
+    <div id="bgBanner" class="bg-banner" hidden></div>
+  </div>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const sparkSvg=(sz=18)=>`<img class="spark" src="/_local/fish-icon.svg" width="${sz}" height="${sz}" alt="" style="display:block;flex:none">`;
+const animSparkHtml=(sz=22,state='thinking')=>`<span class="spark-slot" data-anim-spark="${state}" data-anim-size="${sz}" style="width:${sz}px;height:${sz}px">${sparkSvg(sz)}</span>`;
+function hydrateSparks(root=document){
+  root.querySelectorAll('[data-anim-spark]').forEach(el=>{
+    mountFishLogo(el,{size:Number(el.dataset.animSize)||22,state:el.dataset.animSpark||'thinking'});
+  });
+}
+
+let cur=null, es=null, showCode=false, liveTimer=null, liveState=null;
+
+function fmtSec(ms){return (Math.max(0,ms||0)/1000).toFixed(1)+'s'}
+function fmtTok(u){
+  if(!u)return '';
+  const parts=[];
+  if(u.thinking_tokens)parts.push(`Thinking ~${u.thinking_tokens} tok`);
+  if(u.output_tokens)parts.push(`Output ${u.output_tokens} tok`);
+  if(u.input_tokens)parts.push(`Input ${u.input_tokens} tok`);
+  return parts.join(' · ');
+}
+
+function renderStage(){
+  const html=cur?.html||'';
+  for(const b of ['viewCode','copy','dl','del'])$(b).disabled=!html&&b!=='del'?!true:(b==='del'?!cur?.id:!html);
+  $('title').textContent=cur?.title||'New design';
+  const vs=cur?.versions||[];
+  if(vs.length){
+    $('verSel').hidden=false;
+    $('verSel').innerHTML=vs.map(v=>`<option value="${v.version}" ${v.version===cur.activeVersion?'selected':''}>v${v.version}</option>`).join('');
+  }else $('verSel').hidden=true;
+
+  const wrap=$('stageWrap');
+  const existing=wrap.querySelector('#stage');
+  if(!html){
+    const wantMode=liveState?'designing':'idle';
+    if(!existing||!existing.classList.contains('empty')||existing.dataset.mode!==wantMode){
+      const d=document.createElement('div');d.id='stage';d.className='empty';d.dataset.mode=wantMode;
+      d.innerHTML=`${liveState?animSparkHtml(48,'thinking'):sparkSvg(44)}<div><b>${liveState?'Designing…':'Design Studio'}</b><div style="margin-top:4px;max-width:340px">${liveState?'Crafting your design in the background. You can watch thinking tokens on the left or switch back to Chat anytime.':'Describe what to create, watch thinking &amp; tokens live, switch tabs freely while it builds in the background, then discuss and refine together.'}</div></div>`;
+      existing?existing.replaceWith(d):wrap.prepend(d);
+      hydrateSparks(d);
+    }
+    return;
+  }
+  if(showCode){
+    const pre=document.createElement('pre');pre.id='stage';pre.className='code-stage';pre.textContent=html;
+    existing?existing.replaceWith(pre):wrap.prepend(pre);
+  }else{
+    let ifr=existing?.tagName==='IFRAME'?existing:null;
+    if(!ifr){
+      ifr=document.createElement('iframe');ifr.id='stage';ifr.className='stage';
+      ifr.setAttribute('sandbox','allow-scripts allow-forms allow-modals allow-popups');
+      existing?existing.replaceWith(ifr):wrap.prepend(ifr);
+    }
+    ifr.style.maxWidth=$('vp').value;ifr.style.margin='0 auto';
+    if(ifr.srcdoc!==html)ifr.srcdoc=html;
+  }
+}
+
+function renderChat(){
+  const log=$('log');
+  const msgs=cur?.messages||[];
+  if(!msgs.length&&!liveState){
+    log.innerHTML=`<div class="muted" style="text-align:center;margin:auto;padding:20px">Start by describing a page, UI, slide deck, or poster. After it renders, chat right here to critique, explore ideas, or request edits.</div>`;
+    return;
+  }
+  log.innerHTML=msgs.map(m=>{
+    if(m.role==='user')return `<div class="umsg">${esc(m.text)}</div>`;
+    const thinkHtml=m.thinking?`<details class="think-box"><summary>${sparkSvg(14,false)}<b>Thinking</b><span>${m.usage?.thinking_tokens?`~${m.usage.thinking_tokens} tok`:''}</span></summary><pre class="think-body">${esc(m.thinking)}</pre></details>`:'';
+    const verHtml=m.designVersion?`<button class="ver-pill" data-ver="${m.designVersion}">${sparkSvg(14,false)}<b>Design v${m.designVersion}</b><span class="muted">${esc(m.designSummary||m.designTitle||'Preview')}</span></button>`:'';
+    const meta=[fmtTok(m.usage),m.elapsedMs?fmtSec(m.elapsedMs):''].filter(Boolean).join(' · ');
+    return `<div class="amsg">${thinkHtml}${verHtml}<div class="amsg-text">${esc(m.text)}</div>${meta?`<div class="tok-meta">${esc(meta)}</div>`:''}</div>`;
+  }).join('');
+  if(liveState)appendLiveCard();
+  log.scrollTop=log.scrollHeight;
+}
+
+function appendLiveCard(){
+  const log=$('log');
+  let card=$('liveCard');
+  if(!card){
+    card=document.createElement('div');card.id='liveCard';card.className='live-card';
+    card.innerHTML=`
+      <div class="live-top"><span id="liveSpark" class="spark-slot" style="width:24px;height:24px">${sparkSvg(24)}</span><div class="grow"><b id="livePhase">Designing…</b><div class="live-sub" id="liveSub"></div></div></div>
+      <details id="liveThinkBox" class="think-box" open hidden><summary><b>Thinking stream</b><span class="muted" id="liveThinkTok"></span></summary><pre class="think-body" id="liveThink"></pre></details>
+      <div id="liveText" class="amsg-text" hidden></div>
+    `;
+    log.appendChild(card);
+    mountClaudeSpark($('liveSpark'),{size:24,state:'thinking'});
+  }
+  const s=liveState;
+  const elapsed=Date.now()-s.startedAt;
+  const phase=s.toolActive==='render_design'
+    ?(s.chars?`Building HTML (${(s.chars/1024).toFixed(1)} KB)…`:'Rendering design…')
+    :(s.thinking?'Thinking…':'Designing…');
+  const tokLine=[
+    s.usage.thinking_tokens?`Thinking ~${s.usage.thinking_tokens} tok`:'',
+    s.usage.output_tokens?`Output ~${s.usage.output_tokens} tok`:'',
+    s.usage.input_tokens?`Input ${s.usage.input_tokens} tok`:'',
+    fmtSec(elapsed),
+  ].filter(Boolean).join(' · ');
+
+  $('livePhase').textContent=phase;
+  $('liveSub').textContent=tokLine;
+  if(s.thinking){
+    $('liveThinkBox').hidden=false;
+    $('liveThinkTok').textContent=`~${s.usage.thinking_tokens||0} tok`;
+    const lt=$('liveThink');
+    if(lt.textContent!==s.thinking){lt.textContent=s.thinking;lt.scrollTop=lt.scrollHeight;}
+  }
+  if(s.text){
+    $('liveText').hidden=false;
+    $('liveText').textContent=s.text;
+  }
+  log.scrollTop=log.scrollHeight;
+
+  const ban=$('bgBanner');
+  if(ban.hidden){
+    ban.hidden=false;
+    ban.innerHTML=`<span id="banSpark" class="spark-slot" style="width:22px;height:22px">${sparkSvg(22)}</span><div><b id="banPhase"></b><div id="banSub" class="muted" style="font-size:11.5px"></div></div>`;
+    mountClaudeSpark($('banSpark'),{size:22,state:'thinking'});
+  }
+  $('banPhase').textContent=phase;
+  $('banSub').textContent=`${tokLine} · Background safe`;
+}
+
+function stopStream(){
+  if(es){es.close();es=null}
+  if(liveTimer){clearInterval(liveTimer);liveTimer=null}
+  liveState=null;
+  $('stop').hidden=true;
+  $('send').disabled=false;
+  $('bgBanner').hidden=true;
+}
+
+function attachStream(designId){
+  stopStream();
+  liveState={designId,startedAt:Date.now(),thinking:'',text:'',toolActive:null,chars:0,usage:{input_tokens:0,output_tokens:0,thinking_tokens:0}};
+  $('stop').hidden=false;
+  $('send').disabled=true;
+  renderChat();renderStage();
+  liveTimer=setInterval(()=>{if(liveState)appendLiveCard()},300);
+
+  es=new EventSource('/_local/api/design/jobs/'+encodeURIComponent(designId)+'/stream');
+  es.onmessage=async (e)=>{
+    let ev;try{ev=JSON.parse(e.data)}catch{return}
+    if(!liveState)return;
+    if(ev.type==='snapshot'){
+      liveState.startedAt=Date.now()-(ev.elapsedMs||0);
+      liveState.thinking=ev.thinking||'';
+      liveState.text=ev.text||'';
+      liveState.toolActive=ev.toolActive||null;
+      liveState.chars=ev.chars||0;
+      if(ev.usage)liveState.usage={...liveState.usage,...ev.usage};
+      appendLiveCard();
+    }else if(ev.type==='thinking'){
+      liveState.thinking+=ev.text||'';
+      if(ev.thinking_tokens)liveState.usage.thinking_tokens=ev.thinking_tokens;
+      if(ev.output_tokens)liveState.usage.output_tokens=ev.output_tokens;
+      appendLiveCard();
+    }else if(ev.type==='text'){
+      liveState.text+=ev.text||'';
+      if(ev.output_tokens)liveState.usage.output_tokens=ev.output_tokens;
+      appendLiveCard();
+    }else if(ev.type==='tool_start'){
+      liveState.toolActive=ev.name;
+      appendLiveCard();
+    }else if(ev.type==='design_progress'){
+      liveState.chars=ev.chars||0;
+      if(ev.thinking_tokens)liveState.usage.thinking_tokens=ev.thinking_tokens;
+      if(ev.output_tokens)liveState.usage.output_tokens=ev.output_tokens;
+      appendLiveCard();
+    }else if(ev.type==='usage'&&ev.usage){
+      liveState.usage={...liveState.usage,...ev.usage};
+      appendLiveCard();
+    }else if(ev.type==='version'){
+      if(cur&&cur.id===designId){
+        cur.html=ev.html;cur.title=ev.title;cur.activeVersion=ev.version;
+        cur.versions=[...(cur.versions||[]).filter(v=>v.version!==ev.version),ev];
+        renderStage();
+      }
+      refreshList();
+    }else if(ev.type==='done'){
+      stopStream();
+      cur=ev.design;
+      renderStage();renderChat();refreshList();
+    }else if(ev.type==='idle'){
+      stopStream();
+      if(ev.design)cur=ev.design;
+      renderStage();renderChat();refreshList();
+    }else if(ev.type==='stopped'){
+      stopStream();
+      toast('Design stopped');
+      renderChat();renderStage();refreshList();
+    }else if(ev.type==='error'){
+      stopStream();
+      const errDiv=document.createElement('div');errDiv.className='err-t';errDiv.textContent='Error: '+ev.message;
+      $('log').appendChild(errDiv);
+      renderStage();refreshList();
+    }
+  };
+  es.onerror=()=>{/* Browser retries or server ended stream */};
+}
+
+async function refreshList(){
+  const {designs}=await api('/designs').catch(()=>({designs:[]}));
+  $('list').innerHTML=designs.map(d=>`<div class="ditem ${cur?.id===d.id?'on':''}" data-id="${d.id}">
+    <div class="dt">${d.running?animSparkHtml(18,'thinking'):''}<span class="dname">${esc(d.title||'Untitled')}</span></div>
+    <small>${esc(d.kind||'web')} · ${d.running?'Designing…':(d.versionCount?`v${d.versionCount}`:'Draft')}</small>
+  </div>`).join('')||'<p class="muted" style="font-size:12px">No designs yet.</p>';
+  hydrateSparks($('list'));
+}
+
+async function openDesign(id){
+  stopStream();
+  cur=await api('/designs/'+id);
+  $('kind').value=cur.kind||'web';
+  history.replaceState(null,'','/design?id='+encodeURIComponent(id));
+  renderStage();renderChat();refreshList();
+  if(cur.running)attachStream(cur.id);
+}
+
+$('list').onclick=e=>{const el=e.target.closest('.ditem');if(el)openDesign(el.dataset.id)};
+$('newBtn').onclick=()=>{
+  stopStream();cur=null;showCode=false;$('viewCode').textContent='HTML';
+  history.replaceState(null,'','/design');
+  renderStage();renderChat();refreshList();$('prompt').focus();
+};
+
+$('log').onclick=async e=>{
+  const btn=e.target.closest('.ver-pill');
+  if(!btn||!cur?.id)return;
+  cur=await api('/designs/'+cur.id+'/version',{method:'POST',body:{version:Number(btn.dataset.ver)}});
+  renderStage();toast('Viewing v'+cur.activeVersion);
+};
+
+$('verSel').onchange=async()=>{
+  if(!cur?.id)return;
+  cur=await api('/designs/'+cur.id+'/version',{method:'POST',body:{version:Number($('verSel').value)}});
+  renderStage();
+};
+
+$('vp').onchange=()=>{if(!showCode&&$('stage')?.tagName==='IFRAME')$('stage').style.maxWidth=$('vp').value};
+$('viewCode').onclick=()=>{showCode=!showCode;$('viewCode').textContent=showCode?'Preview':'HTML';renderStage()};
+$('copy').onclick=()=>navigator.clipboard.writeText(cur?.html||'').then(()=>toast('HTML copied'));
+$('dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([cur?.html||''],{type:'text/html'}));a.download=(cur?.title||'design').replace(/[^\w\-]+/g,'-')+'.html';a.click()};
+$('del').onclick=async()=>{if(cur?.id&&confirm('Delete this design?')){await api('/designs/'+cur.id,{method:'DELETE'});$('newBtn').click()}};
+
+async function sendPrompt(){
+  const prompt=$('prompt').value.trim();
+  if(!prompt||liveState)return;
+  $('prompt').value='';
+  try{
+    const res=await api('/design/chat',{method:'POST',body:{designId:cur?.id||undefined,prompt,kind:$('kind').value,model:$('model').value||undefined}});
+    cur=res.design;
+    history.replaceState(null,'','/design?id='+encodeURIComponent(cur.id));
+    attachStream(cur.id);
+    refreshList();
+  }catch(e){toast('Error: '+e.message)}
+}
+$('send').onclick=sendPrompt;
+$('stop').onclick=()=>{if(liveState)api('/design/jobs/'+encodeURIComponent(liveState.designId)+'/stop',{method:'POST'}).catch(()=>{})};
+$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();sendPrompt()}});
+
+// Background status poll for other running designs in the rail
+setInterval(()=>{if(!document.hidden)refreshList()},3500);
+
+(async()=>{
+  const s=await api('/settings');
+  const opts=(s.models||[]).map(m=>`<option value="${esc(m.id)}" ${m.id===s.activeModel?'selected':''}>${esc(m.name)}</option>`).join('');
+  $('model').innerHTML=`<option value="">Default (${esc(s.activeModel||s.effective.model)})</option>`+opts;
+  await refreshList();
+  const qid=new URLSearchParams(location.search).get('id');
+  if(qid){try{await openDesign(qid);return}catch{}}
+  renderStage();renderChat();
+})();
+</script></body></html>

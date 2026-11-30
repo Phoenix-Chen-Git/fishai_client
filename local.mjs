@@ -1,0 +1,871 @@
+// App-level local features:
+//  - Settings (API key profiles, author email for Get help, Code agent defaults)
+//  - Shared workspace-scoped Code Agent tools + real-time Approval SSE (wired into native Chat Code Mode)
+//  - Background Conversational Design Studio (async background jobs, live thinking tokens, multi-turn discussion, version history)
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import {
+  getLocalSettings, saveLocalSettings, getConfig, upstreamStream, readBody,
+  runWebSearch, runWebFetch, getModelSelectorConfig, getModelSelectorState,
+  registerCodeAgentBridge,
+} from './backend.mjs';
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const DATA_DIR = process.env.APP_DATA_DIR ? path.resolve(process.env.APP_DATA_DIR) : path.join(ROOT, 'data');
+const DESIGNS_PATH = path.join(DATA_DIR, 'designs.json');
+export const LOCAL_DIR = path.join(ROOT, 'local');
+
+const json = (res, code, body) => {
+  res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(body));
+};
+const err = (res, code, message) => json(res, code, { error: message });
+const uid = () => crypto.randomUUID();
+const nowIso = () => new Date().toISOString();
+
+// ---------------------------------------------------------------------------
+// Settings: API key profiles
+// ---------------------------------------------------------------------------
+const publicProfile = (p) => ({
+  id: p.id, name: p.name, type: p.type || 'relay', baseUrl: p.baseUrl || '', model: p.model || '',
+  hasToken: Boolean(p.token), tokenHint: p.token ? '…' + p.token.slice(-4) : '',
+});
+
+function settingsOut() {
+  const ls = getLocalSettings();
+  const cfg = getConfig();
+  const catalog = getModelSelectorConfig()[0]?.models || [];
+  const state = getModelSelectorState().find((s) => s.id === 'chat');
+  return {
+    profiles: ls.profiles.map(publicProfile),
+    activeId: ls.activeId,
+    authorEmail: ls.authorEmail || '',
+    agent: ls.agent,
+    effective: { baseUrl: cfg.baseUrl, hasToken: Boolean(cfg.token), model: cfg.model, source: ls.activeId ? 'profile' : '.env' },
+    models: catalog.map((m) => ({ id: m.id, name: m.name })),
+    activeModel: state?.model || cfg.model,
+  };
+}
+
+async function testProfile(id) {
+  const ls = getLocalSettings();
+  const prev = ls.activeId;
+  let pending;
+  ls.activeId = id;
+  try {
+    pending = upstreamStream({ messages: [{ role: 'user', content: 'Reply with: ok' }], system: 'Reply briefly.', maxTokens: 16, signal: AbortSignal.timeout(25000) });
+  } finally { ls.activeId = prev; }
+  try {
+    const r = await pending;
+    if (r.ok) { r.body?.cancel().catch(() => {}); return { ok: true }; }
+    let msg = (await r.text().catch(() => '')).slice(0, 300);
+    try { msg = JSON.parse(msg).error?.message || msg; } catch {}
+    return { ok: false, status: r.status, message: msg };
+  } catch (e) { return { ok: false, message: String(e.message || e) }; }
+}
+
+async function handleSettings(req, res, p, m) {
+  const ls = getLocalSettings();
+  if (p === '/settings' && m === 'GET') return json(res, 200, settingsOut());
+  if (p === '/settings' && m === 'PUT') {
+    const b = (await readBody(req)) || {};
+    if (typeof b.authorEmail === 'string') {
+      const e = b.authorEmail.trim();
+      if (e && !/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(e)) return err(res, 400, 'Invalid email address');
+      ls.authorEmail = e;
+    }
+    if (b.agent && typeof b.agent === 'object') {
+      if (typeof b.agent.workspace === 'string') ls.agent.workspace = b.agent.workspace.trim();
+      if (typeof b.agent.autoRun === 'boolean') ls.agent.autoRun = b.agent.autoRun;
+    }
+    saveLocalSettings();
+    return json(res, 200, settingsOut());
+  }
+  if (p === '/settings/profiles' && m === 'POST') {
+    const b = (await readBody(req)) || {};
+    const name = String(b.name || '').trim();
+    if (!name) return err(res, 400, 'Name is required');
+    let prof = b.id ? ls.profiles.find((x) => x.id === b.id) : null;
+    if (!prof) { prof = { id: uid(), token: '' }; ls.profiles.push(prof); }
+    prof.name = name;
+    prof.type = b.type === 'anthropic' ? 'anthropic' : 'relay';
+    prof.baseUrl = String(b.baseUrl || '').trim().replace(/\/$/, '');
+    if (prof.baseUrl && !/^https?:\/\//i.test(prof.baseUrl)) return err(res, 400, 'Base URL must start with http:// or https://');
+    prof.model = String(b.model || '').trim();
+    if (typeof b.token === 'string' && b.token.trim()) prof.token = b.token.trim();
+    if (!ls.activeId) ls.activeId = prof.id;
+    saveLocalSettings();
+    return json(res, 200, settingsOut());
+  }
+  const del = p.match(/^\/settings\/profiles\/([^/]+)$/);
+  if (del && m === 'DELETE') {
+    ls.profiles = ls.profiles.filter((x) => x.id !== del[1]);
+    if (ls.activeId === del[1]) ls.activeId = ls.profiles[0]?.id || null;
+    saveLocalSettings();
+    return json(res, 200, settingsOut());
+  }
+  if (p === '/settings/active' && m === 'POST') {
+    const b = (await readBody(req)) || {};
+    if (b.id && !ls.profiles.some((x) => x.id === b.id)) return err(res, 404, 'Profile not found');
+    ls.activeId = b.id || null;
+    saveLocalSettings();
+    return json(res, 200, settingsOut());
+  }
+  if (p === '/settings/test' && m === 'POST') {
+    const b = (await readBody(req)) || {};
+    return json(res, 200, await testProfile(b.id || ls.activeId));
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// Shared: parse an Anthropic SSE stream (captures thinking, text, tool_use, usage)
+// ---------------------------------------------------------------------------
+async function readUpstreamRich(r, { onThinking, onText, onToolStart, onToolJsonDelta, onUsage, signal }) {
+  const blocks = new Map();
+  let stop = 'end_turn';
+  const usage = { input_tokens: 0, output_tokens: 0 };
+  let buf = '';
+  const dec = new TextDecoder();
+  for await (const chunk of r.body) {
+    if (signal?.aborted) break;
+    buf += dec.decode(chunk, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n\n')) >= 0) {
+      const raw = buf.slice(0, i); buf = buf.slice(i + 2);
+      const data = raw.split('\n').find((l) => l.startsWith('data:'))?.slice(5).trim();
+      if (!data || data === '[DONE]') continue;
+      let ev; try { ev = JSON.parse(data); } catch { continue; }
+      const idx = ev.index ?? 0;
+      if (ev.type === 'message_start' && ev.message?.usage) {
+        if (ev.message.usage.input_tokens) usage.input_tokens = ev.message.usage.input_tokens;
+        if (ev.message.usage.output_tokens) usage.output_tokens = ev.message.usage.output_tokens;
+        onUsage?.({ ...usage });
+      } else if (ev.type === 'content_block_start') {
+        const cb = ev.content_block || {};
+        if (cb.type === 'thinking') blocks.set(idx, { type: 'thinking', thinking: '' });
+        else if (cb.type === 'text') blocks.set(idx, { type: 'text', text: '' });
+        else if (cb.type === 'tool_use') {
+          const b = { type: 'tool_use', id: cb.id || `toolu_${uid().slice(0, 12)}`, name: cb.name, input: {}, raw: '' };
+          blocks.set(idx, b);
+          onToolStart?.(b);
+        }
+      } else if (ev.type === 'content_block_delta') {
+        const b = blocks.get(idx);
+        if (ev.delta?.type === 'thinking_delta' && typeof ev.delta.thinking === 'string') {
+          const bb = b || blocks.set(idx, { type: 'thinking', thinking: '' }).get(idx);
+          bb.thinking += ev.delta.thinking;
+          onThinking?.(ev.delta.thinking);
+        } else if (ev.delta?.type === 'text_delta' && typeof ev.delta.text === 'string') {
+          const bb = b || blocks.set(idx, { type: 'text', text: '' }).get(idx);
+          bb.text += ev.delta.text;
+          onText?.(ev.delta.text);
+        } else if (ev.delta?.type === 'input_json_delta' && b?.type === 'tool_use' && typeof ev.delta.partial_json === 'string') {
+          b.raw += ev.delta.partial_json;
+          onToolJsonDelta?.(b, ev.delta.partial_json);
+        }
+      } else if (ev.type === 'message_delta') {
+        if (ev.delta?.stop_reason) stop = ev.delta.stop_reason;
+        if (ev.usage) {
+          if (ev.usage.input_tokens) usage.input_tokens = ev.usage.input_tokens;
+          if (ev.usage.output_tokens) usage.output_tokens = ev.usage.output_tokens;
+          onUsage?.({ ...usage });
+        }
+      } else if (ev.type === 'error') {
+        throw new Error(ev.error?.message || 'upstream error');
+      }
+    }
+  }
+  const content = [...blocks.entries()].sort((a, b) => a[0] - b[0]).map(([, b]) => {
+    if (b.type === 'tool_use') {
+      b.input = parseToolJsonSafe(b.raw);
+      const { raw, ...rest } = b;
+      return rest;
+    }
+    return b;
+  }).filter((b) => (b.type !== 'text' || b.text) && (b.type !== 'thinking' || b.thinking));
+  return { content, stop, usage };
+}
+
+async function upstreamError(r) {
+  let msg = (await r.text().catch(() => '')).slice(0, 400);
+  try { msg = JSON.parse(msg).error?.message || msg; } catch {}
+  return `Upstream ${r.status}: ${msg}`;
+}
+
+// ---------------------------------------------------------------------------
+// Background Conversational Design Studio
+// ---------------------------------------------------------------------------
+const DESIGN_KINDS = {
+  web: 'a responsive web page or landing page',
+  app: 'an interactive web app UI with working client-side state & interactions',
+  slides: 'a full-viewport slide deck navigated with arrow keys and on-screen controls',
+  poster: 'a crisp single-screen poster or visual graphic layout',
+};
+
+const RENDER_DESIGN_TOOL = {
+  name: 'render_design',
+  description:
+    'Create or update the live HTML design shown in the user\'s preview canvas. ' +
+    'Call this tool whenever the user asks to create a new design or make visual/functional changes to the current design. ' +
+    'Do NOT call this tool if the user is only asking a question, brainstorming, or discussing design feedback without requesting a change yet.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      title: { type: 'string', description: 'Short descriptive title for the design.' },
+      summary: { type: 'string', description: 'One-sentence summary of what was created or changed in this version.' },
+      html: { type: 'string', description: 'Complete, self-contained HTML document starting with <!doctype html> with all CSS and JS inline.' },
+    },
+    required: ['title', 'html'],
+  },
+};
+
+const designSystemPrompt = (kind, currentHtml) =>
+  `You are Claude Design, an expert product designer and front-end engineer collaborating interactively with the user on ${DESIGN_KINDS[kind] || DESIGN_KINDS.web}.\n` +
+  'Workflow:\n' +
+  '- You can both **create/modify** the design via the `render_design` tool AND **discuss** design choices, critique, color systems, typography, layout tradeoffs, or ideas conversationally in plain text.\n' +
+  '- When the user asks to create or update a design, call `render_design` with one complete, self-contained HTML document (`<!doctype html>...</html>`). Inline all CSS and JS; use clean system font stacks and inline SVG icons/illustrations (no broken external dependencies). Strong visual hierarchy, generous spacing, cohesive palette, accessible contrast, responsive down to 360px, realistic copy (never lorem ipsum).\n' +
+  '- After `render_design` succeeds, briefly summarize what you built/changed and invite feedback or next iterations (do NOT paste the HTML into chat).\n' +
+  '- When the user asks a question or wants to brainstorm without editing yet, reply directly in concise prose without calling `render_design`.\n' +
+  (currentHtml
+    ? `\nCurrent active design HTML (preserve everything the user did not ask to change when updating):\n<current_design>\n${currentHtml.slice(0, 180000)}\n</current_design>`
+    : '');
+
+// Persist designs in data/designs.json
+const readDesigns = () => {
+  try {
+    const raw = JSON.parse(fs.readFileSync(DESIGNS_PATH, 'utf8'));
+    if (!Array.isArray(raw)) return [];
+    return raw.map((d) => ({
+      ...d,
+      versions: Array.isArray(d.versions) ? d.versions : (d.html ? [{ version: 1, title: d.title || 'Design', html: d.html, summary: 'Initial design', created_at: d.created_at || nowIso() }] : []),
+      activeVersion: d.activeVersion || (Array.isArray(d.versions) && d.versions.length ? d.versions[d.versions.length - 1].version : (d.html ? 1 : 0)),
+      messages: Array.isArray(d.messages) ? d.messages : [],
+    }));
+  } catch { return []; }
+};
+const writeDesigns = (all) => {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(DESIGNS_PATH, JSON.stringify(all));
+};
+const saveOneDesign = (design) => {
+  const all = readDesigns();
+  const idx = all.findIndex((x) => x.id === design.id);
+  if (idx >= 0) all[idx] = design;
+  else all.unshift(design);
+  writeDesigns(all);
+};
+
+// Active background design jobs (survive tab switches / leaving /design!)
+const designJobs = new Map(); // designId -> job
+const recentFinishedDesigns = []; // [{ designId, title, version, finishedAt }]
+
+function emitDesignJob(job, ev) {
+  const payload = `data: ${JSON.stringify(ev)}\n\n`;
+  for (const res of job.subscribers) {
+    if (!res.writableEnded) res.write(payload);
+  }
+}
+
+// Robustly recover html/title/summary if a model's tool JSON is slightly truncated or has raw newlines
+function parseToolJsonSafe(raw) {
+  if (!raw) return {};
+  try { return JSON.parse(raw); } catch {}
+  const out = {};
+  const t = raw.match(/"title"\s*:\s*"((?:\\.|[^"\\])*)"/);
+  if (t) { try { out.title = JSON.parse('"' + t[1] + '"'); } catch { out.title = t[1]; } }
+  const s = raw.match(/"summary"\s*:\s*"((?:\\.|[^"\\])*)"/);
+  if (s) { try { out.summary = JSON.parse('"' + s[1] + '"'); } catch { out.summary = s[1]; } }
+  const hIdx = raw.indexOf('"html"');
+  if (hIdx >= 0) {
+    const colon = raw.indexOf(':', hIdx + 6);
+    const q1 = raw.indexOf('"', colon + 1);
+    if (q1 >= 0) {
+      let chunk = raw.slice(q1 + 1);
+      // Trim trailing closing JSON quote/brace if present
+      chunk = chunk.replace(/"\s*,?\s*("summary"|"title")[\s\S]*$/, '').replace(/"\s*\}\s*$/, '');
+      try { out.html = JSON.parse('"' + chunk + '"'); }
+      catch {
+        out.html = chunk.replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+      }
+    }
+  }
+  return out;
+}
+
+function extractInlineHtml(text) {
+  if (!text) return null;
+  const fenced = text.match(/```html?\s*\n([\s\S]*?<!doctype[\s\S]*?<\/html>)\s*\n?```/i) ||
+    text.match(/```html?\s*\n([\s\S]*?<html[\s\S]*?<\/html>)\s*\n?```/i);
+  if (fenced) return fenced[1].trim();
+  const bare = text.match(/(<!doctype\s+html[\s\S]*?<\/html>)/i) || text.match(/(<html[\s\S]*?<\/html>)/i);
+  return bare ? bare[1].trim() : null;
+}
+
+// Extract partial "html" field from streaming tool JSON for live status
+function extractPartialHtmlLength(raw) {
+  const idx = raw.indexOf('"html"');
+  if (idx < 0) return 0;
+  return Math.max(0, raw.length - idx - 8);
+}
+
+function buildDesignApiMessages(design) {
+  const out = [];
+  for (const m of design.messages || []) {
+    if (m.role === 'user') {
+      out.push({ role: 'user', content: m.text || '' });
+    } else if (m.role === 'assistant') {
+      const parts = [];
+      if (m.designVersion) parts.push(`[Rendered Design v${m.designVersion}: ${m.designSummary || design.title}]`);
+      if (m.text) parts.push(m.text);
+      if (parts.length) out.push({ role: 'assistant', content: parts.join('\n\n') });
+    }
+  }
+  return out;
+}
+
+async function runDesignJob(design, { model }) {
+  const ac = new AbortController();
+  const job = {
+    designId: design.id,
+    title: design.title || 'New design',
+    status: 'running',
+    startedAt: Date.now(),
+    thinking: '',
+    text: '',
+    streamingDesignChars: 0,
+    toolActive: null,
+    usage: { input_tokens: 0, output_tokens: 0, thinking_tokens: 0 },
+    error: null,
+    ac,
+    subscribers: new Set(),
+  };
+  designJobs.set(design.id, job);
+
+  const elapsedMs = () => Date.now() - job.startedAt;
+  const estTokens = (chars) => Math.ceil(chars / 4);
+  const apiMessages = buildDesignApiMessages(design);
+  let lastProgressEmit = 0;
+  let newVersionObj = null;
+
+  try {
+    for (let turn = 0; turn < 3 && !ac.signal.aborted; turn++) {
+      let r = await upstreamStream({
+        system: designSystemPrompt(design.kind, design.html),
+        messages: apiMessages,
+        tools: [RENDER_DESIGN_TOOL],
+        signal: ac.signal,
+        maxTokens: 32000,
+        sessionId: 'design-' + design.id,
+        model: model || null,
+        includeThinking: true,
+      });
+      if (!r.ok && r.status === 400) {
+        // Fallback if a custom provider rejects the `thinking` parameter
+        r = await upstreamStream({
+          system: designSystemPrompt(design.kind, design.html),
+          messages: apiMessages,
+          tools: [RENDER_DESIGN_TOOL],
+          signal: ac.signal,
+          maxTokens: 32000,
+          sessionId: 'design-' + design.id,
+          model: model || null,
+          includeThinking: false,
+        });
+      }
+      if (!r.ok) throw new Error(await upstreamError(r));
+
+      const { content, stop, usage } = await readUpstreamRich(r, {
+        signal: ac.signal,
+        onThinking: (t) => {
+          job.thinking += t;
+          job.usage.thinking_tokens = estTokens(job.thinking.length);
+          emitDesignJob(job, { type: 'thinking', text: t, thinking_tokens: job.usage.thinking_tokens, output_tokens: job.usage.output_tokens, elapsedMs: elapsedMs() });
+        },
+        onText: (t) => {
+          job.text += t;
+          job.usage.output_tokens = Math.max(job.usage.output_tokens, estTokens(job.text.length + job.thinking.length + job.streamingDesignChars));
+          emitDesignJob(job, { type: 'text', text: t, thinking_tokens: job.usage.thinking_tokens, output_tokens: job.usage.output_tokens, elapsedMs: elapsedMs() });
+        },
+        onToolStart: (b) => {
+          job.toolActive = b.name;
+          emitDesignJob(job, { type: 'tool_start', name: b.name, elapsedMs: elapsedMs() });
+        },
+        onToolJsonDelta: (b) => {
+          job.streamingDesignChars = extractPartialHtmlLength(b.raw);
+          job.usage.output_tokens = Math.max(job.usage.output_tokens, estTokens(job.text.length + job.thinking.length + b.raw.length));
+          const now = Date.now();
+          if (now - lastProgressEmit > 250) {
+            lastProgressEmit = now;
+            emitDesignJob(job, {
+              type: 'design_progress',
+              chars: job.streamingDesignChars,
+              thinking_tokens: job.usage.thinking_tokens,
+              output_tokens: job.usage.output_tokens,
+              elapsedMs: elapsedMs(),
+            });
+          }
+        },
+        onUsage: (u) => {
+          if (u.input_tokens) job.usage.input_tokens = u.input_tokens;
+          if (u.output_tokens) job.usage.output_tokens = Math.max(job.usage.output_tokens, u.output_tokens);
+          emitDesignJob(job, { type: 'usage', usage: { ...job.usage }, elapsedMs: elapsedMs() });
+        },
+      });
+
+      if (usage.input_tokens) job.usage.input_tokens = usage.input_tokens;
+      if (usage.output_tokens) job.usage.output_tokens = Math.max(job.usage.output_tokens, usage.output_tokens);
+
+      const toolCalls = content.filter((b) => b.type === 'tool_use');
+      const apiAsstBlocks = content.filter((b) => b.type === 'text' || b.type === 'tool_use');
+      if (apiAsstBlocks.length) apiMessages.push({ role: 'assistant', content: apiAsstBlocks });
+
+      if (stop !== 'tool_use' || !toolCalls.length) break;
+
+      const results = [];
+      for (const tc of toolCalls) {
+        if (tc.name === 'render_design' && typeof tc.input?.html === 'string' && tc.input.html.trim()) {
+          let html = tc.input.html.trim();
+          const di = html.search(/<!doctype|<html/i);
+          if (di > 0) html = html.slice(di);
+          html = html.replace(/\n?```\s*$/, '').trim();
+
+          const nextVer = (design.versions?.length ? Math.max(...design.versions.map((v) => v.version)) : 0) + 1;
+          const title = String(tc.input.title || design.title || 'Untitled design').slice(0, 120);
+          const summary = String(tc.input.summary || (nextVer === 1 ? 'Created initial design' : `Updated design (v${nextVer})`)).slice(0, 300);
+          newVersionObj = { version: nextVer, title, html, summary, created_at: nowIso() };
+          design.versions = [...(design.versions || []), newVersionObj];
+          design.activeVersion = nextVer;
+          design.title = title;
+          design.html = html;
+          design.updated_at = nowIso();
+          job.title = title;
+          saveOneDesign(design);
+
+          emitDesignJob(job, { type: 'version', ...newVersionObj });
+          results.push({
+            type: 'tool_result',
+            tool_use_id: tc.id,
+            content: `Rendered Design v${nextVer} ("${title}") in the live preview canvas. Write a brief, helpful 1-2 sentence summary of your design choices and ask what the user would like to refine.`,
+          });
+        } else {
+          results.push({ type: 'tool_result', tool_use_id: tc.id, content: 'Missing valid HTML content.', is_error: true });
+        }
+      }
+      apiMessages.push({ role: 'user', content: results });
+      job.toolActive = null;
+    }
+
+    if (ac.signal.aborted) {
+      job.status = 'stopped';
+      emitDesignJob(job, { type: 'stopped', elapsedMs: elapsedMs() });
+    } else {
+      // Fallback: if the model emitted a complete HTML doc in text instead of calling render_design, capture it automatically!
+      if (!newVersionObj) {
+        const inlineHtml = extractInlineHtml(job.text);
+        if (inlineHtml) {
+          const nextVer = (design.versions?.length ? Math.max(...design.versions.map((v) => v.version)) : 0) + 1;
+          const titleMatch = inlineHtml.match(/<title[^>]*>([^<]+)<\/title>/i);
+          const title = String(titleMatch?.[1]?.trim() || design.title || 'Untitled design').slice(0, 120);
+          const summary = nextVer === 1 ? 'Created initial design' : `Updated design (v${nextVer})`;
+          newVersionObj = { version: nextVer, title, html: inlineHtml, summary, created_at: nowIso() };
+          design.versions = [...(design.versions || []), newVersionObj];
+          design.activeVersion = nextVer;
+          design.title = title;
+          design.html = inlineHtml;
+          design.updated_at = nowIso();
+          saveOneDesign(design);
+          emitDesignJob(job, { type: 'version', ...newVersionObj });
+          job.text = summary;
+        }
+      }
+      const asstMsg = {
+        id: uid(),
+        role: 'assistant',
+        thinking: job.thinking || '',
+        text: job.text.trim() || (newVersionObj ? newVersionObj.summary : 'No response returned. Please try again or switch model.'),
+        designVersion: newVersionObj?.version || null,
+        designTitle: newVersionObj?.title || null,
+        designSummary: newVersionObj?.summary || null,
+        usage: { ...job.usage },
+        elapsedMs: elapsedMs(),
+        created_at: nowIso(),
+      };
+      design.messages = [...(design.messages || []), asstMsg];
+      design.updated_at = nowIso();
+      saveOneDesign(design);
+
+      job.status = 'done';
+      recentFinishedDesigns.unshift({ designId: design.id, title: design.title, version: newVersionObj?.version || design.activeVersion, finishedAt: Date.now() });
+      if (recentFinishedDesigns.length > 10) recentFinishedDesigns.length = 10;
+      emitDesignJob(job, { type: 'done', message: asstMsg, design });
+    }
+  } catch (e) {
+    if (ac.signal.aborted) {
+      job.status = 'stopped';
+      emitDesignJob(job, { type: 'stopped', elapsedMs: elapsedMs() });
+    } else {
+      job.status = 'error';
+      job.error = String(e.message || e);
+      // Persist error message so users returning from another tab see why the background job failed
+      design.messages = [...(design.messages || []), {
+        id: uid(), role: 'assistant', thinking: job.thinking || '',
+        text: `⚠ Error: ${job.error}`, designVersion: null, usage: { ...job.usage }, elapsedMs: elapsedMs(), created_at: nowIso(),
+      }];
+      design.updated_at = nowIso();
+      saveOneDesign(design);
+      emitDesignJob(job, { type: 'error', message: job.error, elapsedMs: elapsedMs() });
+    }
+  } finally {
+    for (const res of job.subscribers) { if (!res.writableEnded) res.end(); }
+    job.subscribers.clear();
+    // Keep completed status briefly then remove from active map
+    setTimeout(() => { if (designJobs.get(design.id) === job) designJobs.delete(design.id); }, 1500);
+  }
+}
+
+async function handleDesign(req, res, p, m) {
+  if (p === '/design/jobs' && m === 'GET') {
+    const running = [...designJobs.values()]
+      .filter((j) => j.status === 'running')
+      .map((j) => ({
+        designId: j.designId,
+        title: j.title,
+        elapsedMs: Date.now() - j.startedAt,
+        thinking_tokens: j.usage.thinking_tokens,
+        output_tokens: j.usage.output_tokens,
+      }));
+    const recent = recentFinishedDesigns.filter((x) => Date.now() - x.finishedAt < 60000);
+    return json(res, 200, { running, recent });
+  }
+
+  const jobStream = p.match(/^\/design\/jobs\/([^/]+)\/stream$/);
+  if (jobStream && m === 'GET') {
+    const did = jobStream[1];
+    res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache', connection: 'keep-alive', 'x-accel-buffering': 'no' });
+    const job = designJobs.get(did);
+    if (!job || job.status !== 'running') {
+      const design = readDesigns().find((x) => x.id === did);
+      res.write(`data: ${JSON.stringify({ type: 'idle', design: design || null })}\n\n`);
+      res.end();
+      return true;
+    }
+    res.write(`data: ${JSON.stringify({
+      type: 'snapshot',
+      designId: job.designId,
+      thinking: job.thinking,
+      text: job.text,
+      toolActive: job.toolActive,
+      chars: job.streamingDesignChars,
+      usage: job.usage,
+      elapsedMs: Date.now() - job.startedAt,
+    })}\n\n`);
+    job.subscribers.add(res);
+    res.on('close', () => job.subscribers.delete(res));
+    return true;
+  }
+
+  const jobStop = p.match(/^\/design\/jobs\/([^/]+)\/stop$/);
+  if (jobStop && m === 'POST') {
+    const job = designJobs.get(jobStop[1]);
+    if (job && job.status === 'running') job.ac.abort();
+    return json(res, 200, { stopped: Boolean(job) });
+  }
+
+  if (p === '/design/chat' && m === 'POST') {
+    const b = (await readBody(req)) || {};
+    const prompt = String(b.prompt || '').trim();
+    if (!prompt) return err(res, 400, 'Prompt is required');
+    const all = readDesigns();
+    let design = b.designId ? all.find((x) => x.id === b.designId) : null;
+    if (design && designJobs.get(design.id)?.status === 'running') {
+      return err(res, 409, 'This design is already generating in the background');
+    }
+    if (!design) {
+      const now = nowIso();
+      design = {
+        id: uid(),
+        title: prompt.slice(0, 60),
+        kind: DESIGN_KINDS[b.kind] ? b.kind : 'web',
+        html: '',
+        activeVersion: 0,
+        versions: [],
+        messages: [],
+        created_at: now,
+        updated_at: now,
+      };
+    } else if (b.kind && DESIGN_KINDS[b.kind] && !design.versions.length) {
+      design.kind = b.kind;
+    }
+    design.messages.push({ id: uid(), role: 'user', text: prompt, created_at: nowIso() });
+    design.updated_at = nowIso();
+    saveOneDesign(design);
+
+    // Fire and forget in background!
+    runDesignJob(design, { model: b.model || null });
+    return json(res, 200, { designId: design.id, status: 'running', design });
+  }
+
+  if (p === '/designs' && m === 'GET') {
+    const list = readDesigns().map(({ html, messages, versions, ...d }) => ({
+      ...d,
+      size: (html || '').length,
+      versionCount: (versions || []).length,
+      messageCount: (messages || []).length,
+      running: designJobs.get(d.id)?.status === 'running',
+    }));
+    return json(res, 200, { designs: list });
+  }
+  const one = p.match(/^\/designs\/([^/]+)$/);
+  if (one && m === 'GET') {
+    const d = readDesigns().find((x) => x.id === one[1]);
+    return d ? json(res, 200, { ...d, running: designJobs.get(d.id)?.status === 'running' }) : err(res, 404, 'Not found');
+  }
+  const verRoute = p.match(/^\/designs\/([^/]+)\/version$/);
+  if (verRoute && m === 'POST') {
+    const b = (await readBody(req)) || {};
+    const d = readDesigns().find((x) => x.id === verRoute[1]);
+    if (!d) return err(res, 404, 'Not found');
+    const v = (d.versions || []).find((x) => x.version === Number(b.version));
+    if (!v) return err(res, 404, 'Version not found');
+    d.activeVersion = v.version;
+    d.html = v.html;
+    d.title = v.title || d.title;
+    d.updated_at = nowIso();
+    saveOneDesign(d);
+    return json(res, 200, d);
+  }
+  if (one && m === 'DELETE') {
+    const job = designJobs.get(one[1]);
+    if (job) job.ac.abort();
+    writeDesigns(readDesigns().filter((x) => x.id !== one[1]));
+    return json(res, 200, {});
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// Shared Workspace Agentic Tools (wired into Native Chat Code Mode)
+// ---------------------------------------------------------------------------
+const SKIP_DIRS = new Set(['node_modules', '.git', '.next', 'dist', 'build', '__pycache__', '.venv', 'target']);
+const MAX_OUT = 30000;
+const clip = (s, n = MAX_OUT) => (s.length > n ? s.slice(0, n) + `\n… [truncated ${s.length - n} chars]` : s);
+
+export function validateWorkspace(wsRaw) {
+  const expanded = String(wsRaw || getLocalSettings().agent.workspace || '').trim().replace(/^~(?=$|\/)/, os.homedir());
+  if (!expanded) throw new Error('No workspace folder selected. Click "Workspace…" in the Code bar to choose a folder first.');
+  let ws;
+  try { ws = fs.realpathSync(path.resolve(expanded)); if (!fs.statSync(ws).isDirectory()) throw 0; } catch { throw new Error(`Workspace folder does not exist: ${expanded}`); }
+  if (ws === path.parse(ws).root) throw new Error('Refusing to use the filesystem root as a workspace.');
+  return ws;
+}
+
+function resolveIn(ws, p) {
+  const root = fs.realpathSync(ws);
+  const abs = path.resolve(root, p || '.');
+  let probe = abs;
+  while (!fs.existsSync(probe)) probe = path.dirname(probe);
+  const real = path.join(fs.realpathSync(probe), path.relative(probe, abs));
+  const rel = path.relative(root, real);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) throw new Error('Path is outside the workspace');
+  return abs;
+}
+
+function walk(root, limit = 5000) {
+  const out = [];
+  const rec = (dir) => {
+    if (out.length >= limit) return;
+    let ents; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      if (e.isDirectory()) { if (!SKIP_DIRS.has(e.name)) rec(path.join(dir, e.name)); }
+      else if (e.isFile()) out.push(path.join(dir, e.name));
+      if (out.length >= limit) return;
+    }
+  };
+  rec(root);
+  return out;
+}
+
+const globToRe = (g) => new RegExp('^' + g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*\*\/?/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]').replace(/\u0000/g, '(?:.*/)?') + '$');
+
+// Tool names intentionally match claude.ai's native UI renderers (`read`, `glob`, `grep`, `create_file`, `str_replace`, `bash`, `todo_write`)!
+const CODE_AGENT_TOOLS = [
+  { name: 'read', description: 'Read a UTF-8 text file inside the workspace with 1-based line numbers. Optional offset and limit.', input_schema: { type: 'object', properties: { path: { type: 'string' }, offset: { type: 'integer' }, limit: { type: 'integer' } }, required: ['path'] } },
+  { name: 'list_dir', description: 'List files and folders inside a workspace directory (default: workspace root).', input_schema: { type: 'object', properties: { path: { type: 'string' } } } },
+  { name: 'glob', description: 'Find workspace files matching a glob pattern (e.g. "src/**/*.ts").', input_schema: { type: 'object', properties: { pattern: { type: 'string' } }, required: ['pattern'] } },
+  { name: 'grep', description: 'Search workspace file contents with a JavaScript regex. Returns path:line:text.', input_schema: { type: 'object', properties: { pattern: { type: 'string' }, path: { type: 'string', description: 'Subdirectory to search' }, glob: { type: 'string', description: 'Only files matching this glob' } }, required: ['pattern'] } },
+  { name: 'create_file', description: 'Create or overwrite a file inside the workspace (creates parent directories automatically).', input_schema: { type: 'object', properties: { path: { type: 'string' }, content: { type: 'string' }, description: { type: 'string' } }, required: ['path', 'content'] } },
+  { name: 'str_replace', description: 'Replace one exact occurrence of old_str with new_str in a workspace file. old_str must be unique unless replace_all is true.', input_schema: { type: 'object', properties: { path: { type: 'string' }, old_str: { type: 'string' }, new_str: { type: 'string' }, replace_all: { type: 'boolean' } }, required: ['path', 'old_str', 'new_str'] } },
+  { name: 'bash', description: 'Run any shell command in /bin/bash with the workspace as cwd (120s timeout): git, npm, python, tests, builds, scripts, linters, curl, etc.', input_schema: { type: 'object', properties: { command: { type: 'string' }, description: { type: 'string', description: 'Short human-readable summary of what this command does' } }, required: ['command'] } },
+  { name: 'todo_write', description: 'Update your task plan / checklist for multi-step coding tasks.', input_schema: { type: 'object', properties: { todos: { type: 'array', items: { type: 'object', properties: { content: { type: 'string' }, status: { type: 'string', enum: ['pending', 'in_progress', 'completed'] } }, required: ['content', 'status'] } } }, required: ['todos'] } },
+];
+const NEEDS_APPROVAL = new Set(['create_file', 'str_replace', 'bash']);
+
+function runBash(cmd, cwd, signal) {
+  const isWin = process.platform === 'win32';
+  const bin = isWin ? (process.env.ComSpec || 'cmd.exe') : '/bin/bash';
+  const args = isWin ? ['/d', '/s', '/c', cmd] : ['-lc', cmd];
+  return new Promise((resolve) => {
+    execFile(bin, args, { cwd, timeout: 120000, maxBuffer: 4 * 1024 * 1024, signal, env: { ...process.env, TERM: 'dumb' } }, (e, stdout, stderr) => {
+      const code = e ? (typeof e.code === 'number' ? e.code : e.killed ? 'timeout/killed' : 'error') : 0;
+      resolve(clip(`${stdout}${stderr ? `\n[stderr]\n${stderr}` : ''}\n[exit ${code}]`.trim()));
+    });
+  });
+}
+
+async function runWorkspaceTool(name, input, ws, signal) {
+  switch (name) {
+    case 'read': {
+      const f = resolveIn(ws, input.path);
+      if (fs.statSync(f).size > 2 * 1024 * 1024) throw new Error('File is larger than 2MB');
+      const lines = fs.readFileSync(f, 'utf8').split('\n');
+      const off = Math.max(1, input.offset || 1);
+      const slice = lines.slice(off - 1, off - 1 + (input.limit || 2000));
+      return clip(slice.map((l, i) => `${String(off + i).padStart(5)}  ${l}`).join('\n'));
+    }
+    case 'list_dir': {
+      const d = resolveIn(ws, input.path || '.');
+      return fs.readdirSync(d, { withFileTypes: true }).map((e) => (e.isDirectory() ? e.name + '/' : e.name)).sort().join('\n') || '(empty)';
+    }
+    case 'glob': {
+      const root = fs.realpathSync(ws), re = globToRe(String(input.pattern));
+      const hits = walk(root).map((f) => path.relative(root, f)).filter((f) => re.test(f));
+      return hits.slice(0, 500).join('\n') || 'No files matched.';
+    }
+    case 'grep': {
+      const root = fs.realpathSync(ws);
+      const base = resolveIn(ws, input.path || '.');
+      let re; try { re = new RegExp(String(input.pattern)); } catch (e) { throw new Error('Invalid regex: ' + e.message); }
+      const gre = input.glob ? globToRe(String(input.glob)) : null;
+      const out = [];
+      for (const f of walk(base)) {
+        const rel = path.relative(root, f);
+        if (gre && !gre.test(rel)) continue;
+        let st; try { st = fs.statSync(f); } catch { continue; }
+        if (st.size > 1024 * 1024) continue;
+        const text = fs.readFileSync(f, 'utf8');
+        if (text.includes('\u0000')) continue;
+        text.split('\n').forEach((l, i) => { if (out.length < 200 && re.test(l)) out.push(`${rel}:${i + 1}:${l.slice(0, 300)}`); });
+        if (out.length >= 200) break;
+      }
+      return out.join('\n') || 'No matches.';
+    }
+    case 'create_file': {
+      const f = resolveIn(ws, input.path);
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, String(input.content ?? ''));
+      return `Wrote ${path.relative(fs.realpathSync(ws), f)} (${String(input.content ?? '').length} chars)`;
+    }
+    case 'str_replace': {
+      const f = resolveIn(ws, input.path);
+      const text = fs.readFileSync(f, 'utf8');
+      const oldS = String(input.old_str ?? input.old_string ?? '');
+      const newS = String(input.new_str ?? input.new_string ?? '');
+      const count = text.split(oldS).length - 1;
+      if (!oldS) throw new Error('old_str is empty');
+      if (count === 0) throw new Error('old_str not found in ' + input.path);
+      if (count > 1 && !input.replace_all) throw new Error(`old_str occurs ${count} times; add more context or set replace_all: true`);
+      fs.writeFileSync(f, input.replace_all ? text.split(oldS).join(newS) : text.replace(oldS, () => newS));
+      return `Edited ${input.path} (${input.replace_all ? count : 1} replacement${count > 1 && input.replace_all ? 's' : ''})`;
+    }
+    case 'bash': return await runBash(String(input.command || ''), fs.realpathSync(ws), signal);
+    case 'todo_write': {
+      const list = Array.isArray(input.todos) ? input.todos : [];
+      return list.map((t) => `[${t.status === 'completed' ? 'x' : t.status === 'in_progress' ? '~' : ' '}] ${t.content}`).join('\n') || 'Todo list updated.';
+    }
+    default: throw new Error('Unknown tool: ' + name);
+  }
+}
+
+// Real-time approval hub for Code Mode inside Native Chat
+const pendingApprovals = new Map(); // id -> { id, convId, name, input, workspace, createdAt, resolve }
+const approvalStreams = new Set();
+
+function broadcastApproval(ev) {
+  const data = `data: ${JSON.stringify(ev)}\n\n`;
+  for (const res of approvalStreams) {
+    if (!res.writableEnded) res.write(data);
+  }
+}
+
+function requestToolApproval({ convId, name, input, workspace, signal }) {
+  const id = uid();
+  return new Promise((resolve) => {
+    const entry = { id, convId, name, input, workspace, createdAt: Date.now(), resolve };
+    pendingApprovals.set(id, entry);
+    broadcastApproval({ type: 'approval', id, convId, name, input, workspace });
+    const onAbort = () => {
+      if (!pendingApprovals.has(id)) return;
+      pendingApprovals.delete(id);
+      broadcastApproval({ type: 'approval_resolved', id, allow: false });
+      resolve({ allow: false, allowAll: false });
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+// Register the bridge into backend.mjs so native Chat completions can use Code Mode cleanly!
+registerCodeAgentBridge({
+  tools: CODE_AGENT_TOOLS,
+  needsApproval: NEEDS_APPROVAL,
+  validateWorkspace,
+  runTool: runWorkspaceTool,
+  requestApproval: requestToolApproval,
+});
+
+async function handleAgent(req, res, p, m) {
+  if (p === '/agent/approvals/stream' && m === 'GET') {
+    res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache', connection: 'keep-alive', 'x-accel-buffering': 'no' });
+    res.write(`data: ${JSON.stringify({ type: 'connected' })}\n\n`);
+    for (const a of pendingApprovals.values()) {
+      res.write(`data: ${JSON.stringify({ type: 'approval', id: a.id, convId: a.convId, name: a.name, input: a.input, workspace: a.workspace })}\n\n`);
+    }
+    approvalStreams.add(res);
+    const keepalive = setInterval(() => { if (!res.writableEnded) res.write(': ping\n\n'); }, 20000);
+    res.on('close', () => { clearInterval(keepalive); approvalStreams.delete(res); });
+    return true;
+  }
+  if (p === '/agent/approve' && m === 'POST') {
+    const b = (await readBody(req)) || {};
+    const entry = pendingApprovals.get(b.id);
+    if (!entry) return err(res, 404, 'No pending approval');
+    pendingApprovals.delete(b.id);
+    broadcastApproval({ type: 'approval_resolved', id: b.id, allow: Boolean(b.allow) });
+    entry.resolve({ allow: Boolean(b.allow), allowAll: Boolean(b.allowAll) });
+    return json(res, 200, { ok: true });
+  }
+  if (p === '/agent/dirs' && m === 'POST') {
+    const b = (await readBody(req)) || {};
+    let dir = path.resolve(String(b.path || '').replace(/^~(?=$|\/)/, os.homedir()) || os.homedir());
+    if (!fs.existsSync(dir)) dir = os.homedir();
+    try {
+      const entries = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('.')).map((e) => e.name).sort();
+      return json(res, 200, { path: dir, parent: path.dirname(dir), entries });
+    } catch { return err(res, 400, 'Cannot read directory'); }
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// Entry point. Returns true when handled.
+// ---------------------------------------------------------------------------
+export async function handleLocal(req, res, url, origins) {
+  const p = url.pathname.replace(/^\/_local\/api/, '');
+  const m = req.method;
+  const hostOk = origins.hosts.has(String(req.headers.host || '').toLowerCase());
+  const origin = req.headers.origin;
+  const originOk = !origin || origins.origins.has(origin);
+  // EventSource (GET SSE streams) cannot send custom headers, so host+origin check guards GET; POST/PUT/DELETE also require x-local-app: 1.
+  const customOk = m === 'GET' ? true : req.headers['x-local-app'] === '1';
+  if (!hostOk || !originOk || !customOk) return err(res, 403, 'Forbidden'), true;
+
+  for (const h of [handleSettings, handleDesign, handleAgent]) {
+    const r = await h(req, res, p, m, url);
+    if (r !== false) return true;
+  }
+  return err(res, 404, 'Unknown endpoint'), true;
+}

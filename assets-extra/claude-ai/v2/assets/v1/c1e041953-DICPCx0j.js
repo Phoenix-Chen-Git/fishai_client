@@ -1,0 +1,1 @@
+import{cP as e}from"./shared-l-p-m-w-1-BQl9XV16.js";import{at as t}from"./shared-l-p-m-w-4-dMzex8nb.js";function n(){let n=e("tamarind_a2"),r=n==="a"||n==="b"?n:"control",i=t("tamarind_a2s"),a=r!=="control"&&i;return{active:a,hide5x:a&&r==="a",arm:r}}export{n as t};;(globalThis.__idleCompile??=[]).push(()=>[n]);

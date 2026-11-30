@@ -1,0 +1,1 @@
+import{mo as e,po as t,xo as n}from"./vendor-frame-DIRkt6D3.js";function r(r,i){let a=n(!1),o=e(i);t(()=>{r&&!a.current&&(a.current=!0,o())},[r])}export{r as t};

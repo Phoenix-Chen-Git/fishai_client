@@ -1,0 +1,1 @@
+import{LY as e}from"./shared-w-0-BsBDFiey.js";import{s as t}from"./c4acc1503-BxKkj_wu.js";import{E0 as r,rR as n}from"./shared-29-DGbxCwyo.js";function i(){return n(r)}function a(n){let r=t(n);r!==null&&e(()=>{window.open(r,"_blank","noopener,noreferrer")})}export{a as t,i as _FR};

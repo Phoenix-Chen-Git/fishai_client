@@ -1,0 +1,1671 @@
+// Local stand-in for claude.ai's backend, wired to your Anthropic-compatible / unified relay API (.env).
+// Features:
+//  - Hot-reloads .env on change
+//  - Native claude.ai model selector + Effort + More models (matches fishapi.kdns.fr unified relay)
+//  - Live Artifacts streaming (`artifacts` tool -> local /_artifact_sandbox preview)
+//  - File & Image uploads (`/api/:org/upload`, `/convert_document`, multimodal `/v1/messages`)
+//  - Live Web Search & Web Fetch (`web_search` via Bing RSS + `web_fetch`, native UI result cards)
+//  - Thinking blocks streaming, retry_completion, and real AbortController stop_response
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
+
+const execFileAsync = promisify(execFile);
+
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const ENV_PATH = path.join(ROOT, '.env');
+const DATA_DIR = process.env.APP_DATA_DIR ? path.resolve(process.env.APP_DATA_DIR) : path.join(ROOT, 'data');
+const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
+const UPLOAD_INDEX_PATH = path.join(UPLOADS_DIR, 'index.json');
+const STORE = path.join(DATA_DIR, 'conversations.json');
+const PROJECTS_STORE = path.join(DATA_DIR, 'projects.json');
+const STATE_STORE = path.join(DATA_DIR, 'selector-state.json');
+const SETTINGS_STORE = path.join(DATA_DIR, 'settings.json');
+const LOCAL_SETTINGS_STORE = path.join(DATA_DIR, 'local-settings.json');
+
+// ---- app settings: API key profiles, author contact, agent defaults (data/local-settings.json, chmod 600) ----
+const localSettings = { profiles: [], activeId: null, authorEmail: '', agent: { workspace: '', autoRun: false } };
+try { Object.assign(localSettings, JSON.parse(fs.readFileSync(LOCAL_SETTINGS_STORE, 'utf8'))); } catch {}
+export const getLocalSettings = () => localSettings;
+export const saveLocalSettings = () => {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(LOCAL_SETTINGS_STORE, JSON.stringify(localSettings, null, 2), { mode: 0o600 });
+  try { fs.chmodSync(LOCAL_SETTINGS_STORE, 0o600); } catch {}
+};
+
+// ---- .env hot loader (no dependencies) ------------------------------------
+let envMtime = -1;
+let envFromFile = {};
+
+function readDotEnv() {
+  try {
+    const st = fs.statSync(ENV_PATH);
+    if (st.mtimeMs === envMtime) return envFromFile;
+    envMtime = st.mtimeMs;
+    const parsed = {};
+    for (const line of fs.readFileSync(ENV_PATH, 'utf8').split('\n')) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith('#')) continue;
+      const m = trimmed.match(/^(?:export\s+)?([A-Z0-9_]+)\s*=\s*(.*)$/);
+      if (!m) continue;
+      let val = m[2].trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      parsed[m[1]] = val;
+    }
+    envFromFile = parsed;
+  } catch {
+    envFromFile = {};
+  }
+  return envFromFile;
+}
+
+export function getConfig() {
+  const fileEnv = readDotEnv();
+  const prof = localSettings.profiles.find((p) => p.id === localSettings.activeId);
+  const get = (k) => {
+    if (prof) {
+      if (k === 'ANTHROPIC_BASE_URL' && prof.baseUrl) return prof.baseUrl;
+      if (k === 'ANTHROPIC_AUTH_TOKEN') return prof.type === 'anthropic' ? '' : prof.token || '';
+      if (k === 'ANTHROPIC_API_KEY') return prof.type === 'anthropic' ? prof.token || '' : '';
+      if (k === 'ANTHROPIC_MODEL' && prof.model) return prof.model;
+      if (k === 'ANTHROPIC_MODEL_SUFFIX' && prof.type === 'anthropic') return '0';
+    }
+    return process.env[k] !== undefined && process.env[k] !== '' ? process.env[k] : fileEnv[k];
+  };
+  const baseUrl = (get('ANTHROPIC_BASE_URL') || 'https://fishapi.kdns.fr').replace(/\/$/, '');
+  const authToken = get('ANTHROPIC_AUTH_TOKEN') || '';
+  const apiKey = get('ANTHROPIC_API_KEY') || '';
+  const token = authToken || apiKey;
+  const model = get('ANTHROPIC_MODEL') || get('ANTHROPIC_DEFAULT_MODEL') || 'claude-sonnet-5-5-medium';
+  const unified = get('ANTHROPIC_UNIFIED') !== '0';
+  const isRelay = Boolean(authToken) || token.startsWith('relay-') || /fishapi\.kdns\.fr/.test(baseUrl);
+  const useEffortSuffix =
+    get('ANTHROPIC_MODEL_SUFFIX') === '0'
+      ? false
+      : get('ANTHROPIC_MODEL_SUFFIX') === '1' ||
+        /fishapi\.kdns\.fr/.test(baseUrl) ||
+        /-(low|medium|high|xhigh|max)(-fast|-alt)?$/.test(model);
+  return { baseUrl, authToken, apiKey, token, model, unified, isRelay, useEffortSuffix };
+}
+
+// ---- fixed local identity & persisted account settings --------------------
+export const ORG = '00000000-0000-4000-8000-000000000001';
+export const USER = '00000000-0000-4000-8000-000000000002';
+const NOW = new Date().toISOString();
+
+let accountSettings = {
+  preview_feature_uses_artifacts: true,
+  enabled_web_search: true,
+};
+try {
+  const saved = JSON.parse(fs.readFileSync(SETTINGS_STORE, 'utf8'));
+  if (saved && typeof saved === 'object') accountSettings = { ...accountSettings, ...saved };
+} catch {}
+const saveSettings = () => {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(SETTINGS_STORE, JSON.stringify(accountSettings, null, 2));
+  } catch (e) { console.error('save settings failed', e); }
+};
+
+const organization = {
+  uuid: ORG, id: 1, name: 'Local', plan_display_name: 'Unified Relay',
+  settings: { enabled_web_search: true },
+  capabilities: ['chat', 'claude_max'], billing_type: null,
+  rate_limit_tier: 'default_claude_max_20x', free_credits_status: null, data_retention: 'default',
+  api_disabled_reason: null, created_at: NOW, updated_at: NOW,
+};
+const getAccount = () => ({
+  uuid: USER, tagged_id: 'user_local', full_name: 'Local User', display_name: 'Local',
+  email_address: 'local@localhost', email_verified_at: NOW, is_verified: true, age_is_verified: true,
+  verified_phone_number: null, settings: { ...accountSettings }, created_at: NOW, updated_at: NOW,
+  memberships: [{ role: 'admin', created_at: NOW, updated_at: NOW, organization }],
+  invites: [], has_password: false,
+});
+
+// ---- unified relay model catalog (matches fishapi.kdns.fr) ----------------
+const EFFORT_LABELS = {
+  low: { name: 'Low', selector_label: 'Low', description: 'Faster, lighter reasoning' },
+  medium: { name: 'Medium', selector_label: 'Medium', description: 'Balanced speed and depth' },
+  high: { name: 'High', selector_label: 'High', description: 'Deeper reasoning' },
+  xhigh: { name: 'Extra high', selector_label: 'XHigh', description: 'Very thorough reasoning' },
+  max: { name: 'Max', selector_label: 'Max', description: 'Maximum reasoning depth' },
+};
+
+const MODEL_SPECS = [
+  { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5', description: 'Balanced for everyday tasks', section: 'main', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], hasFast: false },
+  { id: 'claude-opus-5-5', name: 'Opus 5.5', description: 'Most capable for complex work', section: 'main', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], hasFast: true },
+  { id: 'claude-haiku-5-5', name: 'Haiku 5.5', description: 'Fastest for quick answers', section: 'main', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], hasFast: false },
+  { id: 'claude-fable-5-2', name: 'Fable 5.2', description: 'Latest Fable model', section: 'main', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], hasFast: true },
+  { id: 'claude-opus-5-5-fast', wirePrefix: 'claude-opus-5-5', wireSuffix: '-fast', name: 'Opus 5.5 Fast', description: 'Opus 5.5 · Fast channel (-fast)', section: 'overflow', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], hasFast: false, forceSuffix: true },
+  { id: 'claude-fable-5-2-fast', wirePrefix: 'claude-fable-5-2', wireSuffix: '-fast', name: 'Fable 5.2 Fast', description: 'Fable 5.2 · Fast channel (-fast)', section: 'overflow', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], hasFast: false, forceSuffix: true },
+  { id: 'gemini-4-neon', name: 'Gemini 4 Neon', description: 'Unified relay · Gemini 4 Neon', section: 'overflow', efforts: ['low', 'medium', 'high', 'xhigh'], hasFast: false, unifiedOnly: true, forceSuffix: true },
+  { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', description: 'Unified relay · Gemini 4 Carbon', section: 'overflow', efforts: ['low', 'medium', 'high'], hasFast: false, unifiedOnly: true, forceSuffix: true },
+  { id: 'gemini-4-argon', name: 'Gemini 4 Argon', description: 'Unified relay · Gemini 4 Argon', section: 'overflow', efforts: ['low', 'medium', 'high'], hasFast: false, unifiedOnly: true, forceSuffix: true },
+  { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', description: 'Unified relay · Gemini 4 Hydrogen', section: 'overflow', efforts: ['low', 'medium', 'high', 'xhigh'], hasFast: false, unifiedOnly: true, forceSuffix: true },
+  { id: 'claude-sonnet-5-5-alt', wirePrefix: 'claude-sonnet-5-5', wireSuffix: '-alt', name: 'Sonnet 5.5 (Alt)', description: 'Unified relay · Sonnet 5.5 Alt channel', section: 'overflow', efforts: ['low', 'medium', 'high'], hasFast: false, unifiedOnly: true, forceSuffix: true },
+  { id: 'claude-opus-5-5-alt', wirePrefix: 'claude-opus-5-5', wireSuffix: '-alt', name: 'Opus 5.5 (Alt)', description: 'Unified relay · Opus 5.5 Alt channel', section: 'overflow', efforts: ['low', 'medium', 'high'], hasFast: false, unifiedOnly: true, forceSuffix: true },
+];
+const SPEC_BY_ID = new Map(MODEL_SPECS.map((s) => [s.id, s]));
+
+function toCatalogEntry(spec) {
+  const entry = {
+    id: spec.id,
+    name: spec.name,
+    description: spec.description,
+    section: spec.section,
+    disabled: false,
+    capabilities: {},
+    thinking: {
+      type: 'effort',
+      always_on: true,
+      effort_options: spec.efforts.map((id) => ({ id, ...EFFORT_LABELS[id] })),
+    },
+  };
+  if (spec.hasFast) {
+    entry.fast_mode = {
+      type: 'toggle',
+      name: 'Fast mode',
+      description: 'Use -fast relay endpoint',
+      options: [{ id: 'off', name: 'Off' }, { id: 'fast', name: 'Fast' }],
+    };
+  }
+  return entry;
+}
+
+function parseModelString(raw) {
+  if (!raw || typeof raw !== 'string') return { baseId: 'claude-sonnet-5-5', effort: 'medium', fast: false };
+  if (SPEC_BY_ID.has(raw)) return { baseId: raw, effort: null, fast: false };
+  const alt = raw.match(/^(claude-(?:sonnet|opus)-5-5)-(low|medium|high)-alt$/);
+  if (alt) return { baseId: `${alt[1]}-alt`, effort: alt[2], fast: false };
+  const suff = raw.match(/^(.+?)-(low|medium|high|xhigh|max)(-fast)?$/);
+  if (suff && SPEC_BY_ID.has(suff[1])) {
+    if (suff[3] && SPEC_BY_ID.has(`${suff[1]}-fast`)) {
+      return { baseId: `${suff[1]}-fast`, effort: suff[2], fast: true };
+    }
+    return { baseId: suff[1], effort: suff[2], fast: Boolean(suff[3]) };
+  }
+  return { baseId: raw, effort: null, fast: false };
+}
+
+function clampEffort(effort, allowed) {
+  if (effort && allowed.includes(effort)) return effort;
+  const order = ['low', 'medium', 'high', 'xhigh', 'max'];
+  const idx = order.indexOf(effort);
+  if (idx >= 0) {
+    for (let i = idx; i >= 0; i--) if (allowed.includes(order[i])) return order[i];
+  }
+  return allowed.includes('medium') ? 'medium' : allowed[0];
+}
+
+// ---- persisted model selector state ---------------------------------------
+function defaultChatState() {
+  const parsed = parseModelString(getConfig().model);
+  const spec = SPEC_BY_ID.get(parsed.baseId) || MODEL_SPECS[0];
+  const effort = clampEffort(parsed.effort || 'medium', spec.efforts);
+  return {
+    id: 'chat',
+    model: spec.id,
+    selection_source: 'user_setting',
+    thinking: { type: 'effort', effort },
+    thinking_by_model: [{ id: spec.id, thinking: { type: 'effort', effort } }],
+    fast_mode: parsed.fast && spec.hasFast ? 'fast' : 'off',
+  };
+}
+
+let selectorStates = new Map();
+try {
+  const saved = JSON.parse(fs.readFileSync(STATE_STORE, 'utf8'));
+  if (Array.isArray(saved)) {
+    for (const s of saved) if (s?.id) selectorStates.set(s.id, s);
+  }
+} catch {}
+if (!selectorStates.has('chat')) selectorStates.set('chat', defaultChatState());
+
+function saveSelectorStates() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(STATE_STORE, JSON.stringify([...selectorStates.values()], null, 2));
+  } catch (e) { console.error('save selector state failed', e); }
+}
+
+export function getModelSelectorConfig() {
+  const cfg = getConfig();
+  const models = MODEL_SPECS.filter((s) => cfg.unified || !s.unifiedOnly).map(toCatalogEntry);
+  return [{ id: 'chat', revision: 'fishapi-v1', models }];
+}
+export const getModelSelectorState = () => [...selectorStates.values()];
+
+function patchSelectorState(surface, patch) {
+  const cur = selectorStates.get(surface) || defaultChatState();
+  const next = { ...cur, id: surface };
+  if (typeof patch?.model === 'string' && patch.model) {
+    next.model = patch.model;
+    next.selection_source = 'user_setting';
+  }
+  if (patch?.thinking && typeof patch.thinking === 'object') next.thinking = patch.thinking;
+  if (typeof patch?.fast_mode === 'string') next.fast_mode = patch.fast_mode;
+  const spec = SPEC_BY_ID.get(next.model);
+  if (spec) {
+    const clamped = clampEffort(next.thinking?.effort || 'medium', spec.efforts);
+    next.thinking = { type: 'effort', effort: clamped };
+    const list = Array.isArray(next.thinking_by_model) ? [...next.thinking_by_model] : [];
+    const idx = list.findIndex((x) => x.id === next.model);
+    if (idx >= 0) list[idx] = { ...list[idx], thinking: next.thinking };
+    else list.push({ id: next.model, thinking: next.thinking });
+    next.thinking_by_model = list;
+    if (!spec.hasFast) next.fast_mode = 'off';
+  }
+  selectorStates.set(surface, next);
+  saveSelectorStates();
+  return next;
+}
+
+function resolveUpstreamModel(askedModel, askedEffort, cfg) {
+  const state = selectorStates.get('chat') || defaultChatState();
+  const parsedAsked = askedModel ? parseModelString(askedModel) : null;
+  const parsedDefault = parseModelString(cfg.model);
+
+  if (askedModel && !SPEC_BY_ID.has(askedModel) && parsedAsked.baseId === askedModel) {
+    return { wireModel: askedModel, uiModel: askedModel, effort: askedEffort || 'medium' };
+  }
+
+  const baseId = (parsedAsked && SPEC_BY_ID.has(parsedAsked.baseId) ? parsedAsked.baseId : null) ||
+    (SPEC_BY_ID.has(state.model) ? state.model : parsedDefault.baseId);
+  const spec = SPEC_BY_ID.get(baseId);
+  if (!spec) return { wireModel: cfg.model, uiModel: cfg.model, effort: askedEffort || 'medium' };
+
+  const perModelEffort = state.thinking_by_model?.find((x) => x.id === spec.id)?.thinking?.effort;
+  const rawEffort = askedEffort || parsedAsked?.effort || perModelEffort || state.thinking?.effort || parsedDefault.effort || 'medium';
+  const effort = clampEffort(rawEffort, spec.efforts);
+  const fast = spec.hasFast && (parsedAsked?.fast || state.fast_mode === 'fast');
+
+  let wireModel = spec.id;
+  if (cfg.useEffortSuffix || spec.forceSuffix) {
+    if (spec.wirePrefix && spec.wireSuffix) wireModel = `${spec.wirePrefix}-${effort}${spec.wireSuffix}`;
+    else wireModel = `${spec.id}-${effort}${fast ? '-fast' : ''}`;
+  }
+  return { wireModel, uiModel: spec.id, effort, fast };
+}
+
+const bootstrap = () => ({
+  model_selector_config: getModelSelectorConfig(),
+  model_selector_state: getModelSelectorState(),
+  account: getAccount(),
+  statsig: { cache_key: 'local', values: { feature_gates: {}, dynamic_configs: {}, layer_configs: {}, param_stores: {}, has_updates: true, time: Date.now(), evaluated_keys: {}, hash_used: 'djb2' } },
+  growthbook: { features: {}, experiments: [] },
+  locale: 'en-US',
+  org_growthbook: { features: {}, experiments: [] },
+});
+
+// ---- helpers --------------------------------------------------------------
+const json = (res, code, body) => {
+  res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(body));
+};
+const readRawBody = (req, maxBytes = 55 * 1024 * 1024) => new Promise((resolve, reject) => {
+  const chunks = [];
+  let total = 0;
+  req.on('data', (c) => {
+    total += c.length;
+    if (total > maxBytes) { req.destroy(); return reject(new Error('Payload too large')); }
+    chunks.push(c);
+  });
+  req.on('end', () => resolve(Buffer.concat(chunks)));
+  req.on('error', reject);
+});
+export const readBody = async (req) => {
+  try {
+    const raw = await readRawBody(req, 20 * 1024 * 1024);
+    return JSON.parse(raw.toString('utf8') || 'null');
+  } catch { return null; }
+};
+
+// ---- file upload store (data/uploads/, git-ignored) -----------------------
+const uploads = new Map(); // file_uuid -> metadata
+try {
+  for (const u of JSON.parse(fs.readFileSync(UPLOAD_INDEX_PATH, 'utf8'))) {
+    if (u?.file_uuid) uploads.set(u.file_uuid, u);
+  }
+} catch {}
+const saveUploads = () => {
+  try {
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+    fs.writeFileSync(UPLOAD_INDEX_PATH, JSON.stringify([...uploads.values()], null, 2));
+  } catch (e) { console.error('save uploads failed', e); }
+};
+
+const IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif']);
+const EXT_MIMES = {
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif',
+  '.svg': 'image/svg+xml', '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/markdown',
+  '.json': 'application/json', '.csv': 'text/csv', '.html': 'text/html', '.htm': 'text/html',
+  '.js': 'text/javascript', '.mjs': 'text/javascript', '.ts': 'text/typescript', '.tsx': 'text/typescript',
+  '.jsx': 'text/javascript', '.py': 'text/x-python', '.css': 'text/css', '.xml': 'application/xml',
+  '.yaml': 'text/yaml', '.yml': 'text/yaml', '.sh': 'text/x-shellscript', '.sql': 'text/x-sql',
+  '.go': 'text/x-go', '.rs': 'text/x-rust', '.java': 'text/x-java', '.c': 'text/x-c', '.cpp': 'text/x-c++',
+};
+
+function guessMime(filename, headerMime) {
+  if (headerMime && headerMime !== 'application/octet-stream') {
+    return headerMime === 'image/jpg' ? 'image/jpeg' : headerMime;
+  }
+  const ext = path.extname(filename || '').toLowerCase();
+  return EXT_MIMES[ext] || headerMime || 'application/octet-stream';
+}
+
+function imageDims(buf, mime) {
+  try {
+    if (mime === 'image/png' && buf.length >= 24 && buf.toString('ascii', 1, 4) === 'PNG') {
+      return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+    }
+    if (mime === 'image/gif' && buf.length >= 10 && buf.toString('ascii', 0, 3) === 'GIF') {
+      return { width: buf.readUInt16LE(6), height: buf.readUInt16LE(8) };
+    }
+    if (mime === 'image/jpeg' && buf.length >= 4 && buf[0] === 0xff && buf[1] === 0xd8) {
+      let i = 2;
+      while (i + 9 < buf.length) {
+        if (buf[i] !== 0xff) break;
+        const marker = buf[i + 1];
+        const len = buf.readUInt16BE(i + 2);
+        if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+          return { height: buf.readUInt16BE(i + 5), width: buf.readUInt16BE(i + 7) };
+        }
+        if (len < 2) break;
+        i += 2 + len;
+      }
+    }
+    if (mime === 'image/webp' && buf.length >= 30 && buf.toString('ascii', 0, 4) === 'RIFF') {
+      const chunk = buf.toString('ascii', 12, 16);
+      if (chunk === 'VP8X' && buf.length >= 30) {
+        return { width: 1 + buf.readUIntLE(24, 3), height: 1 + buf.readUIntLE(27, 3) };
+      }
+      if (chunk === 'VP8 ' && buf.length >= 30) {
+        return { width: buf.readUInt16LE(26) & 0x3fff, height: buf.readUInt16LE(28) & 0x3fff };
+      }
+      if (chunk === 'VP8L' && buf.length >= 25) {
+        const b = buf.readUInt32LE(21);
+        return { width: (b & 0x3fff) + 1, height: ((b >> 14) & 0x3fff) + 1 };
+      }
+    }
+  } catch {}
+  return { width: 800, height: 600 };
+}
+
+// Zero-dependency binary multipart/form-data parser
+function parseMultipart(buf, contentType) {
+  const m = String(contentType || '').match(/boundary=(?:"([^"]+)"|([^;\s]+))/i);
+  if (!m) return [];
+  const boundary = Buffer.from('--' + (m[1] || m[2]));
+  const parts = [];
+  let pos = buf.indexOf(boundary);
+  while (pos !== -1) {
+    pos += boundary.length;
+    if (buf[pos] === 0x2d && buf[pos + 1] === 0x2d) break; // --
+    if (buf[pos] === 0x0d && buf[pos + 1] === 0x0a) pos += 2;
+    const headerEnd = buf.indexOf('\r\n\r\n', pos);
+    if (headerEnd === -1) break;
+    const headerStr = buf.slice(pos, headerEnd).toString('utf8');
+    const dataStart = headerEnd + 4;
+    const nextPos = buf.indexOf(boundary, dataStart);
+    if (nextPos === -1) break;
+    let dataEnd = nextPos;
+    if (buf[dataEnd - 2] === 0x0d && buf[dataEnd - 1] === 0x0a) dataEnd -= 2;
+    const headers = {};
+    for (const line of headerStr.split('\r\n')) {
+      const idx = line.indexOf(':');
+      if (idx > 0) headers[line.slice(0, idx).trim().toLowerCase()] = line.slice(idx + 1).trim();
+    }
+    const cd = headers['content-disposition'] || '';
+    const nameMatch = cd.match(/\bname="([^"]+)"/);
+    const fnMatch = cd.match(/\bfilename="([^"]*)"/);
+    parts.push({
+      name: nameMatch ? nameMatch[1] : '',
+      filename: fnMatch ? fnMatch[1] : '',
+      contentType: headers['content-type'] || 'application/octet-stream',
+      data: buf.slice(dataStart, dataEnd),
+    });
+    pos = nextPos;
+  }
+  return parts;
+}
+
+function isLikelyText(buf, mime, filename) {
+  if (/^text\/|json|xml|javascript|typescript|yaml|csv|svg/.test(mime)) return true;
+  if (EXT_MIMES[path.extname(filename || '').toLowerCase()]?.startsWith('text/')) return true;
+  const sample = buf.subarray(0, Math.min(buf.length, 4096));
+  let nul = 0;
+  for (let i = 0; i < sample.length; i++) if (sample[i] === 0) nul++;
+  return nul === 0 && sample.length > 0;
+}
+
+async function extractTextFromBuffer(buf, mime, filename) {
+  if (isLikelyText(buf, mime, filename)) {
+    return buf.toString('utf8').slice(0, 200000);
+  }
+  const ext = path.extname(filename || '').toLowerCase();
+  if (['.docx', '.doc', '.rtf', '.odt', '.webarchive', '.html', '.htm'].includes(ext) && process.platform === 'darwin') {
+    const tmp = path.join(UPLOADS_DIR, `tmp-${crypto.randomUUID()}${ext}`);
+    try {
+      fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+      fs.writeFileSync(tmp, buf);
+      const { stdout } = await execFileAsync('textutil', ['-convert', 'txt', '-stdout', tmp], { maxBuffer: 10 * 1024 * 1024, timeout: 10000 });
+      return stdout.slice(0, 200000);
+    } catch {
+      return '';
+    } finally {
+      try { fs.unlinkSync(tmp); } catch {}
+    }
+  }
+  return '';
+}
+
+function uploadRecordToClientFile(rec, orgId = ORG) {
+  if (rec.file_kind === 'image') {
+    const asset = {
+      url: `/api/${orgId}/files/${rec.file_uuid}/preview`,
+      file_variant: 'preview',
+      primary_color: '#f3f3f3',
+      image_width: rec.width || 800,
+      image_height: rec.height || 600,
+    };
+    return {
+      file_kind: 'image',
+      file_uuid: rec.file_uuid,
+      file_name: rec.file_name,
+      created_at: rec.created_at,
+      size_bytes: rec.size_bytes,
+      preview_asset: asset,
+      thumbnail_asset: { ...asset, file_variant: 'thumbnail' },
+    };
+  }
+  return {
+    file_kind: 'blob',
+    file_uuid: rec.file_uuid,
+    file_name: rec.file_name,
+    created_at: rec.created_at,
+    size_bytes: rec.size_bytes,
+  };
+}
+
+async function handleUpload(req, res, orgId, projectUuid = null) {
+  const raw = await readRawBody(req);
+  const parts = parseMultipart(raw, req.headers['content-type']);
+  const filePart = parts.find((x) => x.name === 'file') || parts.find((x) => x.filename) || parts[0];
+  if (!filePart) return json(res, 400, { type: 'error', error: { type: 'invalid_request_error', message: 'Missing file field' } });
+
+  const fileUuid = crypto.randomUUID();
+  const filename = path.basename(filePart.filename || 'upload.bin');
+  const mime = guessMime(filename, filePart.contentType);
+  const isImage = IMAGE_MIMES.has(mime);
+  const dims = isImage ? imageDims(filePart.data, mime) : null;
+
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  fs.writeFileSync(path.join(UPLOADS_DIR, fileUuid), filePart.data);
+
+  const rec = {
+    file_uuid: fileUuid,
+    file_kind: isImage ? 'image' : 'blob',
+    file_name: filename,
+    mime_type: mime,
+    size_bytes: filePart.data.length,
+    width: dims?.width,
+    height: dims?.height,
+    project_uuid: projectUuid || null,
+    created_at: iso(),
+  };
+  uploads.set(fileUuid, rec);
+  saveUploads();
+  if (projectUuid && projects.has(projectUuid)) {
+    const pr = projects.get(projectUuid);
+    pr.file_uuids = [...new Set([...(pr.file_uuids || []), fileUuid])];
+    pr.updated_at = iso();
+    saveProjects();
+  }
+  console.log(`[upload] ${filename} (${mime}, ${filePart.data.length} bytes)${projectUuid ? ` proj=${projectUuid.slice(0, 8)}` : ''} -> ${fileUuid}`);
+  return json(res, 200, uploadRecordToClientFile(rec, orgId));
+}
+
+async function handleConvertDocument(req, res) {
+  const raw = await readRawBody(req);
+  const parts = parseMultipart(raw, req.headers['content-type']);
+  const filePart = parts.find((x) => x.name === 'file') || parts.find((x) => x.filename) || parts[0];
+  if (!filePart) return json(res, 400, { type: 'error', error: { type: 'invalid_request_error', message: 'Missing file field' } });
+  const filename = path.basename(filePart.filename || 'document.txt');
+  const mime = guessMime(filename, filePart.contentType);
+  const extracted = await extractTextFromBuffer(filePart.data, mime, filename);
+  return json(res, 200, {
+    file_name: filename,
+    file_type: mime,
+    file_size: filePart.data.length,
+    extracted_content: extracted || `[Binary file ${filename} (${mime}, ${filePart.data.length} bytes) — could not extract plain text]`,
+  });
+}
+
+function serveUploadedFile(res, fileUuid) {
+  const rec = uploads.get(fileUuid);
+  const filePath = path.join(UPLOADS_DIR, fileUuid);
+  if (!rec || !fs.existsSync(filePath)) return json(res, 404, { type: 'error', error: { type: 'not_found_error', message: 'File not found' } });
+  res.writeHead(200, { 'content-type': rec.mime_type || 'application/octet-stream', 'cache-control': 'private, max-age=3600' });
+  fs.createReadStream(filePath).pipe(res);
+}
+
+// ---- web search & web fetch (real network tools) --------------------------
+function decodeXmlEntities(s) {
+  return String(s || '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCharCode(parseInt(d, 10)))
+    .replace(/<[^>]+>/g, '').trim();
+}
+
+export async function runWebSearch(query, signal) {
+  const q = String(query || '').trim();
+  if (!q) return [];
+  const url = `https://www.bing.com/search?q=${encodeURIComponent(q)}&format=rss&count=8`;
+  const r = await fetch(url, {
+    headers: {
+      'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36',
+      'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8',
+    },
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
+  });
+  if (!r.ok) throw new Error(`Search HTTP ${r.status}`);
+  const xml = await r.text();
+  const items = [];
+  for (const m of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+    const block = m[1];
+    const title = decodeXmlEntities((block.match(/<title>([\s\S]*?)<\/title>/) || [])[1]);
+    const link = decodeXmlEntities((block.match(/<link>([\s\S]*?)<\/link>/) || [])[1]);
+    const desc = decodeXmlEntities((block.match(/<description>([\s\S]*?)<\/description>/) || [])[1]);
+    const pubDate = decodeXmlEntities((block.match(/<pubDate>([\s\S]*?)<\/pubDate>/) || [])[1]);
+    if (!title || !link || !/^https?:\/\//i.test(link)) continue;
+    let domain = '';
+    try { domain = new URL(link).hostname.replace(/^www\./, ''); } catch {}
+    items.push({
+      title,
+      url: link,
+      snippet: desc,
+      pubDate,
+      site_domain: domain,
+      site_name: domain,
+      favicon_url: domain ? `https://www.bing.com/favicon.ico` : undefined,
+    });
+    if (items.length >= 8) break;
+  }
+  return items;
+}
+
+function isPrivateHost(hostname) {
+  const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!h || h === 'localhost' || h === '::1' || h.endsWith('.local') || h.endsWith('.internal')) return true;
+  if (/^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)) return true;
+  return false;
+}
+
+export async function runWebFetch(rawUrl, signal) {
+  let u;
+  try { u = new URL(String(rawUrl || '')); } catch { return { error: 'Invalid URL' }; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return { error: 'Only http/https URLs allowed' };
+  if (isPrivateHost(u.hostname)) return { error: 'Blocked private/local address' };
+  const r = await fetch(u.toString(), {
+    headers: {
+      'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36',
+      'accept-language': 'zh-CN,zh;q=0.9,en;q=0.8',
+    },
+    redirect: 'follow',
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
+  });
+  if (!r.ok) return { error: `HTTP ${r.status}` };
+  const html = (await r.text()).slice(0, 300000);
+  const title = decodeXmlEntities((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || u.hostname);
+  const text = html
+    .replace(/<(script|style|noscript|svg|header|footer|nav)\b[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 10000);
+  return { title, url: u.toString(), text, site_domain: u.hostname.replace(/^www\./, '') };
+}
+
+// ---- projects store (persisted to data/projects.json, git-ignored) --------
+const projects = new Map();
+try {
+  for (const pr of JSON.parse(fs.readFileSync(PROJECTS_STORE, 'utf8'))) {
+    if (pr?.uuid) projects.set(pr.uuid, pr);
+  }
+} catch {}
+const saveProjects = () => {
+  try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(PROJECTS_STORE, JSON.stringify([...projects.values()], null, 2)); }
+  catch (e) { console.error('save projects failed', e); }
+};
+
+function projectOut(pr) {
+  const creator = { uuid: USER, full_name: 'Local User' };
+  return {
+    uuid: pr.uuid,
+    name: pr.name || 'Untitled project',
+    description: pr.description || '',
+    is_private: pr.is_private !== false,
+    is_starter_project: false,
+    is_starred: !!pr.is_starred,
+    archived_at: pr.archived_at || null,
+    prompt_template: pr.prompt_template || '',
+    created_at: pr.created_at,
+    updated_at: pr.updated_at,
+    creator,
+    docs_count: (pr.docs || []).length,
+    files_count: (pr.file_uuids || []).length,
+    has_sync_sources: false,
+  };
+}
+
+function collectUserArtifacts() {
+  const byKey = new Map();
+  for (const c of convs.values()) {
+    for (const msg of c.messages || []) {
+      if (msg.sender !== 'assistant' || !Array.isArray(msg.content)) continue;
+      for (const b of msg.content) {
+        if (b?.type !== 'tool_use' || b.name !== 'artifacts' || !b.input) continue;
+        const inp = b.input;
+        const ident = inp.id || b.id || 'artifact';
+        const key = `${c.uuid}:${ident}`;
+        const prev = byKey.get(key);
+        const artUuid = prev?.uuid || crypto.createHash('sha1').update(key).digest('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/, '$1-$2-4$3-8$4-$5');
+        let content = prev?._content || '';
+        if (inp.command === 'update' && inp.old_str && content.includes(inp.old_str)) {
+          content = content.replace(inp.old_str, inp.new_str || '');
+        } else if (typeof inp.content === 'string') {
+          content = inp.content;
+        }
+        byKey.set(key, {
+          uuid: artUuid,
+          id: artUuid,
+          artifact_identifier: ident,
+          artifact_type: inp.type || prev?.artifact_type || 'text/html',
+          title: inp.title || prev?.title || ident,
+          chat_conversation_uuid: c.uuid,
+          chat_conversation_name: c.name || 'Chat',
+          project_uuid: c.project_uuid || null,
+          preview: content.slice(0, 240),
+          created_at: prev?.created_at || msg.created_at || c.created_at,
+          updated_at: msg.created_at || c.updated_at,
+          latest_published_artifact_uuid: null,
+          latest_artifact_version_uuid: msg.uuid,
+          visibility: 'private',
+          _content: content,
+        });
+      }
+    }
+  }
+  return [...byKey.values()]
+    .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))
+    .map(({ _content, ...rest }) => rest);
+}
+
+// ---- conversation store (persisted to data/conversations.json, git-ignored) ---
+const convs = new Map();
+try { for (const c of JSON.parse(fs.readFileSync(STORE, 'utf8'))) convs.set(c.uuid, c); } catch {}
+const save = () => { try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(STORE, JSON.stringify([...convs.values()])); } catch (e) { console.error('save failed', e); } };
+const uuid = () => crypto.randomUUID();
+const iso = () => new Date().toISOString();
+const ROOT_PARENT = '00000000-0000-4000-8000-000000000000';
+
+const convSummary = (c) => ({
+  uuid: c.uuid, name: c.name, summary: '', model: parseModelString(c.model).baseId, created_at: c.created_at, updated_at: c.updated_at,
+  settings: c.settings || {}, is_starred: !!c.is_starred, is_archived: !!c.is_archived, is_temporary: false,
+  project_uuid: c.project_uuid || null, current_leaf_message_uuid: c.leaf ?? null,
+});
+const msgOut = (m, i) => {
+  const content = Array.isArray(m.content) && m.content.length
+    ? m.content
+    : [{ start_timestamp: m.created_at, stop_timestamp: m.created_at, type: 'text', text: m.text || '', citations: [] }];
+  const filesV2 = Array.isArray(m.files_v2) ? m.files_v2 : [];
+  const attachments = Array.isArray(m.attachments) ? m.attachments : [];
+  return {
+    uuid: m.uuid, text: m.text || '', content,
+    sender: m.sender, index: i, created_at: m.created_at, updated_at: m.created_at, truncated: false,
+    attachments, files: filesV2, files_v2: filesV2, sync_sources: [], parent_message_uuid: m.parent,
+  };
+};
+const convFull = (c) => ({ ...convSummary(c), chat_messages: c.messages.map(msgOut) });
+
+const historyTo = (c, leaf) => {
+  const byId = new Map(c.messages.map((x) => [x.uuid, x]));
+  const out = [];
+  for (let cur = byId.get(leaf); cur; cur = byId.get(cur.parent)) out.unshift(cur);
+  return out;
+};
+
+const sse = (res, event, data) => {
+  if (!res.writableEnded) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+};
+
+// Build multimodal Anthropic API content for a stored message (human or assistant)
+async function buildUpstreamMessage(msg) {
+  if (msg.sender === 'assistant') {
+    // Summarize any artifacts created in previous turns so follow-up edits ("update the artifact") know its id & content.
+    const parts = [];
+    if (Array.isArray(msg.content) && msg.content.length) {
+      for (const b of msg.content) {
+        if (b.type === 'text' && b.text) parts.push(b.text);
+        else if (b.type === 'tool_use' && b.name === 'artifacts' && b.input) {
+          parts.push(`[Artifact id="${b.input.id || ''}" title="${b.input.title || ''}" type="${b.input.type || ''}" command="${b.input.command || ''}"]\n${b.input.content || b.input.new_str || ''}`);
+        } else if (b.type === 'tool_use' && b.name && b.input) {
+          parts.push(`[Tool ${b.name}: ${JSON.stringify(b.input).slice(0, 600)}]`);
+        } else if (b.type === 'tool_result' && b.name && b.name !== 'artifacts') {
+          const txt = Array.isArray(b.content) ? b.content.map((x) => x.text || x.title || '').join('\n') : String(b.content || '');
+          if (txt) parts.push(`[Result ${b.name}${b.is_error ? ' (error)' : ''}: ${txt.slice(0, 1200)}]`);
+        }
+      }
+    }
+    return { role: 'assistant', content: parts.join('\n\n') || msg.text || '(empty)' };
+  }
+
+  const blocks = [];
+  if (Array.isArray(msg.files_v2)) {
+    for (const f of msg.files_v2) {
+      const rec = uploads.get(f.file_uuid);
+      const fp = path.join(UPLOADS_DIR, f.file_uuid);
+      if (!rec || !fs.existsSync(fp)) continue;
+      const buf = fs.readFileSync(fp);
+      if (IMAGE_MIMES.has(rec.mime_type)) {
+        blocks.push({
+          type: 'image',
+          source: { type: 'base64', media_type: rec.mime_type, data: buf.toString('base64') },
+        });
+      } else if (rec.mime_type === 'application/pdf') {
+        blocks.push({
+          type: 'document',
+          source: { type: 'base64', media_type: 'application/pdf', data: buf.toString('base64') },
+        });
+      } else {
+        const extracted = await extractTextFromBuffer(buf, rec.mime_type, rec.file_name);
+        if (extracted) {
+          blocks.push({ type: 'text', text: `<uploaded_file name="${rec.file_name}">\n${extracted}\n</uploaded_file>` });
+        } else {
+          blocks.push({ type: 'text', text: `[Uploaded binary file: ${rec.file_name} (${rec.mime_type}, ${rec.size_bytes} bytes)]` });
+        }
+      }
+    }
+  }
+  if (Array.isArray(msg.attachments)) {
+    for (const a of msg.attachments) {
+      if (a?.extracted_content) {
+        blocks.push({ type: 'text', text: `<attachment name="${a.file_name || 'file'}">\n${a.extracted_content}\n</attachment>` });
+      }
+    }
+  }
+  blocks.push({ type: 'text', text: msg.text || (blocks.length ? 'Please inspect the attached file(s).' : '(empty)') });
+  return { role: 'user', content: blocks.length === 1 ? blocks[0].text : blocks };
+}
+
+// ---- Tool definitions for upstream /v1/messages ---------------------------
+const ARTIFACTS_TOOL = {
+  name: 'artifacts',
+  description:
+    'Create, update, or rewrite a live interactive Artifact displayed in a side-by-side preview pane. ' +
+    'Use this whenever the user asks to create, draw, build, or visualize an HTML page, web app, game, chart, interactive UI, React component, SVG graphic, Mermaid diagram, or substantial standalone document/code. ' +
+    'For HTML pages ("text/html"), output a complete self-contained HTML document with inline CSS/JS. ' +
+    'For React ("application/vnd.ant.react"), export a default React component (Tailwind CSS available). ' +
+    'For SVG ("image/svg+xml"), output a valid standalone <svg> element. ' +
+    'For Mermaid ("application/vnd.ant.mermaid"), output valid Mermaid diagram syntax. ' +
+    'Keep prose outside the artifact concise; do not duplicate the artifact code in your text reply.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      command: { type: 'string', enum: ['create', 'update', 'rewrite'], description: 'Operation to perform on the artifact.' },
+      id: { type: 'string', description: 'Short kebab-case identifier (reuse the same id when updating/rewriting).' },
+      type: {
+        type: 'string',
+        enum: ['text/html', 'application/vnd.ant.react', 'image/svg+xml', 'application/vnd.ant.mermaid', 'text/markdown', 'application/vnd.ant.code'],
+        description: 'MIME type of the artifact.',
+      },
+      title: { type: 'string', description: 'Short human-readable title shown in the preview header.' },
+      language: { type: 'string', description: 'Programming language when type is application/vnd.ant.code.' },
+      content: { type: 'string', description: 'Full artifact content (required for create and rewrite).' },
+      old_str: { type: 'string', description: 'Exact substring to replace (for update).' },
+      new_str: { type: 'string', description: 'Replacement string (for update).' },
+    },
+    required: ['command', 'id'],
+  },
+};
+
+const WEB_SEARCH_TOOL = {
+  name: 'web_search',
+  description: 'Search the live web for up-to-date facts, news, documentation, weather, prices, or anything beyond your training cutoff. Returns titles, URLs, and snippets.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      query: { type: 'string', description: 'Concise search query in the most relevant language.' },
+    },
+    required: ['query'],
+  },
+};
+
+const WEB_FETCH_TOOL = {
+  name: 'web_fetch',
+  description: 'Fetch and read the text content of a specific webpage URL (for example a result returned by web_search).',
+  input_schema: {
+    type: 'object',
+    properties: {
+      url: { type: 'string', description: 'Full http:// or https:// URL to fetch.' },
+    },
+    required: ['url'],
+  },
+};
+
+let codeAgentBridge = null;
+export function registerCodeAgentBridge(bridge) { codeAgentBridge = bridge; }
+
+async function buildSystemPrompt(cfg, { hasArtifacts, hasWebSearch, project, codeWorkspace }) {
+  const persona = [
+    codeWorkspace
+      ? `You are Claude in Code Mode (local agentic coding assistant inside a desktop app). Active workspace: ${codeWorkspace} (platform: ${process.platform}).`
+      : 'You are Claude, an AI assistant chatting with the user in a web chat app. Answer directly and conversationally; do not mention being an agent or an SDK.',
+    `Today's date is ${new Date().toISOString().slice(0, 10)}.`,
+  ];
+  if (codeWorkspace) {
+    persona.push(
+      'You have local coding tools scoped to the workspace: `read`, `list_dir`, `glob`, `grep`, `create_file`, `str_replace`, `bash`, and `todo_write`. ' +
+      'Explore before editing, make focused changes, and verify them with tests/commands when helpful. ' +
+      'File tools only work inside the workspace. If the user declines an approval prompt, adapt instead of retrying the same call.'
+    );
+  }
+  if (hasArtifacts) {
+    persona.push('You have an `artifacts` tool that renders live HTML, React, SVG, Mermaid, Markdown, and Code previews in a side panel. Use it whenever a visual preview, interactive app/page/chart/SVG/diagram, or standalone artifact is helpful.');
+  }
+  if (hasWebSearch) {
+    persona.push('You have `web_search` and `web_fetch` tools for live internet access. When the user asks about current events, recent information, or anything you should verify online, call `web_search` first and cite the source links in your answer.');
+  }
+  if (project) {
+    if (project.prompt_template) {
+      persona.push(`\n\nProject instructions ("${project.name}"):\n${project.prompt_template}`);
+    }
+    const kb = [];
+    for (const d of project.docs || []) {
+      if (d?.content) kb.push(`<project_doc name="${d.file_name || 'doc'}">\n${String(d.content).slice(0, 40000)}\n</project_doc>`);
+    }
+    for (const fid of project.file_uuids || []) {
+      const rec = uploads.get(fid);
+      const fp = path.join(UPLOADS_DIR, fid);
+      if (!rec || !fs.existsSync(fp)) continue;
+      const text = await extractTextFromBuffer(fs.readFileSync(fp), rec.mime_type, rec.file_name);
+      if (text) kb.push(`<project_file name="${rec.file_name}">\n${text.slice(0, 40000)}\n</project_file>`);
+    }
+    if (kb.length) persona.push(`\n\nProject knowledge files:\n${kb.join('\n')}`);
+  }
+  if (cfg.isRelay) {
+    return [
+      { type: 'text', text: "You are a Claude agent, built on Anthropic's Claude Agent SDK." },
+      { type: 'text', text: persona.join(' ') },
+    ];
+  }
+  return persona.join(' ');
+}
+
+// Active AbortControllers per conversation so Stop button genuinely aborts upstream requests.
+const activeStreams = new Map();
+
+async function runCompletion(req, res, convId, isRetry = false) {
+  const cfg = getConfig();
+  const body = (await readBody(req)) || {};
+  try {
+    fs.mkdirSync(path.join(ROOT, 'logs'), { recursive: true });
+    fs.writeFileSync(path.join(ROOT, 'logs', 'last-completion.json'), JSON.stringify({ isRetry, ...body }, null, 2));
+  } catch {}
+
+  const resolved = resolveUpstreamModel(body.model, body.effort, cfg);
+
+  let c = convs.get(convId);
+  const inlineProj = body.create_conversation_params?.project_uuid || body.project_uuid || null;
+  if (!c) {
+    c = { uuid: convId, name: '', model: resolved.uiModel, project_uuid: inlineProj, settings: {}, created_at: iso(), updated_at: iso(), messages: [], leaf: null };
+    convs.set(convId, c);
+  } else if (inlineProj && !c.project_uuid) {
+    c.project_uuid = inlineProj;
+  }
+  c.model = resolved.uiModel;
+
+  // Determine which capabilities are active for this turn
+  const reqToolNames = new Set((Array.isArray(body.tools) ? body.tools : []).map((t) => t?.name).filter(Boolean));
+  const hasArtifacts = reqToolNames.has('artifacts') || accountSettings.preview_feature_uses_artifacts !== false;
+  const hasWebSearch = reqToolNames.has('web_search') || body.enabled_web_search === true || c.settings?.enabled_web_search === true;
+  if (hasWebSearch) c.settings = { ...(c.settings || {}), enabled_web_search: true };
+
+  // Code Mode is ONLY active when manually turned on in the UI (requires x-code-mode + x-local-app headers).
+  const wantCodeMode = req.headers['x-code-mode'] === '1' && req.headers['x-local-app'] === '1' && Boolean(codeAgentBridge);
+  let codeWorkspace = null;
+  let codeAutoRun = false;
+  if (wantCodeMode) {
+    let rawWs = '';
+    try { rawWs = decodeURIComponent(String(req.headers['x-code-workspace'] || '')); } catch {}
+    try {
+      codeWorkspace = codeAgentBridge.validateWorkspace(rawWs);
+    } catch (e) {
+      return json(res, 400, { type: 'error', error: { type: 'invalid_request_error', message: e.message } });
+    }
+    codeAutoRun = req.headers['x-code-autorun'] === '1';
+  }
+
+  let userMsg = null;
+  let parentForAsst = null;
+  let historyMsgs = [];
+
+  if (isRetry) {
+    const parentId = body.parent_message_uuid;
+    const existingHuman = c.messages.find((x) => x.uuid === parentId) || [...c.messages].reverse().find((x) => x.sender === 'human');
+    if (!existingHuman) {
+      return json(res, 404, { type: 'error', error: { type: 'not_found_error', message: 'No message to retry' } });
+    }
+    parentForAsst = existingHuman.uuid;
+    historyMsgs = historyTo(c, existingHuman.uuid);
+  } else {
+    const parent =
+      body.parent_message_uuid && body.parent_message_uuid !== ROOT_PARENT && c.messages.some((x) => x.uuid === body.parent_message_uuid)
+        ? body.parent_message_uuid
+        : body.parent_message_uuid === ROOT_PARENT
+          ? ROOT_PARENT
+          : c.leaf ?? ROOT_PARENT;
+
+    // Resolve uploaded file UUIDs into full client file metadata
+    const fileUuids = Array.isArray(body.files) ? body.files : [];
+    const filesV2 = fileUuids
+      .map((fid) => (typeof fid === 'string' ? uploads.get(fid) : fid?.file_uuid ? uploads.get(fid.file_uuid) : null))
+      .filter(Boolean)
+      .map((rec) => uploadRecordToClientFile(rec, ORG));
+    const attachments = Array.isArray(body.attachments) ? body.attachments : [];
+
+    userMsg = {
+      uuid: body.turn_message_uuids?.human_message_uuid || uuid(),
+      sender: 'human',
+      text: String(body.prompt ?? ''),
+      files_v2: filesV2,
+      attachments,
+      parent,
+      created_at: iso(),
+    };
+    parentForAsst = userMsg.uuid;
+    historyMsgs = [...historyTo(c, parent), userMsg];
+  }
+
+  const upstreamMessages = [];
+  for (const m of historyMsgs) upstreamMessages.push(await buildUpstreamMessage(m));
+
+  const tools = [];
+  if (hasArtifacts) tools.push(ARTIFACTS_TOOL);
+  if (hasWebSearch || codeWorkspace) tools.push(WEB_SEARCH_TOOL, WEB_FETCH_TOOL);
+  if (codeWorkspace && codeAgentBridge) tools.push(...codeAgentBridge.tools);
+
+  const headers = {
+    'content-type': 'application/json',
+    'anthropic-version': '2023-06-01',
+  };
+  if (cfg.isRelay) {
+    headers.authorization = `Bearer ${cfg.token}`;
+    headers['user-agent'] = 'claude-cli/2.1.327 (external, sdk-cli)';
+    headers['x-app'] = 'cli';
+    headers['x-claude-code-session-id'] = convId;
+    headers['anthropic-beta'] = 'claude-code-20250219,interleaved-thinking-2025-05-14';
+  } else if (cfg.token) {
+    headers['x-api-key'] = cfg.token;
+    headers.authorization = `Bearer ${cfg.token}`;
+  }
+
+  const endpoint = cfg.baseUrl + (cfg.isRelay ? '/v1/messages?beta=true' : '/v1/messages');
+  const project = c.project_uuid ? projects.get(c.project_uuid) : null;
+  const systemPrompt = await buildSystemPrompt(cfg, { hasArtifacts, hasWebSearch: hasWebSearch || Boolean(codeWorkspace), project, codeWorkspace });
+
+  // Abort any prior stream for this conversation and register a new AbortController
+  activeStreams.get(convId)?.abort();
+  const ac = new AbortController();
+  activeStreams.set(convId, ac);
+  req.on('close', () => { if (!res.writableEnded) ac.abort(); });
+
+  const callUpstream = async () => {
+    const payload = {
+      model: resolved.wireModel,
+      max_tokens: 16384,
+      stream: true,
+      system: systemPrompt,
+      messages: upstreamMessages,
+      ...(tools.length ? { tools } : {}),
+    };
+    console.log(`[completion] conv=${convId.slice(0, 8)} retry=${isRetry} model=${resolved.wireModel} tools=[${tools.map((t) => t.name).join(',')}] -> ${endpoint}`);
+    return fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(payload), signal: ac.signal });
+  };
+
+  let firstUpstream;
+  try {
+    firstUpstream = await callUpstream();
+  } catch (e) {
+    activeStreams.delete(convId);
+    return json(res, 502, { type: 'error', error: { type: 'api_error', message: 'Cannot reach upstream: ' + e.message } });
+  }
+
+  if (!firstUpstream.ok) {
+    activeStreams.delete(convId);
+    let msg = ''; try { msg = await firstUpstream.text(); } catch {}
+    let err = { type: 'api_error', message: msg.slice(0, 500) || 'upstream error' };
+    try { const j = JSON.parse(msg); err = { type: j.error?.type || err.type, message: j.error?.message || err.message }; } catch {}
+    console.error('[upstream]', firstUpstream.status, resolved.wireModel, msg.slice(0, 300));
+    return json(res, firstUpstream.status === 200 ? 502 : firstUpstream.status, { type: 'error', error: err });
+  }
+
+  // Commit user turn & start SSE stream to claude.ai UI
+  if (userMsg) c.messages.push(userMsg);
+  const asstId = body.turn_message_uuids?.assistant_message_uuid || uuid();
+  const created = iso();
+
+  res.writeHead(200, {
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-cache',
+    connection: 'keep-alive',
+    'x-accel-buffering': 'no',
+  });
+  sse(res, 'message_start', {
+    type: 'message_start',
+    message: {
+      id: 'chatcompl_' + asstId,
+      type: 'message',
+      role: 'assistant',
+      model: resolved.uiModel,
+      parent_uuid: parentForAsst,
+      uuid: asstId,
+      content: [],
+      stop_reason: null,
+      stop_sequence: null,
+    },
+  });
+
+  const allSavedBlocks = [];
+  let nextOutIndex = 0;
+  let finalStop = 'end_turn';
+
+  const MAX_TOOL_TURNS = codeWorkspace ? 30 : 6;
+  let turnAutoApprove = codeAutoRun;
+  let currentUpstream = firstUpstream;
+
+  try {
+    for (let turn = 0; turn < MAX_TOOL_TURNS; turn++) {
+      if (turn > 0) {
+        if (ac.signal.aborted) break;
+        currentUpstream = await callUpstream();
+        if (!currentUpstream.ok) {
+          const errTxt = (await currentUpstream.text().catch(() => '')).slice(0, 300);
+          sse(res, 'error', { type: 'error', error: { type: 'api_error', message: `Upstream ${currentUpstream.status}: ${errTxt}` } });
+          break;
+        }
+      }
+
+      const turnBlocks = new Map(); // upstream index -> { outIndex, type, block, rawJson, closed }
+      const upstreamAsstBlocks = [];
+      let turnStop = 'end_turn';
+      let buf = '';
+      const dec = new TextDecoder();
+
+      const startBlock = (upIdx, cb) => {
+        if (turnBlocks.has(upIdx)) return turnBlocks.get(upIdx);
+        const outIndex = nextOutIndex++;
+        const ts = iso();
+        const type = cb?.type || 'text';
+        let block;
+        if (type === 'thinking') {
+          block = { start_timestamp: ts, stop_timestamp: null, type: 'thinking', thinking: '', summaries: [], cut_off: false };
+        } else if (type === 'tool_use') {
+          block = {
+            start_timestamp: ts,
+            stop_timestamp: null,
+            type: 'tool_use',
+            id: cb.id || `toolu_${uuid().replace(/-/g, '').slice(0, 20)}`,
+            name: cb.name || 'tool',
+            input: cb.input && typeof cb.input === 'object' ? cb.input : {},
+          };
+        } else {
+          block = { start_timestamp: ts, stop_timestamp: null, type: 'text', text: '', citations: [] };
+        }
+        const entry = { outIndex, type, block, rawJson: '', closed: false };
+        turnBlocks.set(upIdx, entry);
+        allSavedBlocks.push(block);
+        sse(res, 'content_block_start', { type: 'content_block_start', index: outIndex, content_block: { ...block } });
+        return entry;
+      };
+
+      for await (const chunk of currentUpstream.body) {
+        if (ac.signal.aborted) break;
+        buf += dec.decode(chunk, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n\n')) >= 0) {
+          const raw = buf.slice(0, i); buf = buf.slice(i + 2);
+          const data = raw.split('\n').find((l) => l.startsWith('data:'))?.slice(5).trim();
+          if (!data || data === '[DONE]') continue;
+          let ev; try { ev = JSON.parse(data); } catch { continue; }
+
+          if (ev.type === 'content_block_start') {
+            const t = ev.content_block?.type;
+            if (t === 'thinking' || t === 'text' || t === 'tool_use') {
+              startBlock(ev.index ?? 0, ev.content_block);
+            }
+          } else if (ev.type === 'content_block_delta') {
+            const idx = ev.index ?? 0;
+            if (ev.delta?.type === 'thinking_delta' && typeof ev.delta.thinking === 'string') {
+              const entry = startBlock(idx, { type: 'thinking' });
+              entry.block.thinking += ev.delta.thinking;
+              sse(res, 'content_block_delta', { type: 'content_block_delta', index: entry.outIndex, delta: { type: 'thinking_delta', thinking: ev.delta.thinking } });
+            } else if (ev.delta?.type === 'text_delta' && typeof ev.delta.text === 'string') {
+              const entry = startBlock(idx, { type: 'text' });
+              entry.block.text += ev.delta.text;
+              sse(res, 'content_block_delta', { type: 'content_block_delta', index: entry.outIndex, delta: { type: 'text_delta', text: ev.delta.text } });
+            } else if (ev.delta?.type === 'input_json_delta' && typeof ev.delta.partial_json === 'string') {
+              const entry = turnBlocks.get(idx);
+              if (entry && entry.type === 'tool_use') {
+                entry.rawJson += ev.delta.partial_json;
+                sse(res, 'content_block_delta', { type: 'content_block_delta', index: entry.outIndex, delta: { type: 'input_json_delta', partial_json: ev.delta.partial_json } });
+              }
+            }
+          } else if (ev.type === 'content_block_stop') {
+            const entry = turnBlocks.get(ev.index ?? 0);
+            if (entry && !entry.closed) {
+              entry.closed = true;
+              entry.block.stop_timestamp = iso();
+              if (entry.type === 'tool_use' && entry.rawJson) {
+                try { entry.block.input = JSON.parse(entry.rawJson); } catch {}
+              }
+              sse(res, 'content_block_stop', { type: 'content_block_stop', index: entry.outIndex, stop_timestamp: entry.block.stop_timestamp });
+            }
+          } else if (ev.type === 'message_delta' && ev.delta?.stop_reason) {
+            turnStop = ev.delta.stop_reason;
+          } else if (ev.type === 'error') {
+            sse(res, 'error', { type: 'error', error: ev.error });
+          }
+        }
+      }
+
+      // Close any unclosed blocks from this turn
+      const orderedTurn = [...turnBlocks.values()].sort((a, b) => a.outIndex - b.outIndex);
+      for (const entry of orderedTurn) {
+        if (!entry.closed) {
+          entry.closed = true;
+          entry.block.stop_timestamp = iso();
+          if (entry.type === 'tool_use' && entry.rawJson) {
+            try { entry.block.input = JSON.parse(entry.rawJson); } catch {}
+          }
+          sse(res, 'content_block_stop', { type: 'content_block_stop', index: entry.outIndex, stop_timestamp: entry.block.stop_timestamp });
+        }
+        if (entry.type === 'text' && entry.block.text) {
+          upstreamAsstBlocks.push({ type: 'text', text: entry.block.text });
+        } else if (entry.type === 'tool_use') {
+          upstreamAsstBlocks.push({ type: 'tool_use', id: entry.block.id, name: entry.block.name, input: entry.block.input || {} });
+        }
+      }
+
+      finalStop = turnStop;
+      const toolCalls = orderedTurn.filter((e) => e.type === 'tool_use');
+      if (ac.signal.aborted || toolCalls.length === 0 || turnStop !== 'tool_use') break;
+
+      // Execute tool calls, emit native tool_result SSE blocks to the UI, and feed results back to upstream!
+      upstreamMessages.push({ role: 'assistant', content: upstreamAsstBlocks });
+      const upstreamToolResults = [];
+
+      for (const tc of toolCalls) {
+        const { id: toolUseId, name, input } = tc.block;
+        const tsStart = iso();
+        let uiContent = [];
+        let upstreamResultText = '';
+        let isError = false;
+
+        try {
+          if (name === 'artifacts') {
+            uiContent = [{ type: 'text', text: 'OK' }];
+            upstreamResultText = `Artifact "${input?.title || input?.id || ''}" (${input?.command || 'create'}) rendered in the user's preview panel. Provide a brief concluding message without repeating the code.`;
+          } else if (name === 'web_search') {
+            console.log(`[web_search] query=${JSON.stringify(input?.query)}`);
+            const results = await runWebSearch(input?.query, ac.signal);
+            uiContent = results.map((r) => ({
+              type: 'knowledge',
+              title: r.title,
+              url: r.url,
+              text: r.snippet,
+              metadata: {
+                type: 'webpage_metadata',
+                site_domain: r.site_domain,
+                site_name: r.site_name,
+                favicon_url: r.favicon_url,
+              },
+            }));
+            upstreamResultText = results.length
+              ? results.map((r, idx) => `${idx + 1}. ${r.title}\n   URL: ${r.url}\n   ${r.snippet}`).join('\n\n')
+              : 'No search results found.';
+          } else if (name === 'web_fetch') {
+            console.log(`[web_fetch] url=${input?.url}`);
+            const fetched = await runWebFetch(input?.url, ac.signal);
+            if (fetched.error) {
+              isError = true;
+              uiContent = [{ type: 'text', text: `Fetch failed: ${fetched.error}` }];
+              upstreamResultText = `Error fetching ${input?.url}: ${fetched.error}`;
+            } else {
+              uiContent = [{
+                type: 'knowledge',
+                title: fetched.title,
+                url: fetched.url,
+                text: fetched.text.slice(0, 500),
+                metadata: { type: 'webpage_metadata', site_domain: fetched.site_domain, site_name: fetched.site_domain },
+              }];
+              upstreamResultText = `Title: ${fetched.title}\nURL: ${fetched.url}\n\n${fetched.text}`;
+            }
+          } else if (codeWorkspace && codeAgentBridge && codeAgentBridge.tools.some((t) => t.name === name)) {
+            let allowed = true;
+            if (codeAgentBridge.needsApproval.has(name) && !turnAutoApprove) {
+              const decision = await codeAgentBridge.requestApproval({ convId, name, input: input || {}, workspace: codeWorkspace, signal: ac.signal });
+              allowed = Boolean(decision?.allow);
+              if (decision?.allowAll) turnAutoApprove = true;
+            }
+            if (!allowed) {
+              isError = true;
+              uiContent = [{ type: 'text', text: 'Declined by user.' }];
+              upstreamResultText = 'The user declined this action.';
+            } else {
+              console.log(`[code:${name}] ws=${path.basename(codeWorkspace)} input=${JSON.stringify(input).slice(0, 140)}`);
+              const out = await codeAgentBridge.runTool(name, input || {}, codeWorkspace, ac.signal);
+              uiContent = [{ type: 'text', text: out }];
+              upstreamResultText = out;
+            }
+          } else {
+            uiContent = [{ type: 'text', text: `Unknown tool: ${name}` }];
+            upstreamResultText = `Tool ${name} is not implemented.`;
+            isError = true;
+          }
+        } catch (e) {
+          isError = true;
+          const emsg = String(e?.message || e);
+          uiContent = [{ type: 'text', text: `Error: ${emsg}` }];
+          upstreamResultText = `Error running ${name}: ${emsg}`;
+        }
+
+        const tsStop = iso();
+        const outIdx = nextOutIndex++;
+        const resultBlock = {
+          start_timestamp: tsStart,
+          stop_timestamp: tsStop,
+          type: 'tool_result',
+          tool_use_id: toolUseId,
+          name,
+          content: uiContent,
+          is_error: isError,
+        };
+        allSavedBlocks.push(resultBlock);
+        sse(res, 'content_block_start', { type: 'content_block_start', index: outIdx, content_block: resultBlock });
+        sse(res, 'content_block_stop', { type: 'content_block_stop', index: outIdx, stop_timestamp: tsStop });
+
+        upstreamToolResults.push({
+          type: 'tool_result',
+          tool_use_id: toolUseId,
+          content: upstreamResultText,
+          ...(isError ? { is_error: true } : {}),
+        });
+      }
+
+      upstreamMessages.push({ role: 'user', content: upstreamToolResults });
+    }
+  } catch (e) {
+    if (!ac.signal.aborted) {
+      console.error('[stream]', e);
+      sse(res, 'error', { type: 'error', error: { type: 'api_error', message: String(e.message || e) } });
+    }
+  } finally {
+    if (activeStreams.get(convId) === ac) activeStreams.delete(convId);
+  }
+
+  sse(res, 'message_delta', { type: 'message_delta', delta: { stop_reason: finalStop, stop_sequence: null } });
+  sse(res, 'message_stop', { type: 'message_stop' });
+  if (!res.writableEnded) res.end();
+
+  const fullText = allSavedBlocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+  c.messages.push({ uuid: asstId, sender: 'assistant', text: fullText, content: allSavedBlocks, parent: parentForAsst, created_at: created });
+  c.leaf = asstId;
+  c.updated_at = iso();
+  if (!c.name && userMsg) c.name = userMsg.text.replace(/\s+/g, ' ').slice(0, 60) || (userMsg.files_v2?.[0]?.file_name || 'New chat');
+  save();
+}
+
+// Streaming /v1/messages call using the active API profile (used by the Design studio and Settings test).
+export async function upstreamStream({ messages, tools, system, signal, sessionId = 'local', maxTokens = 16384, model = null, includeThinking = false }) {
+  const cfg = getConfig();
+  const resolved = resolveUpstreamModel(model, null, cfg);
+  const headers = { 'content-type': 'application/json', 'anthropic-version': '2023-06-01' };
+  if (cfg.isRelay) {
+    headers.authorization = `Bearer ${cfg.token}`;
+    headers['user-agent'] = 'claude-cli/2.1.327 (external, sdk-cli)';
+    headers['x-app'] = 'cli';
+    headers['x-claude-code-session-id'] = sessionId;
+    headers['anthropic-beta'] = 'claude-code-20250219,interleaved-thinking-2025-05-14';
+  } else if (cfg.token) {
+    headers['x-api-key'] = cfg.token;
+  }
+  const sys = cfg.isRelay
+    ? [{ type: 'text', text: "You are a Claude agent, built on Anthropic's Claude Agent SDK." }, { type: 'text', text: system }]
+    : system;
+  const endpoint = cfg.baseUrl + (cfg.isRelay ? '/v1/messages?beta=true' : '/v1/messages');
+  const payload = {
+    model: resolved.wireModel,
+    max_tokens: maxTokens,
+    stream: true,
+    system: sys,
+    messages,
+    ...(includeThinking ? { thinking: { type: 'adaptive', display: 'summarized' } } : {}),
+    ...(tools?.length ? { tools } : {}),
+  };
+  return fetch(endpoint, { method: 'POST', headers, body: JSON.stringify(payload), signal });
+}
+
+// Returns true if the request was handled.
+export async function handle(req, res, url) {
+  const p = url.pathname;
+  const m = req.method;
+
+  // ---- file uploads & previews --------------------------------------------
+  const upMatch = p.match(/^\/api\/(?:organizations\/)?([^/]+)(?:\/projects\/([^/]+))?\/upload$/);
+  if (upMatch && m === 'POST') return await handleUpload(req, res, upMatch[1], upMatch[2] || null), true;
+  if (m === 'POST' && /\/convert_document$/.test(p)) return await handleConvertDocument(req, res), true;
+  const fileGet = p.match(/^\/api\/(?:organizations\/)?[^/]+\/files\/([^/]+)(?:\/(preview|thumbnail|raw|document))?$/);
+  if (fileGet && m === 'GET') return serveUploadedFile(res, fileGet[1]), true;
+
+  // ---- projects (full local CRUD + docs + files + chats) ------------------
+  if (/^\/api\/organizations\/[^/]+\/projects\/count$/.test(p) && m === 'GET') {
+    const activeCount = [...projects.values()].filter((pr) => !pr.archived_at).length;
+    return json(res, 200, { count: activeCount }), true;
+  }
+  if (/^\/api\/organizations\/[^/]+\/projects(_v2)?$/.test(p)) {
+    const isV2 = p.endsWith('_v2');
+    if (m === 'GET') {
+      const starred = url.searchParams.get('starred') === 'true';
+      const isArchived = url.searchParams.get('is_archived') === 'true';
+      const q = (url.searchParams.get('search_query') || url.searchParams.get('searchQuery') || '').trim().toLowerCase();
+      const offset = Number(url.searchParams.get('offset') || 0);
+      const limit = Number(url.searchParams.get('limit') || 100);
+      const all = [...projects.values()]
+        .filter((pr) => (isArchived ? Boolean(pr.archived_at) : !pr.archived_at))
+        .filter((pr) => (!starred || pr.is_starred))
+        .filter((pr) => (!q || (pr.name || '').toLowerCase().includes(q) || (pr.description || '').toLowerCase().includes(q)))
+        .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)))
+        .map(projectOut);
+      const slice = all.slice(offset, offset + limit);
+      if (isV2) return json(res, 200, { data: slice, pagination: { has_more: offset + slice.length < all.length, total: all.length } }), true;
+      return json(res, 200, slice), true;
+    }
+    if (m === 'POST') {
+      const b = (await readBody(req)) || {};
+      const now = iso();
+      const pr = {
+        uuid: b.uuid || uuid(),
+        name: String(b.name || 'Untitled project').trim(),
+        description: String(b.description || ''),
+        prompt_template: String(b.prompt_template || ''),
+        is_private: b.is_private !== false,
+        is_starred: false,
+        archived_at: null,
+        docs: [],
+        file_uuids: [],
+        created_at: now,
+        updated_at: now,
+      };
+      projects.set(pr.uuid, pr);
+      saveProjects();
+      return json(res, 201, projectOut(pr)), true;
+    }
+  }
+  const pm = p.match(/^\/api\/organizations\/([^/]+)\/projects\/([^/]+)(\/.*)?$/);
+  if (pm) {
+    const [, orgId, pid, sub = ''] = pm;
+    const pr = projects.get(pid);
+    if (!sub) {
+      if (m === 'GET') {
+        return pr ? json(res, 200, projectOut(pr)) : json(res, 404, { type: 'error', error: { type: 'not_found_error', message: 'Project not found' } }), true;
+      }
+      if (m === 'PUT' || m === 'PATCH') {
+        const b = (await readBody(req)) || {};
+        if (!pr) return json(res, 404, { type: 'error', error: { type: 'not_found_error', message: 'Project not found' } }), true;
+        if (typeof b.name === 'string') pr.name = b.name;
+        if (typeof b.description === 'string') pr.description = b.description;
+        if (typeof b.prompt_template === 'string') pr.prompt_template = b.prompt_template;
+        if ('is_starred' in b) pr.is_starred = !!b.is_starred;
+        if ('is_private' in b) pr.is_private = !!b.is_private;
+        if ('is_archived' in b) pr.archived_at = b.is_archived ? iso() : null;
+        if ('archived_at' in b) pr.archived_at = b.archived_at;
+        pr.updated_at = iso();
+        saveProjects();
+        return json(res, 200, projectOut(pr)), true;
+      }
+      if (m === 'DELETE') {
+        projects.delete(pid);
+        for (const c of convs.values()) if (c.project_uuid === pid) c.project_uuid = null;
+        saveProjects(); save();
+        res.writeHead(204); res.end(); return true;
+      }
+    }
+    if (sub === '/conversations_v2' && m === 'GET') {
+      const offset = Number(url.searchParams.get('offset') || 0);
+      const limit = Number(url.searchParams.get('limit') || 30);
+      const all = [...convs.values()].filter((c) => c.project_uuid === pid && c.messages.length).sort((a, b) => b.updated_at.localeCompare(a.updated_at)).map(convSummary);
+      const slice = all.slice(offset, offset + limit);
+      const hasMore = offset + slice.length < all.length;
+      return json(res, 200, { data: slice, has_more: hasMore, pagination: { has_more: hasMore, total: all.length } }), true;
+    }
+    if (sub === '/sync' && m === 'POST') return json(res, 200, {}), true;
+    if (sub === '/docs') {
+      if (m === 'GET') {
+        const compact = url.searchParams.get('compact') === 'true';
+        const docs = (pr?.docs || []).map((d) => (compact ? { uuid: d.uuid, file_name: d.file_name, created_at: d.created_at } : d));
+        return json(res, 200, docs), true;
+      }
+      if (m === 'POST') {
+        if (!pr) return json(res, 404, { type: 'error', error: { type: 'not_found_error', message: 'Project not found' } }), true;
+        const b = (await readBody(req)) || {};
+        const doc = { uuid: uuid(), file_name: String(b.file_name || 'Untitled.txt'), content: String(b.content || ''), created_at: iso() };
+        pr.docs = [...(pr.docs || []), doc];
+        pr.updated_at = iso();
+        saveProjects();
+        return json(res, 201, doc), true;
+      }
+    }
+    const docMatch = sub.match(/^\/docs\/([^/]+)$/);
+    if (docMatch) {
+      const docId = docMatch[1];
+      if (m === 'GET') {
+        const doc = (pr?.docs || []).find((d) => d.uuid === docId);
+        return doc ? json(res, 200, doc) : json(res, 404, { type: 'error', error: { type: 'not_found_error', message: 'Doc not found' } }), true;
+      }
+      if (m === 'PUT' || m === 'PATCH') {
+        const b = (await readBody(req)) || {};
+        const doc = (pr?.docs || []).find((d) => d.uuid === docId);
+        if (!doc) return json(res, 404, { type: 'error', error: { type: 'not_found_error', message: 'Doc not found' } }), true;
+        if (typeof b.file_name === 'string') doc.file_name = b.file_name;
+        if (typeof b.content === 'string') doc.content = b.content;
+        pr.updated_at = iso();
+        saveProjects();
+        return json(res, 200, doc), true;
+      }
+      if (m === 'DELETE') {
+        if (pr) { pr.docs = (pr.docs || []).filter((d) => d.uuid !== docId); pr.updated_at = iso(); saveProjects(); }
+        res.writeHead(204); res.end(); return true;
+      }
+    }
+    if (sub === '/files' && m === 'GET') {
+      const files = (pr?.file_uuids || []).map((fid) => uploads.get(fid)).filter(Boolean).map((rec) => uploadRecordToClientFile(rec, orgId));
+      return json(res, 200, files), true;
+    }
+    if (sub === '/files/delete_many' && m === 'POST') {
+      const b = (await readBody(req)) || {};
+      const ids = new Set(b.file_uuids || b.uuids || []);
+      if (pr) { pr.file_uuids = (pr.file_uuids || []).filter((fid) => !ids.has(fid)); pr.updated_at = iso(); saveProjects(); }
+      return json(res, 200, { deleted: ids.size }), true;
+    }
+    const fdel = sub.match(/^\/files\/([^/]+)$/);
+    if (fdel && m === 'DELETE') {
+      if (pr) { pr.file_uuids = (pr.file_uuids || []).filter((fid) => fid !== fdel[1]); pr.updated_at = iso(); saveProjects(); }
+      res.writeHead(204); res.end(); return true;
+    }
+    if (sub === '/kb/stats' && m === 'GET') {
+      let chars = 0;
+      for (const d of pr?.docs || []) chars += (d.content || '').length;
+      for (const fid of pr?.file_uuids || []) chars += uploads.get(fid)?.size_bytes || 0;
+      return json(res, 200, { total_tokens: Math.ceil(chars / 4), max_tokens: 200000, doc_count: (pr?.docs || []).length, file_count: (pr?.file_uuids || []).length }), true;
+    }
+    if (sub === '/syncs' && m === 'GET') return json(res, 200, []), true;
+    if (sub === '/accounts' && m === 'GET') return json(res, 200, [{ account: getAccount(), role: 'owner', created_at: NOW }]), true;
+    if (sub === '/permissions' && m === 'GET') return json(res, 200, { can_edit: true, can_delete: true, can_manage_knowledge: true, can_invite: false }), true;
+  }
+
+  // ---- model selector config & state --------------------------------------
+  const msGet = p.match(/^\/api\/organizations\/[^/]+\/model_selector\/([^/]+)$/);
+  if (msGet && m === 'GET') {
+    return json(res, 200, { model_selector_config: getModelSelectorConfig(), model_selector_state: getModelSelectorState() }), true;
+  }
+  const msPatch = p.match(/^\/api\/organizations\/[^/]+\/model_selector_state\/([^/]+)$/);
+  if (msPatch && (m === 'PATCH' || m === 'PUT' || m === 'POST')) {
+    const body = (await readBody(req)) || {};
+    return json(res, 200, patchSelectorState(msPatch[1], body)), true;
+  }
+
+  // ---- conversations & completion -----------------------------------------
+  const cm = p.match(/^\/api\/organizations\/[^/]+\/chat_conversations\/([^/]+)(\/[a-z0-9_]+)?$/);
+  if (cm) {
+    const [, id, sub] = cm;
+    if (m === 'POST' && (sub === '/completion' || sub === '/completion2')) return await runCompletion(req, res, id, false), true;
+    if (m === 'POST' && (sub === '/retry_completion' || sub === '/retry_completion2')) return await runCompletion(req, res, id, true), true;
+    if (m === 'POST' && sub === '/stop_response') {
+      activeStreams.get(id)?.abort();
+      activeStreams.delete(id);
+      return json(res, 200, {}), true;
+    }
+    if (m === 'POST' && sub === '/title') {
+      const c = convs.get(id);
+      const b = (await readBody(req)) || {};
+      const t = c?.name || String(b.message_content || '').replace(/\s+/g, ' ').slice(0, 60) || 'New chat';
+      if (c && !c.name) { c.name = t; save(); }
+      return json(res, 200, { title: t }), true;
+    }
+    if (!sub && m === 'GET') {
+      const c = convs.get(id);
+      return c ? json(res, 200, convFull(c)) : json(res, 404, { type: 'error', error: { type: 'not_found_error', message: 'Conversation not found' } }), true;
+    }
+    if (!sub && (m === 'PUT' || m === 'PATCH')) {
+      const c = convs.get(id);
+      const b = (await readBody(req)) || {};
+      if (c) {
+        if (typeof b.name === 'string') c.name = b.name;
+        if ('is_starred' in b) c.is_starred = !!b.is_starred;
+        if ('is_archived' in b) c.is_archived = !!b.is_archived;
+        if ('project_uuid' in b) c.project_uuid = b.project_uuid || null;
+        if (typeof b.model === 'string') c.model = parseModelString(b.model).baseId;
+        if (b.settings && typeof b.settings === 'object') c.settings = { ...(c.settings || {}), ...b.settings };
+        c.updated_at = iso();
+        save();
+      }
+      return json(res, 200, c ? convSummary(c) : {}), true;
+    }
+    if (!sub && m === 'DELETE') { convs.delete(id); save(); res.writeHead(204); res.end(); return true; }
+  }
+  if (m === 'POST' && /\/chat_conversations\/delete_many$/.test(p)) {
+    const b = (await readBody(req)) || {};
+    for (const cid of b.conversation_uuids || b.uuids || []) convs.delete(cid);
+    save();
+    return json(res, 200, {}), true;
+  }
+  if (m === 'POST' && /\/chat_conversations$/.test(p)) {
+    const b = (await readBody(req)) || {};
+    const id = b.uuid || uuid();
+    const resolved = resolveUpstreamModel(b.model, null, getConfig());
+    const c = { uuid: id, name: b.name || '', model: resolved.uiModel, project_uuid: b.project_uuid || null, settings: b.settings || {}, created_at: iso(), updated_at: iso(), messages: [], leaf: null };
+    convs.set(id, c); save();
+    return json(res, 201, convSummary(c)), true;
+  }
+  if (m === 'GET' && /\/chat_conversations_v2$/.test(p)) {
+    const starred = url.searchParams.get('starred') === 'true';
+    const archived = url.searchParams.get('archived') === 'true';
+    const q = (url.searchParams.get('searchQuery') || url.searchParams.get('search_query') || '').trim().toLowerCase();
+    const offset = Number(url.searchParams.get('offset') || 0);
+    const limit = Number(url.searchParams.get('limit') || 30);
+    const all = [...convs.values()]
+      .filter((c) => c.messages.length && (archived ? !!c.is_archived : !c.is_archived) && (!starred || c.is_starred))
+      .filter((c) => !q || (c.name || '').toLowerCase().includes(q) || c.messages.some((msg) => (msg.text || '').toLowerCase().includes(q)))
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+      .map(convSummary);
+    const slice = all.slice(offset, offset + limit);
+    return json(res, 200, { data: slice, has_more: offset + slice.length < all.length }), true;
+  }
+  if (m === 'GET' && /\/composer_notices$/.test(p)) return json(res, 200, { notices: [] }), true;
+  if (m === 'POST' && p.includes('ConversationService/ReadAccountComposerNotice')) return json(res, 200, {}), true;
+  if (m === 'GET' && /^\/api\/organizations\/[^/]+$/.test(p)) return json(res, 200, organization), true;
+
+  // ---- bootstrap & health -------------------------------------------------
+  if (p === '/edge-api/bootstrap' || /^\/edge-api\/bootstrap\/[^/]+\/app_start$/.test(p)) return json(res, 200, bootstrap()), true;
+  if (p.startsWith('/edge-api/client-health/')) return json(res, 200, {}), true;
+
+  // ---- account settings & auxiliary stubs ---------------------------------
+  if (p === '/api/account/settings') {
+    if (m === 'PUT' || m === 'PATCH' || m === 'POST') {
+      const b = (await readBody(req)) || {};
+      accountSettings = { ...accountSettings, ...b };
+      saveSettings();
+      return json(res, 200, accountSettings), true;
+    }
+    return json(res, 200, accountSettings), true;
+  }
+  if (p === '/v1/privacy-consents') {
+    if (m === 'PUT' || m === 'POST') { await readBody(req); return json(res, 200, { consents: [] }), true; }
+    return json(res, 200, { consents: [] }), true;
+  }
+  if (m === 'GET') {
+    if (/\/current_user_access$/.test(p)) return json(res, 200, {}), true;
+    if (p === '/api/account_profile') return json(res, 200, {}), true;
+    if (p === '/api/account/raven_eligible') return json(res, 200, { eligible: false }), true;
+    if (/\/activation\/[^/]+\/tasks$/.test(p)) return json(res, 200, { tasks: [] }), true;
+    if (p === '/api/organizations/discoverable') return json(res, 200, { organizations: [], can_create_personal: true }), true;
+    if (/\/user_settings$/.test(p)) return json(res, 200, {}), true;
+    if (/\/user_artifacts\/count$/.test(p)) return json(res, 200, { count: collectUserArtifacts().length }), true;
+    if (/\/user_artifacts$/.test(p)) {
+      const offset = Number(url.searchParams.get('offset') || 0);
+      const limit = Number(url.searchParams.get('limit') || 30);
+      const all = collectUserArtifacts();
+      const slice = all.slice(offset, offset + limit);
+      return json(res, 200, { artifacts: slice, has_more: offset + slice.length < all.length }), true;
+    }
+    if (p === '/api/frame/artifacts') return json(res, 200, { artifacts: [] }), true;
+    if (/\/artifacts\/[^/]+\/versions$/.test(p)) return json(res, 200, { artifact_versions: [] }), true;
+    if (/\/published_artifacts$/.test(p)) return json(res, 200, []), true;
+    if (/\/library\/mine$/.test(p)) {
+      const empty = { items: [], has_more: false };
+      return json(res, 200, { by_kind: { skill: empty, plugin: empty, connector: empty }, items: [], has_more: false }), true;
+    }
+    if (/\/mcp\/remote_servers(_with_connection)?$/.test(p)) return json(res, 200, []), true;
+    if (/\/mcp\/v2\/bootstrap$/.test(p)) return json(res, 200, { servers: [], tools: [] }), true;
+    if (/^\/api\/directory\//.test(p)) return json(res, 200, { servers: [], data: [], next_cursor: null }), true;
+    if (/\/directory\/plugins$/.test(p)) return json(res, 200, { plugins: [], data: [], next_cursor: null }), true;
+    if (/\/oauth_tokens$/.test(p)) return json(res, 200, []), true;
+    if (/\/list_styles$/.test(p)) return json(res, 200, []), true;
+    if (/\/shares$/.test(p)) return json(res, 200, []), true;
+    if (/\/notification\/preferences$/.test(p)) return json(res, 200, {}), true;
+    if (/\/feature_settings$/.test(p)) return json(res, 200, { enabled_web_search: true, enabled_artifacts_attachments: true }), true;
+    if (/\/cowork_settings$|\/memory\/settings$|\/sync\/settings$|\/reflections\/settings$/.test(p)) return json(res, 200, {}), true;
+    if (/\/subscription_(details|status)$/.test(p)) return json(res, 200, { status: 'active' }), true;
+    if (p === '/v1/code/triggers') return json(res, 200, { data: [] }), true;
+    if (p === '/v1/code/sessions') return json(res, 200, { data: [], has_more: false }), true;
+    if (p === '/v1/code/notifications') return json(res, 200, { notifications: [], data: [] }), true;
+    if (p === '/v1/code/channels') return json(res, 200, { channels: [], data: [] }), true;
+    if (/^\/v1\/environment_providers\/.*\/environments$/.test(p)) return json(res, 200, { environments: [] }), true;
+    if (/\/kyc_status$/.test(p)) return json(res, 200, { status: 'not_required' }), true;
+    if (/\/sync\/github\/auth$/.test(p)) return json(res, 200, { authenticated: false }), true;
+    if (p === '/api/auth/sessions/list-active') return json(res, 200, { sessions: [], total: 0 }), true;
+    if (p === '/api/auth/mfa' || p === '/api/auth/mfa/keys') return json(res, 200, { enabled: false, keys: [] }), true;
+  }
+
+  return false;
+}

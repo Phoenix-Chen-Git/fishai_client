@@ -1,0 +1,1 @@
+import{$c as e}from"./shared-l-p-m-w-2-3opgzYJt.js";function t(){e(),window.location.reload()}export{t};

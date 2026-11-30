@@ -1,0 +1,1 @@
+import{Ha as e}from"./vendor-frame-DIRkt6D3.js";import{J1,J9,K1}from"./shared-frame-1XAIooce.js";import{n as t}from"./frame-shell-combobox-jB-lBXp_.js";function n(n){let $=J9(2);return J1($,0,n)?K1($,0,n,e(t,{searchable:!1,...n})):$[1]}export{n as LoadedCombobox};

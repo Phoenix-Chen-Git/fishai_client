@@ -1,0 +1,1 @@
+import{hA as t,iq as e}from"./shared-1-C-qiZHb1.js";import"./shared-m-8-D_QPHXfj.js";var r=(function(e){let t=i(e);return n()&&t==="enter"}),i=(function(t){return e("send")===void 0?t?"enter":void 0:"cmd+enter"}),a=(function(){return t("queue",e("send")?"cmd+alt+shift+enter":"cmd+enter")});var n=(()=>!0);export{r as a,a as o,i as s};

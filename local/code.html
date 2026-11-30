@@ -1,0 +1,82 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Code - Claude</title>
+<link rel="stylesheet" href="/_local/common.css"><script src="/_local/common.js"></script>
+<style>body{display:flex;flex-direction:column;height:100vh}header{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+a.back{color:var(--muted);text-decoration:none}.main{flex:1;display:flex;min-height:0}
+aside{width:230px;flex:none;border-right:1px solid var(--line);padding:10px;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.sitem{padding:7px 9px;border-radius:8px;border:1px solid transparent;cursor:pointer;font-size:13px}.sitem:hover{background:var(--panel);border-color:var(--line)}.sitem.on{background:var(--panel);border-color:var(--accent)}
+.sitem small{display:block;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pane{flex:1;display:flex;flex-direction:column;min-width:0}
+#log{flex:1;overflow:auto;padding:18px 16px}.wrap{max-width:820px;margin:0 auto}
+.msg{margin:0 0 14px;white-space:pre-wrap;word-break:break-word}.msg.user{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:9px 13px;margin-left:15%}
+.tool{border:1px solid var(--line);border-radius:10px;margin:0 0 10px;background:var(--panel);overflow:hidden}.tool>summary{padding:7px 12px;cursor:pointer;display:flex;gap:8px;align-items:center}
+.tool pre{margin:0;border-radius:0;max-height:260px}.tool.err>summary b{color:var(--bad)}.ask{display:flex;gap:8px;padding:8px 12px;border-top:1px solid var(--line);align-items:center}
+footer{border-top:1px solid var(--line);padding:12px 16px}.in{display:flex;gap:8px;max-width:820px;margin:0 auto}textarea{resize:none;min-height:46px;max-height:200px}
+#picker{position:fixed;inset:0;background:rgba(0,0,0,.4);display:grid;place-items:center;z-index:20}#picker .card{width:min(560px,92vw);max-height:80vh;display:flex;flex-direction:column}
+#dirs{overflow:auto;flex:1;margin:10px 0}.d{padding:6px 8px;border-radius:6px;cursor:pointer}.d:hover{background:var(--code)}.err-t{color:var(--bad)}
+@media(max-width:760px){aside{display:none}}</style></head><body>
+<header><a class="back" href="/new">← Claude</a><a class="back" href="/design">Design</a><b>Code</b><span class="badge" id="ws-badge">no workspace</span><span class="grow"></span>
+<select id="model" style="width:auto" title="Model"></select>
+<label class="row muted" style="gap:6px"><input id="auto" type="checkbox" style="width:auto">Auto-run</label>
+<button id="pick">Workspace…</button><button id="reset">New session</button><button onclick="openSettingsModal()">Settings</button></header>
+<div class="main">
+<aside><div class="row"><b class="grow" style="font-size:12px;color:var(--muted)">SESSIONS</b></div><div id="sessions"></div></aside>
+<div class="pane">
+<div id="log"><div class="wrap" id="wrap"><p class="muted">Pick a workspace folder, then describe a task. The agent can read, search and edit files in that folder, run shell commands, and search the web. By default it asks before every edit or command.</p></div></div>
+<footer><div class="in"><textarea id="prompt" rows="1" placeholder="Describe a coding task…  (Enter to send, Shift+Enter for newline)"></textarea><button class="primary" id="send">Send</button><button id="stop" hidden>Stop</button></div></footer>
+</div></div>
+<div id="picker" hidden><div class="card"><h2>Choose workspace</h2><input id="path" placeholder="/Users/you/project"><div id="dirs"></div><div class="row"><button class="primary" id="use">Use this folder</button><button id="close">Cancel</button><span id="perr" class="err-t"></span></div></div></div>
+<script>
+const $=id=>document.getElementById(id);let ws='',sid=crypto.randomUUID(),ac=null,cur=null;const tools={};
+function badge(){$('ws-badge').textContent=ws?ws.replace(/^.*\/(.*\/.*)$/,'…/$1'):'no workspace';$('ws-badge').title=ws}
+function scroll(){$('log').scrollTop=$('log').scrollHeight}
+function add(cls,text){const d=document.createElement('div');d.className='msg '+cls;d.textContent=text;$('wrap').appendChild(d);scroll();return d}
+function summary(n,i){return n==='bash'?i.command:n==='web_search'?i.query:n==='web_fetch'?i.url:n==='edit_file'||n==='write_file'||n==='read_file'?i.path:n==='grep'||n==='glob'?(i.pattern||''):i.path||''}
+function toolCard(ev,st='running…'){const d=document.createElement('details');d.className='tool';
+ const body=ev.name==='bash'?ev.input.command:ev.name==='edit_file'?`--- old\n${ev.input.old_string}\n+++ new\n${ev.input.new_string}`:ev.name==='write_file'?String(ev.input.content).slice(0,4000):JSON.stringify(ev.input,null,1);
+ d.innerHTML=`<summary><b>${esc(ev.name)}</b><code class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(summary(ev.name,ev.input||{}))}</code><span class="muted st">${esc(st)}</span></summary><pre>${esc(body)}</pre>`;
+ $('wrap').appendChild(d);tools[ev.id]=d;cur=null;scroll();return d}
+function approval(ev){const d=tools[ev.id];d.open=true;const a=document.createElement('div');a.className='ask';a.innerHTML='<span class="grow">Allow this action?</span><button class="primary">Allow</button><button>Deny</button>';
+ const [ok,no]=a.querySelectorAll('button');const reply=async v=>{a.remove();d.querySelector('.st').textContent=v?'running…':'denied';await api('/agent/approve',{method:'POST',body:{id:ev.id,allow:v}}).catch(()=>{})};
+ ok.onclick=()=>reply(true);no.onclick=()=>reply(false);d.appendChild(a);d.querySelector('.st').textContent='waiting for approval';scroll()}
+function result(ev){const d=tools[ev.id];if(!d)return;if(ev.isError)d.classList.add('err');d.querySelector('.st').textContent=ev.isError?'failed':'done';
+ const p=document.createElement('pre');p.textContent=ev.output;d.appendChild(p);scroll()}
+async function loadSessions(){
+ const {sessions}=await api('/agent/sessions').catch(()=>({sessions:[]}));
+ $('sessions').innerHTML=sessions.map(s=>`<div class="sitem ${s.id===sid?'on':''}" data-id="${s.id}">${esc(s.title||'Session')}<small>${esc((s.workspace||'').split('/').slice(-2).join('/'))}</small></div>`).join('')||'<p class="muted" style="font-size:12px">No sessions yet.</p>';
+}
+$('sessions').onclick=async e=>{const el=e.target.closest('.sitem');if(!el||ac)return;
+ const s=await api('/agent/sessions/'+el.dataset.id).catch(()=>null);if(!s)return;
+ sid=s.id;if(s.workspace){ws=s.workspace;badge()}$('wrap').innerHTML='';
+ for(const m of s.messages||[]){
+  if(m.role==='user'&&typeof m.content==='string')add('user',m.content);
+  else if(m.role==='assistant'&&Array.isArray(m.content)){
+   for(const b of m.content){if(b.type==='text')add('',b.text);else if(b.type==='tool_use')toolCard(b,'done')}
+  }else if(m.role==='user'&&Array.isArray(m.content)){
+   for(const b of m.content){if(b.type==='tool_result')result({id:b.tool_use_id,output:String(b.content||''),isError:!!b.is_error})}
+  }
+ }
+ loadSessions();
+};
+async function send(){const prompt=$('prompt').value.trim();if(!prompt||ac)return;if(!ws){$('pick').click();return}
+ $('prompt').value='';add('user',prompt);ac=new AbortController();$('send').hidden=true;$('stop').hidden=false;cur=null;
+ try{await sse('/agent/run',{prompt,workspace:ws,autoRun:$('auto').checked,sessionId:sid,model:$('model').value||undefined},ev=>{
+  if(ev.type==='text'){if(!cur)cur=add('',''); cur.textContent+=ev.text;scroll()}
+  else if(ev.type==='tool')toolCard(ev);else if(ev.type==='approval')approval(ev);else if(ev.type==='tool_result')result(ev);
+  else if(ev.type==='error'){add('err-t','Error: '+ev.message);cur=null}},ac.signal)}
+ catch(e){if(!ac.signal.aborted)add('err-t','Error: '+e.message)}
+ ac=null;$('send').hidden=false;$('stop').hidden=true;$('prompt').focus();loadSessions()}
+$('send').onclick=send;$('stop').onclick=()=>ac&&ac.abort();
+$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();send()}});
+$('prompt').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(200,e.target.scrollHeight)+'px'});
+$('reset').onclick=()=>{sid=crypto.randomUUID();$('wrap').innerHTML='<p class="muted">New session started.</p>';loadSessions()};
+async function browse(p){try{const r=await api('/agent/dirs',{method:'POST',body:{path:p}});$('path').value=r.path;$('perr').textContent='';
+ $('dirs').innerHTML=`<div class="d" data-p="${esc(r.parent)}">⬆ ..</div>`+r.entries.map(n=>`<div class="d" data-p="${esc(r.path+'/'+n)}">📁 ${esc(n)}</div>`).join('')}catch(e){$('perr').textContent=e.message}}
+$('dirs').onclick=e=>{const d=e.target.closest('.d');if(d)browse(d.dataset.p)};$('path').addEventListener('keydown',e=>{if(e.key==='Enter')browse($('path').value)});
+$('pick').onclick=()=>{$('picker').hidden=false;browse(ws||'')};$('close').onclick=()=>$('picker').hidden=true;
+$('use').onclick=async()=>{ws=$('path').value;$('picker').hidden=true;badge();await api('/settings',{method:'PUT',body:{agent:{workspace:ws}}}).catch(()=>{})};
+api('/settings').then(s=>{ws=s.agent.workspace||'';$('auto').checked=!!s.agent.autoRun;badge();
+ const opts=(s.models||[]).map(m=>`<option value="${esc(m.id)}" ${m.id===s.activeModel?'selected':''}>${esc(m.name)}</option>`).join('');
+ $('model').innerHTML=`<option value="">Default (${esc(s.activeModel||s.effective.model)})</option>`+opts});
+$('auto').onchange=()=>api('/settings',{method:'PUT',body:{agent:{autoRun:$('auto').checked}}}).catch(()=>{});
+loadSessions();
+</script></body></html>

@@ -1,0 +1,8 @@
+.skill-proposal-row { animation-duration: 0.28s; animation-timing-function: ease-out; animation-iteration-count: 1; animation-direction: normal; animation-fill-mode: backwards; animation-play-state: running; animation-name: skill-proposal-in; animation-timeline: auto; animation-range: normal; animation-delay: calc(var(--i,0) * 45ms); }
+@media (prefers-reduced-motion: reduce) {
+  .skill-proposal-row { animation: auto ease 0s 1 normal none running none; }
+}
+@keyframes skill-proposal-in { 
+  0% { opacity: 0; transform: translateY(4px); }
+  100% { opacity: 1; transform: translateY(0px); }
+}

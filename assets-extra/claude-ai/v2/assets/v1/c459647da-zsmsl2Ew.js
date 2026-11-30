@@ -1,0 +1,1 @@
+import{Ha as e}from"./vendor-frame-DIRkt6D3.js";import{l as t}from"./vendor-intl-7gzU7mYn.js";import{r as n}from"./c60521e10-DG7kZL2b.js";function r(){return e(t,{...n.browserNotVerified,values:{link:t=>e("a",{className:"underline",href:"https://support.anthropic.com/",target:"_blank",children:t})}})}export{r as t};

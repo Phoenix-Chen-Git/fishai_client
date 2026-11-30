@@ -1,0 +1,1 @@
+import{J1,J9,K1}from"./shared-frame-1XAIooce.js";import{Gr as t,vN as e}from"./shared-l-p-m-w-2-3opgzYJt.js";import{p as n}from"./vendor-intl-7gzU7mYn.js";var r="1jd3dhi";function i(){let $=J9(2),i=n();return J1($,0,i)?K1($,0,i,t(i.messages,r)?e({id:r,intl:i}):void 0):$[1]}export{i as t};

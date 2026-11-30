@@ -1,0 +1,1 @@
+import{E as e,O as t,b as n,d as r,j as i}from"./vendor-zod-C_Y-hemU.js";import{I1,J1,J9}from"./shared-frame-1XAIooce.js";import{ef as a}from"./shared-l-p-m-w-1-BQl9XV16.js";var o=n(()=>t(e=>e??{},e({ids:r(i()).default([])}))),s={ids:[]};function c(){let $=J9(2),e=a("dxt_hidden_extensions",s,o);return J1($,0,e.ids)?I1($,0,new Set(e.ids),e.ids):$[1]}export{c as t};

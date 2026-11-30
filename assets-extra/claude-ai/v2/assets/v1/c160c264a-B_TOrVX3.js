@@ -1,0 +1,1 @@
+import{qu as e}from"./shared-m-0-CUVh5fuH.js";import{jJ as n,zI as t}from"./shared-p-m-0-Dqy9sJwq.js";function r(r,i){let a=[];for(let o of r)if(o.enabled){for(let r of o.mcpServers)if(!(e(r)||!r.url))for(let e of i)e.type==="remote"&&e.url&&!t(e)&&n(e.url,r.url)&&a.push({plugin:o,server:r,connector:e})}return a}export{r as t};

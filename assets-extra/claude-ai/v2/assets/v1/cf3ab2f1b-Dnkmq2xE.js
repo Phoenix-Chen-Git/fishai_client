@@ -1,0 +1,1 @@
+import"./shared-l-p-m-w-2-3opgzYJt.js";import{hN as e}from"./shared-p-m-0-Dqy9sJwq.js";import"./c5e6037a4-Xr9P6xQL.js";function t(e){return e.split(".").some(e=>e.startsWith("xn--"))}function n(n){return t(n)||e(n)}var r={requiresUserInteraction:!0,defaultToNo:!0,elicitationOffersAlwaysAllow:!1};export{r as t,t as _lZ,n as _z2};

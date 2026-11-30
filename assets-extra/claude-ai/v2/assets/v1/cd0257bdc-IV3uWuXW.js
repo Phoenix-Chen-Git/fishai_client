@@ -1,0 +1,1 @@
+import{Ha as e}from"./vendor-frame-DIRkt6D3.js";import{t}from"./c881cc415-Npu4ePob.js";import{c as n,i as r}from"./c1304ed7c-DyztVLqS.js";import{g as i}from"./c85928225-8V3u5wUa.js";function a({active:a=!0,children:o}){let s=i(),[c,l]=n();return e(t,{id:"claude_ai_extra_usage",channel:"default",armed:a&&(s||c>0),children:e(r.Provider,{value:l,children:o})})}export{a as t};

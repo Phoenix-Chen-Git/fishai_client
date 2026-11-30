@@ -1,0 +1,1 @@
+var e={chat:"ChatSimple",thread:"Chats",task:"Tasks",codeSession:"Code",project:"Projects",space:"Folder",scheduledTask:"Clock",artifact:"Artifacts"};function t(t){return t?e.chat:"Chat"}export{t as n,e as t};

@@ -1,0 +1,1 @@
+import{Kw as e}from"./shared-0-B0hezq-B.js";function t(e){let t=!1;return queueMicrotask(()=>{t||e()}),()=>{t=!0}}function n(t){return t===e.Meeting||t===e.Haystack}export{t as n,n as t};

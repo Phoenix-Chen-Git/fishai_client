@@ -1,0 +1,1 @@
+import"./shared-m-0-CUVh5fuH.js";import"./c54adb2bc-Cpp0sUgK.js";function e(e,t,n){return`MARKETPLACE_ERROR:${e}${n?.appInstallUrl?` app_install_url=${n.appInstallUrl}`:""}${n?.defaultVisible===void 0?"":` default_visible=${n.defaultVisible?"1":"0"}`} ${t}`.trim()}var t=["gitlab.com","bitbucket.org"],n=["github.com",...t];export{t,n,e as _z3};
