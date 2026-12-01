@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import {
   getLocalSettings, saveLocalSettings, getConfig, upstreamStream, readBody,
   runWebSearch, runWebFetch, getModelSelectorConfig, getModelSelectorState,
-  registerCodeAgentBridge,
+  registerCodeAgentBridge, extractTextFromBuffer,
 } from './backend.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -721,7 +721,18 @@ async function runWorkspaceTool(name, input, ws, signal) {
   switch (name) {
     case 'read': {
       const f = resolveIn(ws, input.path);
-      if (fs.statSync(f).size > 2 * 1024 * 1024) throw new Error('File is larger than 2MB');
+      const st = fs.statSync(f);
+      const ext = path.extname(f).toLowerCase();
+      if (['.docx', '.pptx', '.xlsx', '.odt', '.ods', '.odp', '.doc', '.rtf'].includes(ext)) {
+        if (st.size > 20 * 1024 * 1024) throw new Error('Document is larger than 20MB');
+        const extracted = await extractTextFromBuffer(fs.readFileSync(f), '', path.basename(f));
+        if (!extracted) throw new Error(`Could not extract text from ${path.basename(f)}`);
+        const lines = extracted.split('\n');
+        const off = Math.max(1, input.offset || 1);
+        const slice = lines.slice(off - 1, off - 1 + (input.limit || 2000));
+        return clip(slice.map((l, i) => `${String(off + i).padStart(5)}  ${l}`).join('\n'));
+      }
+      if (st.size > 2 * 1024 * 1024) throw new Error('File is larger than 2MB');
       const lines = fs.readFileSync(f, 'utf8').split('\n');
       const off = Math.max(1, input.offset || 1);
       const slice = lines.slice(off - 1, off - 1 + (input.limit || 2000));

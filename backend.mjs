@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -435,20 +436,139 @@ function parseMultipart(buf, contentType) {
   return parts;
 }
 
+const BINARY_EXTS = new Set(['.docx', '.doc', '.xlsx', '.xls', '.pptx', '.ppt', '.odt', '.ods', '.odp', '.pdf', '.zip', '.gz', '.tar', '.rar', '.7z', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.mp3', '.mp4', '.mov', '.wav', '.rtf']);
+
 function isLikelyText(buf, mime, filename) {
-  if (/^text\/|json|xml|javascript|typescript|yaml|csv|svg/.test(mime)) return true;
-  if (EXT_MIMES[path.extname(filename || '').toLowerCase()]?.startsWith('text/')) return true;
+  const ext = path.extname(filename || '').toLowerCase();
+  if (BINARY_EXTS.has(ext)) return false;
+  if (buf.length >= 4 && buf[0] === 0x50 && buf[1] === 0x4b && (buf[2] === 0x03 || buf[2] === 0x05)) return false; // ZIP / OOXML magic
+  if (/^text\/|^application\/(?:json|xml|javascript|x-javascript|typescript|yaml|x-yaml|csv|sql|x-sh)|\+(?:xml|json)$/i.test(mime || '')) return true;
+  if (EXT_MIMES[ext]?.startsWith('text/')) return true;
   const sample = buf.subarray(0, Math.min(buf.length, 4096));
   let nul = 0;
   for (let i = 0; i < sample.length; i++) if (sample[i] === 0) nul++;
   return nul === 0 && sample.length > 0;
 }
 
-async function extractTextFromBuffer(buf, mime, filename) {
+// Pure-JS zero-dependency ZIP Central Directory reader (works cross-platform on macOS, Windows, Linux)
+function readZipEntries(buf) {
+  const entries = new Map();
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65558); i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) return entries;
+  const cdCount = buf.readUInt16LE(eocd + 10);
+  let cdOff = buf.readUInt32LE(eocd + 16);
+  for (let i = 0; i < cdCount && cdOff + 46 <= buf.length; i++) {
+    if (buf.readUInt32LE(cdOff) !== 0x02014b50) break;
+    const method = buf.readUInt16LE(cdOff + 10);
+    const compSize = buf.readUInt32LE(cdOff + 20);
+    const nameLen = buf.readUInt16LE(cdOff + 28);
+    const extraLen = buf.readUInt16LE(cdOff + 30);
+    const commentLen = buf.readUInt16LE(cdOff + 32);
+    const localOff = buf.readUInt32LE(cdOff + 42);
+    const name = buf.subarray(cdOff + 46, cdOff + 46 + nameLen).toString('utf8');
+    cdOff += 46 + nameLen + extraLen + commentLen;
+
+    if (localOff + 30 > buf.length || buf.readUInt32LE(localOff) !== 0x04034b50) continue;
+    const lNameLen = buf.readUInt16LE(localOff + 26);
+    const lExtraLen = buf.readUInt16LE(localOff + 28);
+    const dataStart = localOff + 30 + lNameLen + lExtraLen;
+    if (dataStart + compSize > buf.length) continue;
+    const raw = buf.subarray(dataStart, dataStart + compSize);
+    try {
+      if (method === 0) entries.set(name, raw);
+      else if (method === 8) entries.set(name, zlib.inflateRawSync(raw));
+    } catch {}
+  }
+  return entries;
+}
+
+function xmlToPlainText(xml, { paraTag = 'w:p', cellTag = 'w:tc', rowTag = 'w:tr', tabTag = 'w:tab', brTag = 'w:br' } = {}) {
+  return String(xml || '')
+    .replace(new RegExp(`<${tabTag}\\b[^>]*/?>`, 'g'), '\t')
+    .replace(new RegExp(`<${brTag}\\b[^>]*/?>`, 'g'), '\n')
+    .replace(new RegExp(`</${cellTag}>`, 'g'), '\t')
+    .replace(new RegExp(`</${rowTag}>`, 'g'), '\n')
+    .replace(new RegExp(`</${paraTag}>`, 'g'), '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function extractOfficeZipText(buf, ext) {
+  const files = readZipEntries(buf);
+  if (!files.size) return '';
+  if (ext === '.docx' || files.has('word/document.xml')) {
+    const names = [...files.keys()].filter((n) => /^word\/(header\d*|document|footnotes|endnotes|footer\d*)\.xml$/i.test(n));
+    const order = (n) => (n.includes('header') ? 0 : n === 'word/document.xml' ? 1 : n.includes('footnote') ? 2 : n.includes('endnote') ? 3 : 4);
+    names.sort((a, b) => order(a) - order(b) || a.localeCompare(b, undefined, { numeric: true }));
+    return names.map((n) => xmlToPlainText(files.get(n).toString('utf8'))).filter(Boolean).join('\n\n').slice(0, 200000);
+  }
+  if (ext === '.pptx' || [...files.keys()].some((n) => /^ppt\/slides\/slide\d+\.xml$/i.test(n))) {
+    const slides = [...files.keys()].filter((n) => /^ppt\/slides\/slide\d+\.xml$/i.test(n))
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    return slides.map((n, i) => {
+      const txt = xmlToPlainText(files.get(n).toString('utf8'), { paraTag: 'a:p', cellTag: 'a:tc', rowTag: 'a:tr', tabTag: 'a:tab', brTag: 'a:br' });
+      return txt ? `--- Slide ${i + 1} ---\n${txt}` : '';
+    }).filter(Boolean).join('\n\n').slice(0, 200000);
+  }
+  if (ext === '.xlsx' || files.has('xl/workbook.xml')) {
+    const shared = [];
+    if (files.has('xl/sharedStrings.xml')) {
+      const ssXml = files.get('xl/sharedStrings.xml').toString('utf8');
+      for (const m of ssXml.matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)) {
+        shared.push(xmlToPlainText(m[1], { paraTag: 't' }));
+      }
+    }
+    const sheets = [...files.keys()].filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(n))
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const out = [];
+    for (let si = 0; si < sheets.length; si++) {
+      const xml = files.get(sheets[si]).toString('utf8');
+      const rows = [];
+      for (const rm of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
+        const cells = [];
+        for (const cm of rm[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/g)) {
+          const attrs = cm[1], inner = cm[2];
+          const type = (attrs.match(/\bt="([^"]+)"/) || [])[1];
+          if (type === 's') {
+            const idx = Number((inner.match(/<v>(\d+)<\/v>/) || [])[1]);
+            cells.push(shared[idx] ?? '');
+          } else if (type === 'inlineStr') {
+            cells.push(xmlToPlainText(inner, { paraTag: 't' }));
+          } else {
+            cells.push(((inner.match(/<v>([\s\S]*?)<\/v>/) || [])[1] || '').trim());
+          }
+        }
+        if (cells.some(Boolean)) rows.push(cells.join('\t'));
+      }
+      if (rows.length) out.push(`--- Sheet ${si + 1} ---\n${rows.join('\n')}`);
+    }
+    return out.join('\n\n').slice(0, 200000);
+  }
+  if (files.has('content.xml')) {
+    return xmlToPlainText(files.get('content.xml').toString('utf8'), { paraTag: 'text:p', cellTag: 'table:table-cell', rowTag: 'table:table-row', tabTag: 'text:tab', brTag: 'text:line-break' }).slice(0, 200000);
+  }
+  return '';
+}
+
+export async function extractTextFromBuffer(buf, mime, filename) {
+  const ext = path.extname(filename || '').toLowerCase();
+  // Pure-JS cross-platform extraction for OOXML / OpenDocument (.docx, .pptx, .xlsx, .odt, etc.)
+  if (['.docx', '.pptx', '.xlsx', '.odt', '.ods', '.odp'].includes(ext) || /openxmlformats|opendocument/i.test(mime || '')) {
+    const extracted = extractOfficeZipText(buf, ext);
+    if (extracted) return extracted;
+  }
   if (isLikelyText(buf, mime, filename)) {
     return buf.toString('utf8').slice(0, 200000);
   }
-  const ext = path.extname(filename || '').toLowerCase();
   if (['.docx', '.doc', '.rtf', '.odt', '.webarchive', '.html', '.htm'].includes(ext) && process.platform === 'darwin') {
     const tmp = path.join(UPLOADS_DIR, `tmp-${crypto.randomUUID()}${ext}`);
     try {

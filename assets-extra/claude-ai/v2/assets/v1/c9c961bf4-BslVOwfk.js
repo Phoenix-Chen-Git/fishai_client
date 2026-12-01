@@ -1,0 +1,1 @@
+import{Ha as e}from"./vendor-frame-DIRkt6D3.js";import{J0,J9,K0}from"./shared-frame-1XAIooce.js";function t(){let $=J9(1);return J0($,0)?K0($,0,e("span",{className:"sr-only select-none",children:"\u00A0"})):$[0]}export{t};
