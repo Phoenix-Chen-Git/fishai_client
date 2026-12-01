@@ -3,6 +3,8 @@ name: Build Desktop App
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
 
@@ -11,6 +13,7 @@ permissions:
 
 jobs:
   build:
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/v') || !startsWith(github.event.head_commit.message, 'Bump version')
     strategy:
       fail-fast: false
       matrix:
