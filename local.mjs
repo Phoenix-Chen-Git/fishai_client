@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import {
   getLocalSettings, saveLocalSettings, getConfig, upstreamStream, readBody,
   runWebSearch, runWebFetch, getModelSelectorConfig, getModelSelectorState,
-  registerCodeAgentBridge, extractTextFromBuffer,
+  registerCodeAgentBridge, extractTextFromBuffer, getModelDiscovery, refreshModelCatalog,
 } from './backend.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -48,6 +48,7 @@ function settingsOut() {
     effective: { baseUrl: cfg.baseUrl, hasToken: Boolean(cfg.token), model: cfg.model, source: ls.activeId ? 'profile' : '.env' },
     models: catalog.map((m) => ({ id: m.id, name: m.name })),
     activeModel: state?.model || cfg.model,
+    modelDiscovery: getModelDiscovery(),
   };
 }
 
@@ -118,6 +119,10 @@ async function handleSettings(req, res, p, m) {
   if (p === '/settings/test' && m === 'POST') {
     const b = (await readBody(req)) || {};
     return json(res, 200, await testProfile(b.id || ls.activeId));
+  }
+  if (p === '/settings/models/refresh' && m === 'POST') {
+    await refreshModelCatalog().catch(() => {});
+    return json(res, 200, settingsOut());
   }
   return false;
 }

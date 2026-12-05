@@ -181,12 +181,12 @@ function toCatalogEntry(spec) {
 
 function parseModelString(raw) {
   if (!raw || typeof raw !== 'string') return { baseId: 'claude-sonnet-5-5', effort: 'medium', fast: false };
-  if (SPEC_BY_ID.has(raw)) return { baseId: raw, effort: null, fast: false };
+  if (specById(raw)) return { baseId: raw, effort: null, fast: false };
   const alt = raw.match(/^(claude-(?:sonnet|opus)-5-5)-(low|medium|high)-alt$/);
   if (alt) return { baseId: `${alt[1]}-alt`, effort: alt[2], fast: false };
   const suff = raw.match(/^(.+?)-(low|medium|high|xhigh|max)(-fast)?$/);
-  if (suff && SPEC_BY_ID.has(suff[1])) {
-    if (suff[3] && SPEC_BY_ID.has(`${suff[1]}-fast`)) {
+  if (suff && specById(suff[1])) {
+    if (suff[3] && specById(`${suff[1]}-fast`)) {
       return { baseId: `${suff[1]}-fast`, effort: suff[2], fast: true };
     }
     return { baseId: suff[1], effort: suff[2], fast: Boolean(suff[3]) };
@@ -204,10 +204,318 @@ function clampEffort(effort, allowed) {
   return allowed.includes('medium') ? 'medium' : allowed[0];
 }
 
+// ---- dynamic upstream model discovery ---------------------------------------
+// Probes the configured endpoint (GET /v1/models listing first, tiny per-model
+// completions as a fallback) so the catalog reflects what the upstream actually
+// serves. Runs in the background, caches to data/model-probe.json so restarts are
+// instant, and falls back to the static catalog when probing fails entirely.
+const PROBE_CACHE_PATH = path.join(DATA_DIR, 'model-probe.json');
+const EFFORT_SUFFIX_RE = /-(low|medium|high|xhigh|max)(-fast|-alt)?$/;
+
+const discovery = {
+  status: 'idle',   // idle | probing | ready | error
+  source: null,     // listing | probe | cache | fallback
+  updatedAt: null,
+  error: null,
+  ids: null,        // raw upstream wire ids considered available
+  perModel: {},     // probe-mode per wire-id result: available | unavailable | transient
+  baseUrl: null,
+};
+try {
+  const c = JSON.parse(fs.readFileSync(PROBE_CACHE_PATH, 'utf8'));
+  if (c && Array.isArray(c.ids) && c.ids.length) {
+    discovery.ids = c.ids;
+    discovery.baseUrl = c.baseUrl || null;
+    discovery.updatedAt = c.updatedAt || null;
+    discovery.perModel = c.perModel || {};
+    discovery.source = c.source === 'probe' ? 'probe' : 'listing';
+    discovery.cached = true; // reported as source 'cache' until revalidated this session
+    discovery.status = 'ready';
+  }
+} catch {}
+
+function saveProbeCache() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(PROBE_CACHE_PATH, JSON.stringify({
+      updatedAt: discovery.updatedAt, source: discovery.source, baseUrl: discovery.baseUrl,
+      ids: discovery.ids, perModel: discovery.perModel,
+    }, null, 2));
+  } catch (e) { console.error('save probe cache failed', e); }
+}
+
+function upstreamAuthHeaders(cfg) {
+  const headers = { 'content-type': 'application/json', 'anthropic-version': '2023-06-01' };
+  if (cfg.isRelay) {
+    headers.authorization = `Bearer ${cfg.token}`;
+    headers['user-agent'] = 'claude-cli/2.1.327 (external, sdk-cli)';
+    headers['x-app'] = 'cli';
+    headers['x-claude-code-session-id'] = 'model-probe';
+    headers['anthropic-beta'] = 'claude-code-20250219,interleaved-thinking-2025-05-14';
+  } else if (cfg.token) {
+    headers['x-api-key'] = cfg.token;
+    headers.authorization = `Bearer ${cfg.token}`;
+  }
+  return headers;
+}
+
+// Returns array of raw model ids, null when the endpoint has no listing route, throws on auth/network failure.
+async function fetchListingIds(cfg) {
+  const out = [];
+  let after = null;
+  for (let page = 0; page < 5; page++) {
+    const u = cfg.baseUrl + '/v1/models' + (after ? `?after_id=${encodeURIComponent(after)}` : '');
+    const r = await fetch(u, { headers: upstreamAuthHeaders(cfg), signal: AbortSignal.timeout(8000) });
+    if (r.status === 404) return null;
+    if (r.status === 401 || r.status === 403) throw new Error('auth');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    const arr = Array.isArray(j) ? j : Array.isArray(j?.data) ? j.data : Array.isArray(j?.models) ? j.models : [];
+    out.push(...arr.map((x) => (typeof x === 'string' ? x : x?.id || '')).filter(Boolean));
+    if (j?.has_more && j?.last_id) { after = j.last_id; continue; }
+    break;
+  }
+  return [...new Set(out)];
+}
+
+// Tiny max_tokens:1 completion used when no listing endpoint exists.
+// Returns 'available' | 'unavailable' | 'transient' | 'auth'.
+async function probeWireModel(wireId, cfg) {
+  try {
+    const endpoint = cfg.baseUrl + (cfg.isRelay ? '/v1/messages?beta=true' : '/v1/messages');
+    const payload = { model: wireId, max_tokens: 1, stream: false, messages: [{ role: 'user', content: 'hi' }] };
+    if (cfg.isRelay) payload.system = [{ type: 'text', text: 'You are an AI coding assistant.' }];
+    const r = await fetch(endpoint, {
+      method: 'POST', headers: upstreamAuthHeaders(cfg), body: JSON.stringify(payload), signal: AbortSignal.timeout(8000),
+    });
+    if (r.ok) { r.body?.cancel().catch(() => {}); return 'available'; }
+    if (r.status === 401 || r.status === 403) return 'auth';
+    if (r.status === 408 || r.status === 409 || r.status === 429) return 'transient'; // rate limits / timeouts: never remove a model over these
+    if (r.status >= 400 && r.status < 500) {
+      // Distinguish "model not enabled/not found" (unavailable) from a catalog model that is
+      // merely degraded right now ("Model rejected the request" etc.) — the latter must stay.
+      const txt = (await r.text().catch(() => '')).slice(0, 300);
+      if (/rejected|overloaded|temporarily|try again/i.test(txt)) return 'transient';
+      return 'unavailable'; // payload is minimal and valid, so other 4xx mean the model itself is rejected
+    }
+    return 'transient'; // 5xx: never remove a model over a transient error
+  } catch {
+    return 'transient'; // network/timeout: unknown, not proof of absence
+  }
+}
+
+// Split a raw upstream id into { base, effort, variant } by stripping the effort suffix.
+function parseUpstreamId(raw) {
+  const m = String(raw).match(/^(.+?)-(low|medium|high|xhigh|max)(-fast|-alt)?$/);
+  if (m) return { base: m[1], effort: m[2], variant: m[3] ? m[3].slice(1) : null };
+  return { base: String(raw), effort: null, variant: null };
+}
+
+function prettifyModelName(base) {
+  const s = String(base).replace(/^claude-/, '').replace(/(\d)-(\d)/g, '$1.$2');
+  return s.split('-').map((w) => (/^\d/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
+}
+
+// Wire ids to probe when no listing endpoint exists: every static spec at medium effort,
+// plus previously discovered non-static models (so they don't vanish on re-probe).
+function probeCandidates(cfg, prevIds) {
+  const out = [];
+  const seen = new Set();
+  const push = (wire) => { if (!seen.has(wire)) { seen.add(wire); out.push(wire); } };
+  for (const s of MODEL_SPECS) {
+    if (!cfg.unified && s.unifiedOnly) continue;
+    if (s.wirePrefix && s.wireSuffix) push(`${s.wirePrefix}-medium${s.wireSuffix}`);
+    else push(cfg.useEffortSuffix || s.forceSuffix ? `${s.id}-medium` : s.id);
+  }
+  const extra = new Map(); // base::variant -> { base, variant, hasEffort }
+  for (const raw of prevIds || []) {
+    const e = parseUpstreamId(raw);
+    if (MODEL_SPECS.some((s) => (s.wirePrefix || s.id) === e.base)) continue;
+    const key = `${e.base}::${e.variant || ''}`;
+    const cur = extra.get(key) || { base: e.base, variant: e.variant, hasEffort: false };
+    if (e.effort) cur.hasEffort = true;
+    extra.set(key, cur);
+  }
+  for (const e of extra.values()) {
+    if (e.variant) push(e.hasEffort ? `${e.base}-medium-${e.variant}` : `${e.base}-${e.variant}`);
+    else push(e.hasEffort && cfg.useEffortSuffix ? `${e.base}-medium` : e.base);
+  }
+  return out;
+}
+
+// Derive the effective catalog: static specs confirmed present upstream, plus generated
+// overflow entries for upstream models the static catalog doesn't know about.
+function computeCatalogSpecs(cfg) {
+  const statics = MODEL_SPECS.filter((s) => cfg.unified || !s.unifiedOnly);
+  const useIds = discovery.ids && discovery.baseUrl === cfg.baseUrl ? discovery.ids : null;
+  if (!useIds) return { list: statics, dynamic: [], discovered: false };
+  const entries = useIds.map(parseUpstreamId);
+  const consumed = new Array(entries.length).fill(false);
+  const specs = [];
+  for (const s of statics) {
+    const wantBase = s.wirePrefix || s.id;
+    const wantVariant = s.wireSuffix ? s.wireSuffix.slice(1) : null;
+    const idx = entries.findIndex((e, i) => !consumed[i] && e.base === wantBase && e.variant === wantVariant);
+    if (idx >= 0) { consumed[idx] = true; specs.push(s); }
+  }
+  const relayStyle = cfg.isRelay || useIds.some((id) => EFFORT_SUFFIX_RE.test(id));
+  const dynamic = [];
+  entries.forEach((e, i) => {
+    if (consumed[i]) return;
+    // Never duplicate a model the static catalog already defines (even a unifiedOnly one).
+    const staticCovers = MODEL_SPECS.some(
+      (s) => (s.wirePrefix || s.id) === e.base && (s.wireSuffix ? s.wireSuffix.slice(1) : null) === e.variant
+    );
+    if (staticCovers) return;
+    const id = e.variant ? `${e.base}-${e.variant}` : e.base;
+    if (dynamic.some((d) => d.id === id)) return;
+    const pretty = prettifyModelName(e.base);
+    // Effort options actually observed upstream for this model (listing mode knows exactly).
+    const order = ['low', 'medium', 'high', 'xhigh', 'max'];
+    const observed = order.filter((eff) =>
+      entries.some((x) => x.base === e.base && x.variant === e.variant && x.effort === eff)
+    );
+    dynamic.push({
+      id,
+      ...(e.variant ? { wirePrefix: e.base, wireSuffix: `-${e.variant}` } : {}),
+      name: e.variant ? (e.variant === 'fast' ? `${pretty} Fast` : `${pretty} (Alt)`) : pretty,
+      description: `Discovered upstream model (${id})`,
+      section: 'overflow',
+      // Listing mode knows exact effort support; probe mode only tried medium, so keep the default range there.
+      efforts: observed.length && discovery.source === 'listing' ? observed : ['low', 'medium', 'high'],
+      hasFast: false,
+      forceSuffix: relayStyle,
+      bare: observed.length === 0, // upstream only serves the bare id (e.g. minimax-m4): never append an effort suffix
+      dynamic: true,
+    });
+  });
+  return { list: [...specs, ...dynamic], dynamic, discovered: true };
+}
+
+// Static spec first, then dynamically generated ones.
+function specById(id, cfg = getConfig()) {
+  if (SPEC_BY_ID.has(id)) return SPEC_BY_ID.get(id);
+  return computeCatalogSpecs(cfg).dynamic.find((s) => s.id === id) || null;
+}
+
+let probingNow = false;
+let lastProbeAttempt = 0;
+let lastFingerprint = '';
+const probeFingerprint = (cfg) =>
+  `${cfg.baseUrl}|${crypto.createHash('sha1').update(cfg.token || '').digest('hex').slice(0, 8)}|${cfg.unified}`;
+
+export async function refreshModelCatalog() {
+  if (probingNow) return getModelDiscovery();
+  probingNow = true;
+  lastProbeAttempt = Date.now();
+  const cfg = getConfig();
+  lastFingerprint = probeFingerprint(cfg);
+  discovery.status = 'probing';
+  try {
+    let ids = null;
+    let source = null;
+    let authFailed = false;
+    let inconclusive = false;
+    try {
+      ids = await fetchListingIds(cfg);
+      if (ids && ids.length) source = 'listing';
+    } catch (e) {
+      if (e?.message === 'auth') authFailed = true;
+    }
+    if (!source && !authFailed) {
+      const candidates = probeCandidates(cfg, discovery.baseUrl === cfg.baseUrl ? discovery.ids : null);
+      const results = {};
+      let auth = false;
+      let i = 0;
+      const worker = async () => {
+        while (i < candidates.length && !auth) {
+          const wire = candidates[i++];
+          const r = await probeWireModel(wire, cfg);
+          if (r === 'auth') { auth = true; return; }
+          results[wire] = r;
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(4, candidates.length) }, worker));
+      if (auth) {
+        authFailed = true;
+      } else if (!Object.values(results).some((r) => r === 'available')) {
+        // Every probe was inconclusive (transient/network) or rejected: the probe tells us
+        // nothing reliable, so keep the previous/static catalog instead of trusting it.
+        discovery.perModel = results;
+        inconclusive = true;
+      } else if (Object.keys(results).length || !candidates.length) {
+        discovery.perModel = results;
+        ids = candidates.filter((w) => results[w] !== 'unavailable'); // transient stays: never remove on a flaky network
+        source = 'probe';
+      }
+    }
+    if (authFailed) {
+      discovery.error = 'Upstream authentication failed while discovering models';
+      discovery.status = discovery.ids ? 'ready' : 'error';
+    } else if (source) {
+      discovery.ids = ids;
+      discovery.baseUrl = cfg.baseUrl;
+      discovery.source = source;
+      discovery.cached = false;
+      discovery.updatedAt = new Date().toISOString();
+      discovery.error = null;
+      discovery.status = 'ready';
+      saveProbeCache();
+      console.log(`[models] discovered ${ids.length} upstream wire id(s) via ${source}`);
+    } else {
+      discovery.error = inconclusive
+        ? 'All model probes were inconclusive (network or upstream error)'
+        : 'Could not reach upstream for model discovery';
+      discovery.status = discovery.ids ? 'ready' : 'error';
+    }
+  } catch (e) {
+    discovery.error = String(e?.message || e);
+    discovery.status = discovery.ids ? 'ready' : 'error';
+  } finally {
+    probingNow = false;
+  }
+  return getModelDiscovery();
+}
+
+// Kick a background probe on first use, hourly, or when the endpoint/token changes.
+function maybeKickProbe(cfg) {
+  if (probingNow) return;
+  const fp = probeFingerprint(cfg);
+  const due = fp !== lastFingerprint || Date.now() - lastProbeAttempt > 3600_000;
+  if (!due || Date.now() - lastProbeAttempt < 15_000) return;
+  lastProbeAttempt = Date.now();
+  lastFingerprint = fp;
+  refreshModelCatalog().catch(() => {});
+}
+
+export function startModelDiscovery() {
+  refreshModelCatalog().catch(() => {});
+  const t = setInterval(() => { refreshModelCatalog().catch(() => {}); }, 3600_000);
+  t.unref?.();
+  return t;
+}
+
+export function getModelDiscovery() {
+  const cfg = getConfig();
+  const cat = computeCatalogSpecs(cfg);
+  const usable = Boolean(discovery.ids && discovery.baseUrl === cfg.baseUrl);
+  return {
+    status: discovery.status,
+    probing: probingNow,
+    source: usable ? (discovery.cached ? 'cache' : discovery.source) : 'fallback',
+    updatedAt: discovery.updatedAt,
+    error: discovery.error,
+    baseUrl: cfg.baseUrl,
+    modelCount: cat.list.length,
+    dynamicCount: cat.dynamic.length,
+    perModel: discovery.perModel,
+  };
+}
+
 // ---- persisted model selector state ---------------------------------------
 function defaultChatState() {
   const parsed = parseModelString(getConfig().model);
-  const spec = SPEC_BY_ID.get(parsed.baseId) || MODEL_SPECS[0];
+  const spec = specById(parsed.baseId) || MODEL_SPECS[0];
   const effort = clampEffort(parsed.effort || 'medium', spec.efforts);
   return {
     id: 'chat',
@@ -237,7 +545,8 @@ function saveSelectorStates() {
 
 export function getModelSelectorConfig() {
   const cfg = getConfig();
-  const models = MODEL_SPECS.filter((s) => cfg.unified || !s.unifiedOnly).map(toCatalogEntry);
+  maybeKickProbe(cfg);
+  const models = computeCatalogSpecs(cfg).list.map(toCatalogEntry);
   return [{ id: 'chat', revision: 'fishapi-v1', models }];
 }
 export const getModelSelectorState = () => [...selectorStates.values()];
@@ -251,7 +560,7 @@ function patchSelectorState(surface, patch) {
   }
   if (patch?.thinking && typeof patch.thinking === 'object') next.thinking = patch.thinking;
   if (typeof patch?.fast_mode === 'string') next.fast_mode = patch.fast_mode;
-  const spec = SPEC_BY_ID.get(next.model);
+  const spec = specById(next.model);
   if (spec) {
     const clamped = clampEffort(next.thinking?.effort || 'medium', spec.efforts);
     next.thinking = { type: 'effort', effort: clamped };
@@ -267,19 +576,28 @@ function patchSelectorState(surface, patch) {
   return next;
 }
 
-function resolveUpstreamModel(askedModel, askedEffort, cfg) {
+export function resolveUpstreamModel(askedModel, askedEffort, cfg) {
   const state = selectorStates.get('chat') || defaultChatState();
   const parsedAsked = askedModel ? parseModelString(askedModel) : null;
   const parsedDefault = parseModelString(cfg.model);
+  const catalog = computeCatalogSpecs(cfg).list;
 
-  if (askedModel && !SPEC_BY_ID.has(askedModel) && parsedAsked.baseId === askedModel) {
+  if (askedModel && !specById(askedModel, cfg) && parsedAsked.baseId === askedModel) {
     return { wireModel: askedModel, uiModel: askedModel, effort: askedEffort || 'medium' };
   }
 
-  const baseId = (parsedAsked && SPEC_BY_ID.has(parsedAsked.baseId) ? parsedAsked.baseId : null) ||
-    (SPEC_BY_ID.has(state.model) ? state.model : parsedDefault.baseId);
-  const spec = SPEC_BY_ID.get(baseId);
+  const baseId = (parsedAsked && specById(parsedAsked.baseId, cfg) ? parsedAsked.baseId : null) ||
+    (specById(state.model, cfg) ? state.model : parsedDefault.baseId);
+  let spec = specById(baseId, cfg);
   if (!spec) return { wireModel: cfg.model, uiModel: cfg.model, effort: askedEffort || 'medium' };
+
+  // If the selected model is unavailable upstream, fall back gracefully to the configured
+  // default (or the first available model). Persisted selector state is left untouched,
+  // so the user's selection restores itself if the model becomes available again.
+  if (catalog.length && !catalog.some((s) => s.id === spec.id)) {
+    const defSpec = specById(parsedDefault.baseId, cfg);
+    spec = (defSpec && catalog.some((s) => s.id === defSpec.id) ? defSpec : catalog[0]) || spec;
+  }
 
   const perModelEffort = state.thinking_by_model?.find((x) => x.id === spec.id)?.thinking?.effort;
   const rawEffort = askedEffort || parsedAsked?.effort || perModelEffort || state.thinking?.effort || parsedDefault.effort || 'medium';
@@ -287,7 +605,7 @@ function resolveUpstreamModel(askedModel, askedEffort, cfg) {
   const fast = spec.hasFast && (parsedAsked?.fast || state.fast_mode === 'fast');
 
   let wireModel = spec.id;
-  if (cfg.useEffortSuffix || spec.forceSuffix) {
+  if (!spec.bare && (cfg.useEffortSuffix || spec.forceSuffix)) {
     if (spec.wirePrefix && spec.wireSuffix) wireModel = `${spec.wirePrefix}-${effort}${spec.wireSuffix}`;
     else wireModel = `${spec.id}-${effort}${fast ? '-fast' : ''}`;
   }

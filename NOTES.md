@@ -10,6 +10,20 @@ Original captured files are never modified; host rewriting happens in memory onl
 
 ## Backend (backend.mjs) - added after the first version of these notes
 Reads `.env` (ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN / ANTHROPIC_MODEL; never committed).
+
+### Dynamic model discovery
+The model catalog is probed from the upstream instead of being fixed: on startup (never blocking)
+and hourly, `refreshModelCatalog()` first tries `GET <base>/v1/models` (the relay exposes an
+Anthropic-shaped `{data:[{id,display_name}],has_more,last_id}` listing); if that route 404s it falls
+back to tiny `max_tokens:1` per-model probe completions (concurrency 4, 8s timeout). 400/404/422 =
+model unavailable, 401/403 = auth (abort), 429/408/5xx/network = transient (never removes a model).
+Results cache to `data/model-probe.json` so restarts/offline starts serve the last known list; total
+failure falls back to the static catalog. Upstream models missing from the static spec list (e.g.
+`swe-2`, `minimax-m4`) are auto-added as overflow entries with generated names, observed effort
+options, and correct wire suffixing (`bare` ids never get an effort suffix). If the selected model
+is unavailable, completion resolution falls back to the configured default/first available model
+without erasing the persisted selection. Status + a Refresh button live in Settings > Models
+(`POST /_local/api/settings/models/refresh`).
 - `/edge-api/bootstrap[/<org>/app_start]` returns a fixed local account -> app boots logged in ("Local - Free").
 - `POST /api/organizations/<org>/chat_conversations/<id>/completion` calls `<BASE_URL>/v1/messages` (streaming),
   translates it to claude.ai-style SSE, keeps history in `data/conversations.json` (git-ignored).
