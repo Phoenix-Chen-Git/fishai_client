@@ -6,7 +6,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { handle, ORG } from './backend.mjs';
+import { handle, ORG, startModelDiscovery } from './backend.mjs';
 import { handleLocal, LOCAL_DIR } from './local.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -184,6 +184,10 @@ export async function startServer({
     .replace(/<head[^>]*>/, (m) => m + GUARD);
 
   console.log(`Serving capture at ${ORIGIN}`);
+
+  // Discover upstream models in the background (never blocks startup; hourly refresh).
+  startModelDiscovery();
+
   return {
     port: actualPort,
     sandboxPort: actualSandboxPort,

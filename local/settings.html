@@ -18,6 +18,10 @@ section{margin-bottom:18px}.prof{display:flex;gap:10px;align-items:center;paddin
 <label class="f">Default model (optional)</label><input id="f-model" placeholder="claude-sonnet-5-5-medium">
 <div class="row" style="margin-top:12px"><button class="primary" type="submit">Save</button><button type="button" id="cancel">Cancel</button><span id="msg" class="muted"></span></div></form></section>
 
+<section class="card"><h2>Models</h2>
+<div class="row"><span id="mstat" class="muted grow">Detecting upstream models…</span><button id="mrefresh">Refresh models</button></div>
+<div id="mlist" class="muted" style="margin-top:8px;font-size:12px;line-height:1.7"></div></section>
+
 <section class="card"><h2>Code agent</h2>
 <label class="f">Default workspace folder</label><input id="ws" placeholder="/Users/you/projects/my-app">
 <label class="row" style="margin-top:10px;gap:8px"><input id="auto" type="checkbox" style="width:auto"> Run file edits and shell commands without asking (off = ask each time)</label>
@@ -40,6 +44,19 @@ function render(){
  <button data-test="${p.id}">Test</button><button data-edit="${p.id}">Edit</button><button class="danger" data-del="${p.id}">Delete</button></div>`).join('');
  $('profiles').innerHTML=envRow+rows;
  $('ws').value=S.agent.workspace||'';$('auto').checked=!!S.agent.autoRun;$('email').value=S.authorEmail||'';
+ renderModels();
+}
+function renderModels(){
+ const d=S.modelDiscovery||{};
+ const src={listing:'upstream listing',probe:'live probe',cache:'cache',fallback:'built-in fallback'}[d.source]||d.source||'built-in fallback';
+ const ago=d.updatedAt?Math.max(0,Math.round((Date.now()-new Date(d.updatedAt).getTime())/60000)):null;
+ let line=d.probing?'Probing upstream for available models…':`${d.modelCount??S.models.length} model${(d.modelCount??S.models.length)===1?'':'s'} available · source: ${src}`;
+ if(ago!==null)line+=` · updated ${ago<1?'just now':ago+' min ago'}`;
+ if(d.error)line+=` · ⚠ ${d.error}`;
+ $('mstat').textContent=line;
+ const pm=d.perModel&&Object.keys(d.perModel).length?('\nprobe results: '+Object.entries(d.perModel).map(([k,v])=>k.replace(/-medium(-fast|-alt)?$/,'')+(v==='available'?' \u2713':v==='unavailable'?' \u2717':' ?')).join(',  ')):'';
+ $('mlist').style.whiteSpace='pre-wrap';
+ $('mlist').textContent=(S.models||[]).map(m=>m.name).join(' · ')+(d.dynamicCount?` (+${d.dynamicCount} discovered)`:'')+pm;
 }
 $('profiles').addEventListener('click',async e=>{const t=e.target;
  try{
@@ -52,6 +69,7 @@ function openForm(p){editing=p||null;$('form').hidden=false;$('f-name').value=p?
 $('add').onclick=()=>openForm(null);$('cancel').onclick=()=>$('form').hidden=true;
 $('form').onsubmit=async e=>{e.preventDefault();try{S=await api('/settings/profiles',{method:'POST',body:{id:editing?.id,name:$('f-name').value,type:$('f-type').value,baseUrl:$('f-url').value,token:$('f-token').value,model:$('f-model').value}});$('form').hidden=true;render();toast('Saved')}catch(x){$('msg').textContent=x.message}};
 $('saveAgent').onclick=async()=>{try{S=await api('/settings',{method:'PUT',body:{agent:{workspace:$('ws').value,autoRun:$('auto').checked}}});toast('Saved')}catch(x){toast(x.message)}};
+$('mrefresh').onclick=async()=>{try{$('mrefresh').disabled=true;$('mstat').textContent='Probing upstream for available models…';S=await api('/settings/models/refresh',{method:'POST'});render();toast('Model list refreshed')}catch(x){toast(x.message)}finally{$('mrefresh').disabled=false}};
 $('saveEmail').onclick=async()=>{try{S=await api('/settings',{method:'PUT',body:{authorEmail:$('email').value}});toast('Saved')}catch(x){toast(x.message)}};
 $('openMail').onclick=()=>{const addr=($('email').value||S?.authorEmail||'').trim();window.top.location.href='mailto:'+addr+'?subject='+encodeURIComponent('Help request')};
 load().then(()=>{if(location.hash==='#contact'){$('contact').scrollIntoView();$('email').focus()}});
