@@ -30,6 +30,23 @@ const LOCAL_SETTINGS_STORE = path.join(DATA_DIR, 'local-settings.json');
 // ---- app settings: API key profiles, author contact, agent defaults (data/local-settings.json, chmod 600) ----
 const localSettings = { profiles: [], activeId: null, authorEmail: '', agent: { workspace: '', autoRun: false } };
 try { Object.assign(localSettings, JSON.parse(fs.readFileSync(LOCAL_SETTINGS_STORE, 'utf8'))); } catch {}
+// Normalize + migrate agent settings to Work Projects: a legacy single `workspace` string
+// seeds one "Default workspace" project so existing installs keep working unchanged.
+localSettings.agent = { workspace: '', autoRun: false, projects: [], activeProjectId: null, ...(localSettings.agent || {}) };
+if (!Array.isArray(localSettings.agent.projects)) localSettings.agent.projects = [];
+if (!localSettings.agent.projects.length && String(localSettings.agent.workspace || '').trim()) {
+  const seeded = {
+    id: crypto.randomUUID(),
+    name: 'Default workspace',
+    path: String(localSettings.agent.workspace).trim(),
+    created_at: new Date().toISOString(),
+  };
+  localSettings.agent.projects.push(seeded);
+  if (!localSettings.agent.activeProjectId) localSettings.agent.activeProjectId = seeded.id;
+}
+if (localSettings.agent.activeProjectId && !localSettings.agent.projects.some((p) => p.id === localSettings.agent.activeProjectId)) {
+  localSettings.agent.activeProjectId = localSettings.agent.projects[0]?.id || null;
+}
 export const getLocalSettings = () => localSettings;
 export const saveLocalSettings = () => {
   fs.mkdirSync(DATA_DIR, { recursive: true });
