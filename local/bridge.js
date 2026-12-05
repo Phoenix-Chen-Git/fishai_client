@@ -73,6 +73,12 @@
     } else if (document.title === 'Claude') {
       document.title = 'Fish AI';
     }
+    // 4. Neutralize external claude.com tutorial hrefs: normal clicks are intercepted into the
+    //    local tutorial overlay, but cmd+click / open-in-new-tab would otherwise leak to claude.com.
+    document.querySelectorAll('a[href*="resources/tutorials"]:not([data-lc-tut])').forEach((a) => {
+      a.setAttribute('data-lc-tut', '1');
+      a.setAttribute('href', '/_local/tutorial.html');
+    });
   }
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -577,7 +583,7 @@
   // ---- Global click interceptor (Settings, Get help, Tutorials, Chat|Code pills, Design) ----
   document.addEventListener('click', (e) => {
     const el = e.target.closest && e.target.closest(
-      '[data-testid="user-menu-settings"],[data-testid="user-menu-help"],a[href*="resources/tutorials"],button[data-mode="code"],button[data-mode="chat"],a[href="/code"],a[href^="/code/"],a[href="/artifacts/design"],a[href="/customize"]'
+      '[data-testid="user-menu-settings"],[data-testid="user-menu-help"],a[href*="resources/tutorials"],a[href="/_local/tutorial.html"],button[data-mode="code"],button[data-mode="chat"],a[href="/code"],a[href^="/code/"],a[href="/artifacts/design"],a[href="/customize"]'
     );
     if (!el) return;
     const mode = el.getAttribute('data-mode');
