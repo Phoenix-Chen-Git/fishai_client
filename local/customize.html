@@ -1,0 +1,217 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Customize - Fish AI</title>
+<link rel="icon" type="image/svg+xml" href="/_local/fish-icon.svg">
+<link rel="stylesheet" href="/_local/common.css"><script src="/_local/common.js"></script>
+<style>
+/* Bundled captured fonts (variable, weight 300-800) — same faces the shell uses */
+@font-face{font-family:"anthropic-sans";src:url("/claude-ai/v2/assets/v1/c03e914a7-Cbkh73en.woff2") format("woff2");font-weight:300 800;font-style:normal;font-display:swap}
+@font-face{font-family:"anthropic-serif";src:url("/claude-ai/v2/assets/v1/c66fc489e-2VcCjn5t.woff2") format("woff2");font-weight:300 800;font-style:normal;font-display:swap}
+
+/* Neutral "fizzy lake" theme of the captured shell — overrides common.css warm palette */
+:root{
+ --bg:#ffffff;--panel:#ffffff;--ink:rgba(0,0,0,.9);--muted:rgba(0,0,0,.465);--line:rgba(0,0,0,.12);
+ --accent:#257de0;--accent-ink:#fff;--ok:#006c10;--bad:#a42528;--code:rgba(0,0,0,.035)
+}
+@media(prefers-color-scheme:dark){:root{
+ --bg:#191919;--panel:#1f1f1f;--ink:rgba(255,255,255,.93);--muted:rgba(255,255,255,.4);--line:rgba(255,255,255,.12);
+ --accent:#257de0;--accent-ink:#fff;--ok:#53c556;--bad:#fa8080;--code:rgba(255,255,255,.05)
+}}
+body{
+ font-family:"anthropic-sans","anthropic-sans-roman-fallback",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+ font-weight:400;min-height:100vh;overflow:auto;
+}
+button,input,select,textarea{font-family:inherit}
+h1,h2,.serif{font-family:"anthropic-serif","Anthropic Serif Fallback Georgia",Georgia,"Times New Roman",Times,serif}
+code,pre{font-family:"anthropic-mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+button.primary:hover{background:#2171ca;border-color:#2171ca}
+
+.shell{max-width:720px;margin:0 auto;padding:26px 22px 80px}
+.topbar{display:flex;align-items:center;gap:10px;margin-bottom:26px}
+a.back{color:var(--muted);text-decoration:none;font-size:13px;display:inline-flex;align-items:center;gap:5px;padding:5px 9px;margin-left:-9px;border-radius:8px}
+a.back:hover{color:var(--ink);background:rgba(128,128,128,.1)}
+.hero{display:flex;align-items:center;gap:13px;margin:6px 0 8px}
+.hero img{width:34px;height:34px;flex:none}
+.hero h1{font-size:27px;font-weight:500;letter-spacing:-.01em}
+.hero p{margin:0}
+.sub{color:var(--muted);font-size:13.5px;margin:0 0 30px;max-width:560px;line-height:1.6}
+
+section.card{padding:20px 22px;margin-bottom:22px}
+section.card>h2{font-size:17px;font-weight:500;margin:0 0 4px}
+section.card>.muted{font-size:12.5px;margin-bottom:14px;display:block;line-height:1.55}
+
+textarea{resize:vertical;min-height:74px;line-height:1.55}
+textarea.tone{min-height:96px}
+.count{text-align:right;font-size:11px;color:var(--muted);margin-top:3px}
+
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 2px}
+.chip{padding:5px 13px;border-radius:999px;border:1px solid var(--line);background:transparent;font-size:12.5px;cursor:pointer;color:var(--ink)}
+.chip:hover{border-color:var(--accent);color:var(--accent)}
+
+.skills-head{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.skills-head h2{font-size:17px;font-weight:500}
+.skill{border:1px solid var(--line);border-radius:12px;padding:13px 15px;margin-top:10px;background:var(--code)}
+.skill .srow{display:flex;align-items:center;gap:10px}
+.skill .sname{font-weight:550;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.skill .sdesc{color:var(--muted);font-size:12.5px;margin-top:2px;line-height:1.5;word-break:break-word}
+.skill .sinstr{font-size:12px;color:var(--muted);margin-top:8px;white-space:pre-wrap;word-break:break-word;background:var(--panel);border-radius:8px;padding:8px 10px;max-height:110px;overflow:auto;line-height:1.5}
+.skill .sbtns{display:flex;gap:6px;margin-left:auto;flex:none}
+.skill .sbtns button{padding:4px 10px;font-size:12.5px}
+.skill.off .sname,.skill.off .sdesc,.skill.off .sinstr{opacity:.45}
+
+/* toggle switch (pure CSS, claude-style pill) */
+.switch{position:relative;width:36px;height:20px;flex:none;cursor:pointer}
+.switch input{position:absolute;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.switch .track{position:absolute;inset:0;border-radius:999px;background:rgba(128,128,128,.35);transition:background .15s;pointer-events:none}
+.switch .track::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.switch input:checked+.track{background:var(--accent)}
+.switch input:checked+.track::after{transform:translateX(16px)}
+
+/* skill editor form */
+#skillForm{border:1px solid var(--accent);border-radius:12px;padding:15px 16px;margin-top:12px;background:var(--panel)}
+#skillForm h3{margin:0 0 8px;font-size:14px;font-weight:550}
+.empty-skills{color:var(--muted);font-size:13px;text-align:center;padding:20px 8px;border:1px dashed var(--line);border-radius:12px;margin-top:12px;line-height:1.6}
+.row.end{justify-content:flex-end}
+.save-row{margin-top:16px}
+.saved-hint{font-size:12px;color:var(--ok)}
+</style></head><body>
+<div class="shell">
+  <div class="topbar"><a class="back" href="/new">← Home</a></div>
+  <div class="hero">
+    <img src="/_local/fish-icon.svg" alt="">
+    <div><h1>Customize</h1></div>
+  </div>
+  <p class="sub">Shape how the assistant talks to you. Your profile, tone preferences and custom skills are stored locally on this computer and woven into every conversation.</p>
+
+  <section class="card">
+    <h2>Profile &amp; style</h2>
+    <span class="muted">Tell the model who you are and how you want it to respond. Leave anything blank to keep default behavior.</span>
+    <label class="f" for="displayName">Display name</label>
+    <input id="displayName" maxlength="200" placeholder="What should the model call you? e.g. Alex">
+    <label class="f" for="about">About you <span class="muted">(optional)</span></label>
+    <textarea id="about" maxlength="4000" placeholder="Occupation, interests, context the model should know… e.g. I'm a product manager at a fintech startup. I prefer metric units and concise answers."></textarea>
+    <label class="f" for="tone">Tone &amp; style instructions</label>
+    <div class="chips" id="toneChips">
+      <button class="chip" data-tone="concise">Concise</button>
+      <button class="chip" data-tone="explanatory">Explanatory</button>
+      <button class="chip" data-tone="formal">Formal</button>
+      <button class="chip" data-tone="casual">Casual</button>
+    </div>
+    <textarea id="tone" class="tone" maxlength="4000" placeholder="e.g. Be concise, use formal language, always give examples."></textarea>
+    <div class="row save-row"><button id="saveProfile" class="primary">Save profile</button><span id="profileMsg" class="saved-hint"></span></div>
+  </section>
+
+  <section class="card">
+    <div class="skills-head"><h2 class="grow" style="margin:0">Custom skills</h2><button id="addSkill">+ New skill</button></div>
+    <span class="muted">Reusable instruction sets injected into every conversation while enabled — like a personal playbook the model always follows.</span>
+    <div id="skillList"></div>
+    <div id="emptySkills" class="empty-skills" hidden>No skills yet.<br>Create one to teach the model a repeatable behavior — a review checklist, a writing style, a translation rule…</div>
+
+    <form id="skillForm" hidden>
+      <h3 id="skillFormTitle">New skill</h3>
+      <label class="f" for="skName">Name</label>
+      <input id="skName" maxlength="120" placeholder="e.g. Code review checklist" required>
+      <label class="f" for="skDesc">Description <span class="muted">(optional)</span></label>
+      <input id="skDesc" maxlength="400" placeholder="When this skill applies">
+      <label class="f" for="skInstr">Instructions</label>
+      <textarea id="skInstr" maxlength="8000" style="min-height:130px" placeholder="The exact instructions the model should follow…" required></textarea>
+      <div class="count"><span id="skCount">0</span> / 8000</div>
+      <div class="row" style="margin-top:10px"><button class="primary" type="submit">Save skill</button><button type="button" id="cancelSkill">Cancel</button><span id="skillMsg" class="muted"></span></div>
+    </form>
+  </section>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const TONES={
+ concise:'Be concise and direct. Answer in as few words as the question allows; skip preamble, filler and summaries of what you just said. Use bullet points over paragraphs.',
+ explanatory:'Be thorough and explanatory. Explain your reasoning step by step, define jargon, and give concrete examples for every non-trivial claim. Err on the side of more detail.',
+ formal:'Use a formal, professional register. Complete sentences, precise vocabulary, no contractions or slang. Structure answers with clear headings when the topic has multiple parts.',
+ casual:'Be casual and friendly, like a knowledgeable friend chatting. Contractions and light humor are welcome. Keep it relaxed but still accurate and helpful.',
+};
+let state=null, editingId=null;
+
+async function load(){
+  try{ state=await api('/customize'); }catch(e){ toast('Failed to load: '+e.message); state={profile:{},skills:[]}; }
+  renderProfile(); renderSkills();
+}
+function renderProfile(){
+  $('displayName').value=state.profile.displayName||'';
+  $('about').value=state.profile.about||'';
+  $('tone').value=state.profile.tone||'';
+}
+function renderSkills(){
+  const list=state.skills||[];
+  $('emptySkills').hidden=list.length>0;
+  $('skillList').innerHTML=list.map(s=>`
+   <div class="skill${s.enabled?'':' off'}" data-id="${s.id}">
+    <div class="srow">
+     <label class="switch" title="${s.enabled?'Enabled — included in every chat':'Disabled'}"><input type="checkbox" data-toggle="${s.id}" ${s.enabled?'checked':''}><span class="track"></span></label>
+     <div class="grow" style="min-width:0"><div class="sname">${esc(s.name)}</div>${s.description?`<div class="sdesc">${esc(s.description)}</div>`:''}</div>
+     <div class="sbtns"><button data-edit="${s.id}">Edit</button><button class="danger" data-del="${s.id}">Delete</button></div>
+    </div>
+    <div class="sinstr">${esc(s.instructions)}</div>
+   </div>`).join('');
+}
+
+$('saveProfile').onclick=async()=>{
+  $('profileMsg').textContent='';
+  try{
+    state=await api('/customize',{method:'PUT',body:{displayName:$('displayName').value,about:$('about').value,tone:$('tone').value}});
+    renderProfile();
+    $('profileMsg').textContent='Saved';
+    setTimeout(()=>{$('profileMsg').textContent=''},2500);
+  }catch(e){toast(e.message)}
+};
+
+document.getElementById('toneChips').addEventListener('click',e=>{
+  const t=e.target.dataset?.tone; if(!t)return;
+  $('tone').value=TONES[t];
+  $('tone').focus();
+});
+
+function openSkillForm(sk){
+  editingId=sk?sk.id:null;
+  $('skillFormTitle').textContent=sk?'Edit skill':'New skill';
+  $('skName').value=sk?sk.name:'';
+  $('skDesc').value=sk?(sk.description||''):'';
+  $('skInstr').value=sk?sk.instructions:'';
+  $('skCount').textContent=String(($('skInstr').value||'').length);
+  $('skillMsg').textContent='';
+  $('skillForm').hidden=false;
+  $('skName').focus();
+}
+$('addSkill').onclick=()=>openSkillForm(null);
+$('cancelSkill').onclick=()=>{$('skillForm').hidden=true;editingId=null};
+$('skInstr').addEventListener('input',()=>{$('skCount').textContent=String($('skInstr').value.length)});
+
+$('skillForm').onsubmit=async e=>{
+  e.preventDefault();
+  $('skillMsg').textContent='';
+  const body={name:$('skName').value,description:$('skDesc').value,instructions:$('skInstr').value};
+  try{
+    if(editingId) state=await api('/customize/skills/'+editingId,{method:'PUT',body});
+    else state=await api('/customize/skills',{method:'POST',body});
+    $('skillForm').hidden=true; editingId=null;
+    renderSkills(); toast('Skill saved');
+  }catch(x){$('skillMsg').textContent=x.message}
+};
+
+$('skillList').addEventListener('click',async e=>{
+  const t=e.target;
+  try{
+    if(t.dataset.edit){ openSkillForm(state.skills.find(s=>s.id===t.dataset.edit)); }
+    else if(t.dataset.del){
+      const sk=state.skills.find(s=>s.id===t.dataset.del);
+      if(confirm(`Delete skill "${sk?sk.name:''}"?`)){ state=await api('/customize/skills/'+t.dataset.del,{method:'DELETE'}); renderSkills(); toast('Skill deleted'); }
+    }
+  }catch(x){toast(x.message)}
+});
+$('skillList').addEventListener('change',async e=>{
+  const id=e.target.dataset?.toggle; if(!id)return;
+  try{
+    state=await api('/customize/skills/'+id,{method:'PUT',body:{enabled:Boolean(e.target.checked)}});
+    renderSkills();
+    toast(e.target.checked?'Skill enabled — active in new chats':'Skill disabled');
+  }catch(x){toast(x.message);renderSkills()}
+});
+
+load();
+</script></body></html>

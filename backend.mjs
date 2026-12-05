@@ -37,6 +37,50 @@ export const saveLocalSettings = () => {
   try { fs.chmodSync(LOCAL_SETTINGS_STORE, 0o600); } catch {}
 };
 
+// ---- user customization: profile (name/about/tone) + custom skills (data/customize.json, chmod 600) ----
+const CUSTOMIZE_STORE = path.join(DATA_DIR, 'customize.json');
+const customize = { profile: { displayName: '', about: '', tone: '' }, skills: [] };
+try {
+  const saved = JSON.parse(fs.readFileSync(CUSTOMIZE_STORE, 'utf8'));
+  if (saved && typeof saved === 'object') {
+    if (saved.profile && typeof saved.profile === 'object') Object.assign(customize.profile, saved.profile);
+    if (Array.isArray(saved.skills)) customize.skills = saved.skills;
+  }
+} catch {}
+export const getCustomize = () => customize;
+export const saveCustomize = () => {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(CUSTOMIZE_STORE, JSON.stringify(customize, null, 2), { mode: 0o600 });
+  try { fs.chmodSync(CUSTOMIZE_STORE, 0o600); } catch {}
+};
+
+// System-prompt section assembled from the user's profile + enabled skills (capped to avoid runaway prompts).
+function customizePromptSection() {
+  const parts = [];
+  const prof = customize.profile || {};
+  const clipText = (s, n) => String(s || '').trim().slice(0, n);
+  const name = clipText(prof.displayName, 200);
+  const about = clipText(prof.about, 2000);
+  const tone = clipText(prof.tone, 2000);
+  if (name) parts.push(`The user's name is ${name}. Address them by this name when natural.`);
+  if (about) parts.push(`About the user:\n${about}`);
+  if (tone) parts.push(`Tone and style instructions from the user (follow these in every reply):\n${tone}`);
+  let profileText = parts.join('\n\n');
+  if (profileText.length > 4000) profileText = profileText.slice(0, 4000) + '\n…[truncated]';
+  const skills = [];
+  for (const sk of customize.skills || []) {
+    if (!sk || sk.enabled === false) continue;
+    const sName = clipText(sk.name, 120).replace(/["<>]/g, '') || 'skill';
+    const instr = clipText(sk.instructions, 8000);
+    if (!instr) continue;
+    skills.push(`<skill name="${sName}">\n${instr}\n</skill>`);
+  }
+  const out = [];
+  if (profileText) out.push('User profile & preferences:\n' + profileText);
+  if (skills.length) out.push('The user has defined the following custom skills — reusable instruction sets you must apply when relevant:\n' + skills.join('\n'));
+  return out.join('\n\n');
+}
+
 // ---- .env hot loader (no dependencies) ------------------------------------
 let envMtime = -1;
 let envFromFile = {};
@@ -1396,6 +1440,8 @@ async function buildSystemPrompt(cfg, { hasArtifacts, hasWebSearch, project, cod
   if (hasWebSearch) {
     persona.push('You have `web_search` and `web_fetch` tools for live internet access. When the user asks about current events, recent information, or anything you should verify online, call `web_search` first and cite the source links in your answer.');
   }
+  const customSection = customizePromptSection();
+  if (customSection) persona.push('\n\n' + customSection);
   if (project) {
     if (project.prompt_template) {
       persona.push(`\n\nProject instructions ("${project.name}"):\n${project.prompt_template}`);
