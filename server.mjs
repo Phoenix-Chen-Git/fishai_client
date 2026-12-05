@@ -29,7 +29,7 @@ const sandboxHtmlPath = path.join(ROOT, 'artifact-sandbox.html');
 const appShellPath = path.join(LOCAL_DIR, 'app-shell.html');
 const rawPageHtml = fs.readFileSync(fs.existsSync(appShellPath) ? appShellPath : path.join(ROOT, 'page.html'), 'utf8');
 
-const GUARD = `<style>[data-testid="user-menu-language"],[data-testid="user-menu-plans"],a[href^="/upgrade"],button[data-testid*="upgrade"],a[href*="resources/courses"]{display:none!important}[data-cds="Spark"]{color:#2563eb!important;fill:#2563eb!important}@media(prefers-color-scheme:dark){[data-cds="Spark"]{color:#3b82f6!important;fill:#3b82f6!important}}</style><script src="/_local/bridge.js"></script><script>(()=>{try{localStorage.setItem('spa:locale',JSON.stringify('en-US'));document.cookie='locale=en-US; Path=/; SameSite=Lax';}catch{}
+const GUARD = `<style>[data-testid="user-menu-language"],[data-testid="user-menu-plans"],[data-testid="user-menu-logout"],[data-cds-overlay] a[href="/logout"],a[href^="/upgrade"],button[data-testid*="upgrade"],a[href*="resources/courses"],[data-cds-overlay] a[href*="anthropic.com"],[data-cds-overlay] a[href*="support.claude.com"],[data-cds-overlay] a[href*="support.anthropic.com"]{display:none!important}[data-cds="Spark"]{color:#2563eb!important;fill:#2563eb!important}@media(prefers-color-scheme:dark){[data-cds="Spark"]{color:#3b82f6!important;fill:#3b82f6!important}}</style><script src="/_local/bridge.js"></script><script>(()=>{try{localStorage.setItem('spa:locale',JSON.stringify('en-US'));document.cookie='locale=en-US; Path=/; SameSite=Lax';}catch{}
 const L=(u,d)=>{try{Promise.resolve(d&&d.text?d.text():d).then(t=>{if(typeof t==='string')navigator.sendBeacon('/api/v2/rum?local=1',t)})}catch{}};
 const b=u=>/datadoghq\\.com/.test(String(u&&u.url||u));
 const f=window.fetch;window.fetch=function(u,o){if(b(u)){L(u,o&&o.body);return Promise.resolve(new Response(null,{status:204}))}return f.apply(this,arguments)};
@@ -101,6 +101,7 @@ export async function startServer({
     const dest = req.headers['sec-fetch-dest'];
     if (!dest || dest === 'document' || dest === 'iframe') {
       if (p === '/design' || p.startsWith('/design/') || p === '/artifacts/design') return send(res, 200, 'text/html; charset=utf-8', fs.readFileSync(path.join(LOCAL_DIR, 'design.html')));
+      if (p === '/customize' || p.startsWith('/customize/')) return send(res, 200, 'text/html; charset=utf-8', fs.readFileSync(path.join(LOCAL_DIR, 'customize.html')));
       if (p === '/code' || p.startsWith('/code/')) {
         res.writeHead(302, { location: '/new?mode=code' });
         return res.end();

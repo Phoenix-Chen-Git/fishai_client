@@ -12,6 +12,7 @@ import {
   getLocalSettings, saveLocalSettings, getConfig, upstreamStream, readBody,
   runWebSearch, runWebFetch, getModelSelectorConfig, getModelSelectorState,
   registerCodeAgentBridge, extractTextFromBuffer, getModelDiscovery, refreshModelCatalog,
+  getCustomize, saveCustomize,
 } from './backend.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -867,6 +868,74 @@ async function handleAgent(req, res, p, m) {
 }
 
 // ---------------------------------------------------------------------------
+// Customize: global profile & style + user-defined custom skills (data/customize.json)
+// ---------------------------------------------------------------------------
+const clipStr = (v, n) => String(v ?? '').trim().slice(0, n);
+const publicSkill = (s) => ({
+  id: s.id, name: s.name, description: s.description || '', instructions: s.instructions,
+  enabled: s.enabled !== false, created_at: s.created_at, updated_at: s.updated_at,
+});
+const customizeOut = () => {
+  const cz = getCustomize();
+  return { profile: { ...cz.profile }, skills: cz.skills.map(publicSkill) };
+};
+
+async function handleCustomize(req, res, p, m) {
+  const cz = getCustomize();
+  if (p === '/customize' && m === 'GET') return json(res, 200, customizeOut());
+  if (p === '/customize' && m === 'PUT') {
+    const b = (await readBody(req)) || {};
+    if (typeof b.displayName === 'string') cz.profile.displayName = clipStr(b.displayName, 200);
+    if (typeof b.about === 'string') cz.profile.about = clipStr(b.about, 4000);
+    if (typeof b.tone === 'string') cz.profile.tone = clipStr(b.tone, 4000);
+    saveCustomize();
+    return json(res, 200, customizeOut());
+  }
+  if (p === '/customize/skills' && m === 'POST') {
+    const b = (await readBody(req)) || {};
+    const name = clipStr(b.name, 120);
+    const instructions = clipStr(b.instructions, 8000);
+    if (!name) return err(res, 400, 'Skill name is required');
+    if (!instructions) return err(res, 400, 'Skill instructions are required');
+    const now = nowIso();
+    const skill = {
+      id: uid(), name, description: clipStr(b.description, 400), instructions,
+      enabled: b.enabled !== false, created_at: now, updated_at: now,
+    };
+    cz.skills.push(skill);
+    saveCustomize();
+    return json(res, 200, customizeOut());
+  }
+  const skillRoute = p.match(/^\/customize\/skills\/([^/]+)$/);
+  if (skillRoute && m === 'PUT') {
+    const sk = cz.skills.find((x) => x.id === skillRoute[1]);
+    if (!sk) return err(res, 404, 'Skill not found');
+    const b = (await readBody(req)) || {};
+    if (typeof b.name === 'string') {
+      const name = clipStr(b.name, 120);
+      if (!name) return err(res, 400, 'Skill name is required');
+      sk.name = name;
+    }
+    if (typeof b.description === 'string') sk.description = clipStr(b.description, 400);
+    if (typeof b.instructions === 'string') {
+      const instructions = clipStr(b.instructions, 8000);
+      if (!instructions) return err(res, 400, 'Skill instructions are required');
+      sk.instructions = instructions;
+    }
+    if (typeof b.enabled === 'boolean') sk.enabled = b.enabled;
+    sk.updated_at = nowIso();
+    saveCustomize();
+    return json(res, 200, customizeOut());
+  }
+  if (skillRoute && m === 'DELETE') {
+    cz.skills = cz.skills.filter((x) => x.id !== skillRoute[1]);
+    saveCustomize();
+    return json(res, 200, customizeOut());
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
 // Entry point. Returns true when handled.
 // ---------------------------------------------------------------------------
 export async function handleLocal(req, res, url, origins) {
@@ -879,7 +948,7 @@ export async function handleLocal(req, res, url, origins) {
   const customOk = m === 'GET' ? true : req.headers['x-local-app'] === '1';
   if (!hostOk || !originOk || !customOk) return err(res, 403, 'Forbidden'), true;
 
-  for (const h of [handleSettings, handleDesign, handleAgent]) {
+  for (const h of [handleSettings, handleDesign, handleAgent, handleCustomize]) {
     const r = await h(req, res, p, m, url);
     if (r !== false) return true;
   }

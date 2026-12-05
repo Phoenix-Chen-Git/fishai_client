@@ -339,7 +339,7 @@
   // ---- Global click interceptor (Settings, Get help, Tutorials, Chat|Code pills, Design) ----
   document.addEventListener('click', (e) => {
     const el = e.target.closest && e.target.closest(
-      '[data-testid="user-menu-settings"],[data-testid="user-menu-help"],a[href*="resources/tutorials"],button[data-mode="code"],button[data-mode="chat"],a[href="/code"],a[href^="/code/"],a[href="/artifacts/design"]'
+      '[data-testid="user-menu-settings"],[data-testid="user-menu-help"],a[href*="resources/tutorials"],button[data-mode="code"],button[data-mode="chat"],a[href="/code"],a[href^="/code/"],a[href="/artifacts/design"],a[href="/customize"]'
     );
     if (!el) return;
     const mode = el.getAttribute('data-mode');
@@ -355,6 +355,7 @@
       return;
     }
     if (href === '/artifacts/design') { location.href = '/design'; return; }
+    if (href === '/customize') { location.href = '/customize'; return; }
     dismissMenu();
     if (id === 'user-menu-settings') overlay('/_local/settings.html');
     else if (id === 'user-menu-help') {
