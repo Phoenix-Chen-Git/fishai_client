@@ -1622,8 +1622,43 @@ async function runCompletion(req, res, convId, isRetry = false) {
       let buf = '';
       const dec = new TextDecoder();
 
+      // The claude.ai UI stream parser is strictly sequential: once a content_block_start for
+      // index N arrives, every later delta must belong to N (assets/83.js throws
+      // StreamProtocolError "Content block index did not match the expected index" otherwise,
+      // which the UI shows as "Connection lost"). Relays with interleaved thinking open the
+      // next block before closing the previous one, so we normalize here: a new block start
+      // closes everything still open first, and a straggler delta for an already-closed block
+      // reopens it as a continuation block (with its accumulated content) under a fresh index.
+      const finalizeToolJson = (entry) => {
+        if (entry.type === 'tool_use' && entry.rawJson) {
+          try { entry.block.input = JSON.parse(entry.rawJson); } catch {}
+        }
+      };
+      const closeInUi = (entry) => {
+        if (!entry.openInUi) return;
+        entry.openInUi = false;
+        if (!entry.block.stop_timestamp) entry.block.stop_timestamp = iso();
+        finalizeToolJson(entry);
+        sse(res, 'content_block_stop', { type: 'content_block_stop', index: entry.outIndex, stop_timestamp: entry.block.stop_timestamp });
+      };
+      const closeAllOpen = (except) => {
+        for (const e of [...turnBlocks.values()].sort((a, b) => a.outIndex - b.outIndex)) {
+          if (e !== except && e.openInUi) closeInUi(e);
+        }
+      };
+      // Ensures `entry` is the one open block in the UI stream before emitting its delta.
+      const ensureOpen = (entry) => {
+        closeAllOpen(entry);
+        if (!entry.openInUi) {
+          entry.outIndex = nextOutIndex++;
+          entry.openInUi = true;
+          sse(res, 'content_block_start', { type: 'content_block_start', index: entry.outIndex, content_block: { ...entry.block } });
+        }
+      };
+
       const startBlock = (upIdx, cb) => {
         if (turnBlocks.has(upIdx)) return turnBlocks.get(upIdx);
+        closeAllOpen(null); // strict sequencing: no other block may stay open when a new one starts
         const outIndex = nextOutIndex++;
         const ts = iso();
         const type = cb?.type || 'text';
@@ -1642,7 +1677,7 @@ async function runCompletion(req, res, convId, isRetry = false) {
         } else {
           block = { start_timestamp: ts, stop_timestamp: null, type: 'text', text: '', citations: [] };
         }
-        const entry = { outIndex, type, block, rawJson: '', closed: false };
+        const entry = { outIndex, type, block, rawJson: '', closed: false, openInUi: true };
         turnBlocks.set(upIdx, entry);
         allSavedBlocks.push(block);
         sse(res, 'content_block_start', { type: 'content_block_start', index: outIndex, content_block: { ...block } });
@@ -1668,28 +1703,27 @@ async function runCompletion(req, res, convId, isRetry = false) {
             const idx = ev.index ?? 0;
             if (ev.delta?.type === 'thinking_delta' && typeof ev.delta.thinking === 'string') {
               const entry = startBlock(idx, { type: 'thinking' });
+              ensureOpen(entry);
               entry.block.thinking += ev.delta.thinking;
               sse(res, 'content_block_delta', { type: 'content_block_delta', index: entry.outIndex, delta: { type: 'thinking_delta', thinking: ev.delta.thinking } });
             } else if (ev.delta?.type === 'text_delta' && typeof ev.delta.text === 'string') {
               const entry = startBlock(idx, { type: 'text' });
+              ensureOpen(entry);
               entry.block.text += ev.delta.text;
               sse(res, 'content_block_delta', { type: 'content_block_delta', index: entry.outIndex, delta: { type: 'text_delta', text: ev.delta.text } });
             } else if (ev.delta?.type === 'input_json_delta' && typeof ev.delta.partial_json === 'string') {
               const entry = turnBlocks.get(idx);
               if (entry && entry.type === 'tool_use') {
+                ensureOpen(entry);
                 entry.rawJson += ev.delta.partial_json;
                 sse(res, 'content_block_delta', { type: 'content_block_delta', index: entry.outIndex, delta: { type: 'input_json_delta', partial_json: ev.delta.partial_json } });
               }
             }
           } else if (ev.type === 'content_block_stop') {
             const entry = turnBlocks.get(ev.index ?? 0);
-            if (entry && !entry.closed) {
+            if (entry) {
               entry.closed = true;
-              entry.block.stop_timestamp = iso();
-              if (entry.type === 'tool_use' && entry.rawJson) {
-                try { entry.block.input = JSON.parse(entry.rawJson); } catch {}
-              }
-              sse(res, 'content_block_stop', { type: 'content_block_stop', index: entry.outIndex, stop_timestamp: entry.block.stop_timestamp });
+              closeInUi(entry); // no-op if we already closed it prematurely for strict sequencing
             }
           } else if (ev.type === 'message_delta' && ev.delta?.stop_reason) {
             turnStop = ev.delta.stop_reason;
@@ -1702,14 +1736,8 @@ async function runCompletion(req, res, convId, isRetry = false) {
       // Close any unclosed blocks from this turn
       const orderedTurn = [...turnBlocks.values()].sort((a, b) => a.outIndex - b.outIndex);
       for (const entry of orderedTurn) {
-        if (!entry.closed) {
-          entry.closed = true;
-          entry.block.stop_timestamp = iso();
-          if (entry.type === 'tool_use' && entry.rawJson) {
-            try { entry.block.input = JSON.parse(entry.rawJson); } catch {}
-          }
-          sse(res, 'content_block_stop', { type: 'content_block_stop', index: entry.outIndex, stop_timestamp: entry.block.stop_timestamp });
-        }
+        if (!entry.closed) entry.closed = true;
+        closeInUi(entry);
         if (entry.type === 'text' && entry.block.text) {
           upstreamAsstBlocks.push({ type: 'text', text: entry.block.text });
         } else if (entry.type === 'tool_use') {
@@ -2055,6 +2083,12 @@ export async function handle(req, res, url) {
       activeStreams.get(id)?.abort();
       activeStreams.delete(id);
       return json(res, 200, {}), true;
+    }
+    // Polled by the UI to reconcile in-progress completions (e.g. the "Check now" banner).
+    // Local completions are single-process: report whether a stream is active right now.
+    if (m === 'GET' && sub === '/completion_status') {
+      const pending = activeStreams.has(id);
+      return json(res, 200, { is_pending: pending, is_error: false, status: pending ? 'in_progress' : 'idle' }), true;
     }
     if (m === 'POST' && sub === '/title') {
       const c = convs.get(id);
