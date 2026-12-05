@@ -668,6 +668,16 @@ const EXT_MIMES = {
   '.jsx': 'text/javascript', '.py': 'text/x-python', '.css': 'text/css', '.xml': 'application/xml',
   '.yaml': 'text/yaml', '.yml': 'text/yaml', '.sh': 'text/x-shellscript', '.sql': 'text/x-sql',
   '.go': 'text/x-go', '.rs': 'text/x-rust', '.java': 'text/x-java', '.c': 'text/x-c', '.cpp': 'text/x-c++',
+  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  '.doc': 'application/msword',
+  '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  '.ppt': 'application/vnd.ms-powerpoint',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.xls': 'application/vnd.ms-excel',
+  '.odt': 'application/vnd.oasis.opendocument.text',
+  '.ods': 'application/vnd.oasis.opendocument.spreadsheet',
+  '.odp': 'application/vnd.oasis.opendocument.presentation',
+  '.rtf': 'application/rtf',
 };
 
 function guessMime(filename, headerMime) {
@@ -781,12 +791,34 @@ function readZipEntries(buf) {
   for (let i = 0; i < cdCount && cdOff + 46 <= buf.length; i++) {
     if (buf.readUInt32LE(cdOff) !== 0x02014b50) break;
     const method = buf.readUInt16LE(cdOff + 10);
-    const compSize = buf.readUInt32LE(cdOff + 20);
+    let compSize = buf.readUInt32LE(cdOff + 20);
     const nameLen = buf.readUInt16LE(cdOff + 28);
     const extraLen = buf.readUInt16LE(cdOff + 30);
     const commentLen = buf.readUInt16LE(cdOff + 32);
-    const localOff = buf.readUInt32LE(cdOff + 42);
+    let localOff = buf.readUInt32LE(cdOff + 42);
     const name = buf.subarray(cdOff + 46, cdOff + 46 + nameLen).toString('utf8');
+    // ZIP64: real sizes/offsets live in the 0x0001 extra field when the 32-bit fields are saturated
+    if ((compSize === 0xffffffff || localOff === 0xffffffff || buf.readUInt32LE(cdOff + 24) === 0xffffffff) && extraLen > 0) {
+      const exOff = cdOff + 46 + nameLen;
+      const needUsize = buf.readUInt32LE(cdOff + 24) === 0xffffffff;
+      const needCsize = compSize === 0xffffffff;
+      const needOff = localOff === 0xffffffff;
+      for (let x = exOff; x + 4 <= exOff + extraLen && x + 4 <= buf.length;) {
+        const id = buf.readUInt16LE(x);
+        const sz = buf.readUInt16LE(x + 2);
+        if (x + 4 + sz > buf.length) break;
+        if (id === 0x0001) {
+          let p = x + 4;
+          const end = x + 4 + sz;
+          const take = () => (p + 8 <= end ? Number(buf.readBigUInt64LE(p)) : null);
+          if (needUsize) { p += 8; } // uncompressed size (not needed for extraction)
+          if (needCsize && p <= end) { const v = take(); if (v != null) compSize = v; p += 8; }
+          if (needOff && p <= end) { const v = take(); if (v != null) localOff = v; p += 8; }
+          break;
+        }
+        x += 4 + sz;
+      }
+    }
     cdOff += 46 + nameLen + extraLen + commentLen;
 
     if (localOff + 30 > buf.length || buf.readUInt32LE(localOff) !== 0x04034b50) continue;
@@ -803,18 +835,54 @@ function readZipEntries(buf) {
   return entries;
 }
 
-function xmlToPlainText(xml, { paraTag = 'w:p', cellTag = 'w:tc', rowTag = 'w:tr', tabTag = 'w:tab', brTag = 'w:br' } = {}) {
-  return String(xml || '')
-    .replace(new RegExp(`<${tabTag}\\b[^>]*/?>`, 'g'), '\t')
-    .replace(new RegExp(`<${brTag}\\b[^>]*/?>`, 'g'), '\n')
-    .replace(new RegExp(`</${cellTag}>`, 'g'), '\t')
-    .replace(new RegExp(`</${rowTag}>`, 'g'), '\n')
-    .replace(new RegExp(`</${paraTag}>`, 'g'), '\n')
-    .replace(/<[^>]+>/g, '')
+function xmlToPlainText(xml, { paraTag = 'w:p', cellTag = 'w:tc', rowTag = 'w:tr', tabTag = 'w:tab', brTag = 'w:br', tblTag = 'w:tbl' } = {}) {
+  const decodeEntities = (s) => s
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
     .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)));
+
+  let s = String(xml || '');
+
+  // Flatten tables structurally BEFORE the generic tag stripping: without this the per-paragraph
+  // newline fires inside every cell, shredding rows into one-cell-per-line garbage with dangling tabs.
+  // Innermost tables are flattened first so nested tables resolve outward.
+  if (tblTag) {
+    const tabRe = new RegExp(`<${tabTag}\\b[^>]*/?>`, 'g');
+    const brRe = new RegExp(`<${brTag}\\b[^>]*/?>`, 'g');
+    const pEndRe = new RegExp(`</${paraTag}>`, 'g');
+    const rowRe = new RegExp(`<${rowTag}\\b[^>]*>([\\s\\S]*?)<\\/${rowTag}>`, 'g');
+    const cellRe = new RegExp(`<${cellTag}\\b[^>]*>([\\s\\S]*?)<\\/${cellTag}>`, 'g');
+    const tblRe = new RegExp(`<${tblTag}\\b[^>]*>((?:(?!<${tblTag}\\b)[\\s\\S])*?)<\\/${tblTag}>`, 'g');
+    const cellText = (frag) =>
+      decodeEntities(frag.replace(tabRe, ' ').replace(brRe, ' ').replace(pEndRe, ' ').replace(/<[^>]+>/g, ''))
+        .replace(/\s+/g, ' ')
+        .trim();
+    const renderTable = (frag) => {
+      const rows = [];
+      for (const rm of frag.matchAll(rowRe)) {
+        const cells = [];
+        for (const cm of rm[1].matchAll(cellRe)) cells.push(cellText(cm[1]));
+        if (cells.some(Boolean)) rows.push(cells.join('\t'));
+      }
+      return rows.join('\n');
+    };
+    let prev;
+    do {
+      prev = s;
+      s = s.replace(tblRe, (m, inner) => `\n${renderTable(inner)}\n`);
+    } while (s !== prev);
+  }
+
+  return decodeEntities(
+    s
+      .replace(new RegExp(`<${tabTag}\\b[^>]*/?>`, 'g'), '\t')
+      .replace(new RegExp(`<${brTag}\\b[^>]*/?>`, 'g'), '\n')
+      .replace(new RegExp(`</${cellTag}>`, 'g'), '\t')
+      .replace(new RegExp(`</${rowTag}>`, 'g'), '\n')
+      .replace(new RegExp(`</${paraTag}>`, 'g'), '\n')
+      .replace(/<[^>]+>/g, '')
+  )
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
@@ -833,7 +901,7 @@ function extractOfficeZipText(buf, ext) {
     const slides = [...files.keys()].filter((n) => /^ppt\/slides\/slide\d+\.xml$/i.test(n))
       .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
     return slides.map((n, i) => {
-      const txt = xmlToPlainText(files.get(n).toString('utf8'), { paraTag: 'a:p', cellTag: 'a:tc', rowTag: 'a:tr', tabTag: 'a:tab', brTag: 'a:br' });
+      const txt = xmlToPlainText(files.get(n).toString('utf8'), { paraTag: 'a:p', cellTag: 'a:tc', rowTag: 'a:tr', tabTag: 'a:tab', brTag: 'a:br', tblTag: 'a:tbl' });
       return txt ? `--- Slide ${i + 1} ---\n${txt}` : '';
     }).filter(Boolean).join('\n\n').slice(0, 200000);
   }
@@ -872,7 +940,7 @@ function extractOfficeZipText(buf, ext) {
     return out.join('\n\n').slice(0, 200000);
   }
   if (files.has('content.xml')) {
-    return xmlToPlainText(files.get('content.xml').toString('utf8'), { paraTag: 'text:p', cellTag: 'table:table-cell', rowTag: 'table:table-row', tabTag: 'text:tab', brTag: 'text:line-break' }).slice(0, 200000);
+    return xmlToPlainText(files.get('content.xml').toString('utf8'), { paraTag: 'text:p', cellTag: 'table:table-cell', rowTag: 'table:table-row', tabTag: 'text:tab', brTag: 'text:line-break', tblTag: 'table:table' }).slice(0, 200000);
   }
   return '';
 }
@@ -880,9 +948,14 @@ function extractOfficeZipText(buf, ext) {
 export async function extractTextFromBuffer(buf, mime, filename) {
   const ext = path.extname(filename || '').toLowerCase();
   // Pure-JS cross-platform extraction for OOXML / OpenDocument (.docx, .pptx, .xlsx, .odt, etc.)
+  // Never throws: a malformed archive must degrade to the caller's placeholder text, not a 500.
   if (['.docx', '.pptx', '.xlsx', '.odt', '.ods', '.odp'].includes(ext) || /openxmlformats|opendocument/i.test(mime || '')) {
-    const extracted = extractOfficeZipText(buf, ext);
-    if (extracted) return extracted;
+    try {
+      const extracted = extractOfficeZipText(buf, ext);
+      if (extracted) return extracted;
+    } catch (e) {
+      console.warn(`[extract] office extraction failed for ${filename}: ${e.message || e}`);
+    }
   }
   if (isLikelyText(buf, mime, filename)) {
     return buf.toString('utf8').slice(0, 200000);
