@@ -1,8 +1,8 @@
 // Client-side bridge injected into the captured claude.ai shell:
 // 1. Settings overlay, Get help -> author email, Tutorials customer guide
-// 2. Unified Chat + Code Mode (manual toggle via the sidebar Chat | Code pills)
-//    - Floating Code Mode bar (workspace picker, auto-run toggle, exit)
-//    - Injects x-code-mode headers ONLY when Code Mode is manually enabled
+// 2. Unified Chat + Work Mode (manual toggle via the sidebar Chat | Code pills)
+//    - Floating Work bar (project switcher, project manager, auto-run toggle, exit)
+//    - Injects x-code-mode headers ONLY when Work Mode is manually enabled
 //    - Live Allow / Allow-all / Deny approval cards for create_file / str_replace / bash
 // 3. Sidebar Design entry + live bouncing Claude Sparkle indicator for background Design jobs
 (() => {
@@ -77,34 +77,84 @@
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  // Inject styles for Code Mode bar, Workspace picker, Approval toast, and Ocean Blue accents
+  // Inject styles for Work Mode bar, Project menu/manager, Approval cards, and accents
   const style = document.createElement('style');
   style.textContent = `
-    #__lc_code_bar{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2147482000;display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.95);color:#1f1e1d;border:1px solid rgba(37,99,235,.45);box-shadow:0 6px 22px rgba(0,0,0,.12);font:12.5px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;backdrop-filter:blur(8px);max-width:calc(100vw - 24px)}
-    @media(prefers-color-scheme:dark){#__lc_code_bar{background:rgba(42,41,39,.95);color:#f0eee6;border-color:rgba(59,130,246,.55)}}
-    #__lc_code_bar .dot{width:8px;height:8px;border-radius:50%;background:#2563eb;flex:none}
-    #__lc_code_bar button{border:1px solid rgba(128,128,128,.3);background:transparent;color:inherit;border-radius:999px;padding:3px 9px;cursor:pointer;font:inherit}
-    #__lc_code_bar button:hover{border-color:#2563eb}
-    #__lc_code_bar .ws{max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.85}
-    #__lc_code_bar label{display:flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap}
-    #__lc_approvals{position:fixed;right:18px;bottom:18px;z-index:2147482500;display:flex;flex-direction:column;gap:10px;max-width:min(440px,calc(100vw - 32px));font:13px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-    .__lc_acard{background:#fff;color:#1f1e1d;border:1px solid rgba(37,99,235,.55);border-radius:14px;padding:12px 14px;box-shadow:0 12px 36px rgba(0,0,0,.22)}
-    @media(prefers-color-scheme:dark){.__lc_acard{background:#2d2c2a;color:#f0eee6}}
-    .__lc_acard pre{margin:8px 0;padding:8px 10px;border-radius:8px;background:rgba(128,128,128,.12);font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;max-height:170px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+    #__lc_code_bar{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2147482000;display:flex;align-items:center;gap:6px;padding:5px 7px 5px 13px;border-radius:999px;background:rgba(255,255,255,.94);color:rgba(0,0,0,.9);border:1px solid rgba(0,0,0,.12);box-shadow:0 1px 2px rgba(0,0,0,.05),0 8px 28px rgba(0,0,0,.13);font:12.5px/1.3 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;backdrop-filter:blur(12px);max-width:calc(100vw - 24px)}
+    @media(prefers-color-scheme:dark){#__lc_code_bar{background:rgba(31,31,31,.94);color:rgba(255,255,255,.93);border-color:rgba(255,255,255,.13);box-shadow:0 1px 2px rgba(0,0,0,.25),0 8px 28px rgba(0,0,0,.45)}}
+    #__lc_code_bar .dot{width:7px;height:7px;border-radius:50%;background:#257de0;flex:none;box-shadow:0 0 0 3.5px rgba(37,125,224,.14)}
+    #__lc_code_bar .lbl{font-weight:580;letter-spacing:.005em}
+    #__lc_code_bar button{border:0;background:transparent;color:inherit;border-radius:999px;padding:4px 9px;cursor:pointer;font:inherit;white-space:nowrap}
+    #__lc_code_bar button:hover{background:rgba(0,0,0,.05)}
+    @media(prefers-color-scheme:dark){#__lc_code_bar button:hover{background:rgba(255,255,255,.08)}}
+    #__lc_code_bar .sel{display:flex;align-items:center;gap:5px;max-width:190px;border:1px solid rgba(0,0,0,.14)!important;background:rgba(0,0,0,.035)!important;border-radius:999px}
+    @media(prefers-color-scheme:dark){#__lc_code_bar .sel{border-color:rgba(255,255,255,.16)!important;background:rgba(255,255,255,.06)!important}}
+    #__lc_code_bar .sel:hover{border-color:rgba(37,125,224,.55)!important;background:rgba(37,125,224,.08)!important}
+    #__lc_code_bar .sel .nm{overflow:hidden;text-overflow:ellipsis;font-weight:500}
+    #__lc_code_bar .sel .chev{font-size:8.5px;opacity:.55}
+    #__lc_code_bar .ws{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:rgba(0,0,0,.465);font-size:11.5px}
+    @media(prefers-color-scheme:dark){#__lc_code_bar .ws{color:rgba(255,255,255,.4)}}
+    #__lc_code_bar label{display:flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap;padding:0 3px}
+    #__lc_code_bar input[type=checkbox]{accent-color:#257de0}
+    #__lc_code_bar .exit{font-size:15px;line-height:1;padding:3px 8px;opacity:.6}
+    #__lc_code_bar .exit:hover{opacity:1}
+    #__lc_projmenu{position:fixed;z-index:2147483200;min-width:250px;max-width:min(340px,90vw);background:#fff;color:rgba(0,0,0,.9);border:1px solid rgba(0,0,0,.12);border-radius:12px;box-shadow:0 14px 44px rgba(0,0,0,.2);padding:5px;font:13px/1.4 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+    @media(prefers-color-scheme:dark){#__lc_projmenu{background:#303030;color:rgba(255,255,255,.93);border-color:rgba(255,255,255,.12);box-shadow:0 14px 44px rgba(0,0,0,.55)}}
+    #__lc_projmenu .mi{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;cursor:pointer}
+    #__lc_projmenu .mi:hover{background:rgba(0,0,0,.05)}
+    @media(prefers-color-scheme:dark){#__lc_projmenu .mi:hover{background:rgba(255,255,255,.075)}}
+    #__lc_projmenu .mi .pp{font-size:11px;color:rgba(0,0,0,.465);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:250px}
+    @media(prefers-color-scheme:dark){#__lc_projmenu .mi .pp{color:rgba(255,255,255,.4)}}
+    #__lc_projmenu .mi .chk{width:13px;flex:none;color:#257de0;font-weight:600;font-size:12px}
+    @media(prefers-color-scheme:dark){#__lc_projmenu .mi .chk{color:#6aabf1}}
+    #__lc_projmenu .hr{height:1px;background:rgba(0,0,0,.1);margin:4px 8px}
+    @media(prefers-color-scheme:dark){#__lc_projmenu .hr{background:rgba(255,255,255,.1)}}
+    #__lc_approvals{position:fixed;right:18px;bottom:18px;z-index:2147482500;display:flex;flex-direction:column;gap:10px;max-width:min(440px,calc(100vw - 32px));font:13px/1.45 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+    .__lc_acard{background:#fff;color:rgba(0,0,0,.9);border:1px solid rgba(37,125,224,.45);border-radius:14px;padding:12px 14px;box-shadow:0 12px 36px rgba(0,0,0,.2)}
+    @media(prefers-color-scheme:dark){.__lc_acard{background:#303030;color:rgba(255,255,255,.93)}}
+    .__lc_acard pre{margin:8px 0;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.05);font:12px/1.4 "anthropic-mono",ui-monospace,"SF Mono",Menlo,Consolas,monospace;max-height:170px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+    @media(prefers-color-scheme:dark){.__lc_acard pre{background:rgba(255,255,255,.06)}}
     .__lc_acard .btns{display:flex;gap:8px;margin-top:8px}
-    .__lc_acard button{padding:6px 11px;border-radius:8px;border:1px solid rgba(128,128,128,.35);background:transparent;color:inherit;cursor:pointer;font:inherit}
-    .__lc_acard button.ok{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:500}
-    .__lc_acard button.no{color:#c62a2f}
-    #__lc_wspick{position:fixed;inset:0;z-index:2147483100;background:rgba(0,0,0,.45);display:grid;place-items:center;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
-    #__lc_wspick .box{width:min(540px,92vw);max-height:80vh;display:flex;flex-direction:column;gap:10px;background:#fff;color:#1f1e1d;border-radius:14px;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
-    @media(prefers-color-scheme:dark){#__lc_wspick .box{background:#2d2c2a;color:#f0eee6}}
-    #__lc_wspick input{padding:8px 10px;border-radius:8px;border:1px solid rgba(128,128,128,.35);background:transparent;color:inherit;font:inherit}
-    #__lc_wspick .dirs{overflow:auto;flex:1;min-height:180px;max-height:46vh;border:1px solid rgba(128,128,128,.2);border-radius:8px;padding:6px}
-    #__lc_wspick .drow{padding:6px 8px;border-radius:6px;cursor:pointer}
-    #__lc_wspick .drow:hover{background:rgba(128,128,128,.15)}
-    #__lc_wspick .foot{display:flex;gap:8px;align-items:center}
-    #__lc_wspick button{padding:7px 13px;border-radius:8px;border:1px solid rgba(128,128,128,.35);background:transparent;color:inherit;cursor:pointer;font:inherit}
-    #__lc_wspick button.ok{background:#2563eb;border-color:#2563eb;color:#fff}
+    .__lc_acard button{padding:6px 11px;border-radius:8px;border:1px solid rgba(0,0,0,.14);background:transparent;color:inherit;cursor:pointer;font:inherit}
+    @media(prefers-color-scheme:dark){.__lc_acard button{border-color:rgba(255,255,255,.16)}}
+    .__lc_acard button.ok{background:#257de0;border-color:#257de0;color:#fff;font-weight:500}
+    .__lc_acard button.ok:hover{background:#2171ca}
+    .__lc_acard button.no{color:#a42528}
+    @media(prefers-color-scheme:dark){.__lc_acard button.no{color:#fa8080}}
+    #__lc_wspick{position:fixed;inset:0;z-index:2147483100;background:rgba(0,0,0,.4);display:grid;place-items:center;font:14px/1.5 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;backdrop-filter:blur(3px)}
+    #__lc_wspick .box{width:min(600px,93vw);max-height:86vh;display:flex;flex-direction:column;gap:11px;background:#fff;color:rgba(0,0,0,.9);border:1px solid rgba(0,0,0,.1);border-radius:16px;padding:20px;box-shadow:0 24px 70px rgba(0,0,0,.3);overflow:auto}
+    @media(prefers-color-scheme:dark){#__lc_wspick .box{background:#303030;color:rgba(255,255,255,.93);border-color:rgba(255,255,255,.1)}}
+    #__lc_wspick h3{margin:0;font-size:16px;font-weight:580}
+    #__lc_wspick input{padding:8px 10px;border-radius:8px;border:1px solid rgba(0,0,0,.14);background:rgba(0,0,0,.02);color:inherit;font:inherit;width:100%;outline:none}
+    @media(prefers-color-scheme:dark){#__lc_wspick input{border-color:rgba(255,255,255,.16);background:rgba(255,255,255,.04)}}
+    #__lc_wspick input:focus{border-color:#257de0}
+    #__lc_wspick .plist{display:flex;flex-direction:column;gap:6px;overflow:auto;max-height:32vh}
+    #__lc_wspick .prow{display:flex;align-items:center;gap:9px;padding:8px 11px;border:1px solid rgba(0,0,0,.1);border-radius:10px;cursor:pointer;background:rgba(0,0,0,.02)}
+    @media(prefers-color-scheme:dark){#__lc_wspick .prow{border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.03)}}
+    #__lc_wspick .prow:hover{border-color:rgba(37,125,224,.5)}
+    #__lc_wspick .prow.on{border-color:#257de0;background:rgba(37,125,224,.07)}
+    #__lc_wspick .prow .chk{width:13px;flex:none;color:#257de0;font-weight:600;font-size:12px}
+    @media(prefers-color-scheme:dark){#__lc_wspick .prow .chk{color:#6aabf1}}
+    #__lc_wspick .prow .nm{font-weight:580;font-size:13.5px}
+    #__lc_wspick .prow .pp{font-size:11.5px;color:rgba(0,0,0,.465);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:330px}
+    @media(prefers-color-scheme:dark){#__lc_wspick .prow .pp{color:rgba(255,255,255,.4)}}
+    #__lc_wspick .prow .acts{margin-left:auto;display:flex;gap:5px;flex:none}
+    #__lc_wspick .prow .acts button{padding:3px 9px;font-size:12px}
+    #__lc_wspick .empty{padding:20px;text-align:center;color:rgba(0,0,0,.6);border:1px dashed rgba(0,0,0,.18);border-radius:10px;font-size:13px}
+    @media(prefers-color-scheme:dark){#__lc_wspick .empty{color:rgba(255,255,255,.57);border-color:rgba(255,255,255,.2)}}
+    #__lc_wspick .dirs{overflow:auto;min-height:150px;max-height:32vh;border:1px solid rgba(0,0,0,.1);border-radius:8px;padding:5px;background:rgba(0,0,0,.02)}
+    @media(prefers-color-scheme:dark){#__lc_wspick .dirs{border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.03)}}
+    #__lc_wspick .drow{padding:5px 8px;border-radius:6px;cursor:pointer;font-size:13px}
+    #__lc_wspick .drow:hover{background:rgba(0,0,0,.05)}
+    @media(prefers-color-scheme:dark){#__lc_wspick .drow:hover{background:rgba(255,255,255,.075)}}
+    #__lc_wspick .foot{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+    #__lc_wspick button{padding:6px 12px;border-radius:8px;border:1px solid rgba(0,0,0,.14);background:transparent;color:inherit;cursor:pointer;font:inherit}
+    @media(prefers-color-scheme:dark){#__lc_wspick button{border-color:rgba(255,255,255,.16)}}
+    #__lc_wspick button:hover{border-color:#257de0}
+    #__lc_wspick button.ok{background:#257de0;border-color:#257de0;color:#fff}
+    #__lc_wspick button.ok:hover{background:#2171ca}
+    #__lc_wspick button.linklike{border:0;padding:2px 6px;font-size:17px;opacity:.6}
+    #__lc_wspick button.linklike:hover{opacity:1}
     #__lc_design_toast{position:fixed;right:18px;top:18px;z-index:2147482400;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:#fff;color:#1f1e1d;border:1px solid rgba(37,99,235,.5);box-shadow:0 10px 30px rgba(0,0,0,.18);font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer}
     @media(prefers-color-scheme:dark){#__lc_design_toast{background:#2d2c2a;color:#f0eee6}}
     .__lc_code_active button[data-mode="code"]{background:rgba(37,99,235,.15)!important;color:#2563eb!important;font-weight:600!important;border-radius:999px!important}
@@ -112,13 +162,25 @@
   `;
   (document.head || document.documentElement).appendChild(style);
 
-  // ---- App settings & Code Mode state (always defaults to Chat Mode until manually toggled!) ----
+  // ---- App settings & Work Mode state (always defaults to Chat Mode until manually toggled!) ----
   let authorEmail = '';
-  let workspace = '';
-  let autoRun = false;
+  let projects = [];
+  let activeProjectId = null;
+  let legacyWorkspace = '';
+  let autoRun = false; // effective auto-run for the active project (falls back to global setting)
   let codeMode = new URLSearchParams(location.search).get('mode') === 'code';
   let approvalEs = null;
   const activeApprovalIds = new Set();
+  const activeProject = () => projects.find((p) => p.id === activeProjectId) || null;
+  // The path completions run against: active project wins; a never-migrated legacy workspace still works.
+  const effectiveWorkspacePath = () => activeProject()?.path || (!projects.length ? legacyWorkspace : '');
+  const applyProjects = (r) => {
+    if (!r || typeof r !== 'object') return;
+    projects = Array.isArray(r.projects) ? r.projects : [];
+    activeProjectId = r.activeProjectId || null;
+    autoRun = Boolean(r.effectiveAutoRun);
+    if (r.legacy) legacyWorkspace = r.legacy.workspace || '';
+  };
 
   const localApi = async (p, opts = {}) => {
     const r = await fetch('/_local/api' + p, {
@@ -132,32 +194,50 @@
   };
 
   let promptedKey = false;
-  const loadSettings = () =>
+  const loadSettings = () => {
     localApi('/settings')
       .then((s) => {
         authorEmail = s.authorEmail || '';
-        workspace = s.agent?.workspace || '';
-        autoRun = Boolean(s.agent?.autoRun);
-        renderCodeBar();
+        if (s.agent?.workspace) legacyWorkspace = s.agent.workspace;
         if (!promptedKey && s.effective && !s.effective.hasToken) {
           promptedKey = true;
           setTimeout(() => overlay('/_local/settings.html'), 600);
         }
       })
       .catch(() => {});
+    localApi('/agent/projects')
+      .then((r) => {
+        applyProjects(r);
+        renderCodeBar();
+        // First boot in Work Mode with nothing usable at all: prompt to create the first project once.
+        if (codeMode && !autoPromptedManager && !effectiveWorkspacePath() && !document.getElementById('__lc_wspick')) {
+          autoPromptedManager = true;
+          openProjectManager();
+        }
+      })
+      .catch(() => {});
+  };
+  let autoPromptedManager = false;
   loadSettings();
 
-  // ---- Patch window.fetch to attach Code Mode headers ONLY when Code Mode is manually ON ----
+  // ---- Patch window.fetch to attach Work Mode headers ONLY when Work Mode is manually ON ----
   const origFetch = window.fetch.bind(window);
   window.fetch = function (input, init) {
     try {
       const url = typeof input === 'string' ? input : input?.url || '';
       if (codeMode && /\/chat_conversations\/[^/]+\/(retry_)?completion2?(\?|$)/.test(url)) {
+        const wsPath = effectiveWorkspacePath();
+        if (!wsPath) {
+          // Work Mode is on but no project is usable: prompt to create/select one
+          // instead of sending broken headers; the request goes through as plain chat.
+          if (!document.getElementById('__lc_wspick')) openProjectManager();
+          return origFetch.apply(this, arguments);
+        }
         const nextInit = init ? { ...init } : {};
         const hdrs = new Headers(nextInit.headers || (input instanceof Request ? input.headers : undefined));
         hdrs.set('x-code-mode', '1');
         hdrs.set('x-local-app', '1');
-        hdrs.set('x-code-workspace', encodeURIComponent(workspace || ''));
+        hdrs.set('x-code-workspace', encodeURIComponent(wsPath));
         hdrs.set('x-code-autorun', autoRun ? '1' : '0');
         nextInit.headers = hdrs;
         return origFetch(input, nextInit);
@@ -166,7 +246,7 @@
     return origFetch.apply(this, arguments);
   };
 
-  // ---- Code Mode UI bar + Workspace Picker + Approval Stream ----
+  // ---- Work Mode UI bar + Project Manager + Approval Stream ----
   function syncApprovalStream() {
     if (!codeMode) {
       if (approvalEs) { approvalEs.close(); approvalEs = null; }
@@ -207,8 +287,8 @@
     card.id = '__lc_apr_' + ev.id;
     card.className = '__lc_acard';
     card.innerHTML = `
-      <div><b>Code Agent wants to run <code>${esc(ev.name)}</code></b></div>
-      <div style="font-size:11.5px;opacity:.75;margin-top:2px">${esc(ev.workspace || workspace)}</div>
+      <div><b>Work Mode wants to run <code>${esc(ev.name)}</code></b></div>
+      <div style="font-size:11.5px;opacity:.75;margin-top:2px">${esc(ev.workspace || effectiveWorkspacePath())}</div>
       <pre>${esc(detail)}</pre>
       <div class="btns">
         <button class="ok" data-act="allow">Allow</button>
@@ -229,47 +309,190 @@
     host.appendChild(card);
   }
 
-  function openWorkspacePicker() {
+  // ---- Work Projects: project switcher dropdown + manager overlay ----
+  function toggleProjectMenu(anchorBtn) {
+    if (document.getElementById('__lc_projmenu')) { document.getElementById('__lc_projmenu').remove(); return; }
+    const menu = document.createElement('div');
+    menu.id = '__lc_projmenu';
+    const rect = anchorBtn.getBoundingClientRect();
+    menu.style.top = rect.bottom + 7 + 'px';
+    menu.style.left = Math.max(8, Math.min(rect.left - 30, window.innerWidth - 270)) + 'px';
+    menu.innerHTML =
+      (projects.length
+        ? projects.map((p) => `
+          <div class="mi" data-id="${esc(p.id)}">
+            <span class="chk">${p.id === activeProjectId ? '✓' : ''}</span>
+            <div style="min-width:0"><div style="font-weight:550">${esc(p.name)}</div><div class="pp">${esc(p.path)}</div></div>
+          </div>`).join('')
+        : '<div class="mi" style="opacity:.55;cursor:default"><span class="chk"></span><div>No projects yet</div></div>') +
+      '<div class="hr"></div><div class="mi" data-act="manage"><span class="chk"></span><div>Manage projects…</div></div>';
+    document.body.appendChild(menu);
+    menu.addEventListener('click', async (e) => {
+      const mi = e.target.closest('.mi');
+      if (!mi) return;
+      menu.remove();
+      if (mi.dataset.act === 'manage') { openProjectManager(); return; }
+      if (mi.dataset.id && mi.dataset.id !== activeProjectId) {
+        try {
+          const r = await localApi('/agent/projects/active', { method: 'POST', body: { id: mi.dataset.id } });
+          applyProjects(r);
+          renderCodeBar();
+        } catch {}
+      }
+    });
+    const close = (ev) => {
+      if (!menu.contains(ev.target) && ev.target !== anchorBtn && !anchorBtn.contains(ev.target)) {
+        menu.remove();
+        document.removeEventListener('mousedown', close, true);
+      }
+    };
+    setTimeout(() => document.addEventListener('mousedown', close, true), 0);
+  }
+
+  function openProjectManager(editId = null) {
     document.getElementById('__lc_wspick')?.remove();
+    document.getElementById('__lc_projmenu')?.remove();
     const wrap = document.createElement('div');
     wrap.id = '__lc_wspick';
     wrap.innerHTML = `
       <div class="box">
-        <div style="display:flex;justify-content:space-between;align-items:center"><b>Choose Code Mode workspace</b><button id="__lc_wsx">×</button></div>
-        <input id="__lc_wsin" placeholder="/Users/you/project" value="${esc(workspace)}">
-        <div class="dirs" id="__lc_wsdirs"></div>
-        <div class="foot">
-          <button class="ok" id="__lc_wsuse">Use this folder</button>
-          <button id="__lc_wscancel">Cancel</button>
-          <span id="__lc_wserr" style="color:#c62a2f;font-size:12.5px"></span>
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <h3>Work Projects</h3>
+          <button class="linklike" id="__lc_wsx" title="Close">×</button>
+        </div>
+        <div style="font-size:12.5px;opacity:.6;margin-top:-6px">Each project binds a name to a folder on this computer. Click a project to make it active.</div>
+        <div class="plist" id="__lc_plist"></div>
+        <div style="border-top:1px solid rgba(128,128,128,.2);padding-top:12px;display:flex;flex-direction:column;gap:8px">
+          <b id="__lc_ftitle" style="font-size:13px">Add a project</b>
+          <input id="__lc_pname" placeholder="Project name (e.g. Website)" maxlength="80">
+          <input id="__lc_ppath" placeholder="Folder path — type it or browse below">
+          <div class="dirs" id="__lc_wsdirs" hidden></div>
+          <div class="foot">
+            <button id="__lc_pbrowse">Browse folders…</button>
+            <button class="ok" id="__lc_psave">Save project</button>
+            <button id="__lc_pcancel" hidden>Cancel edit</button>
+            <span id="__lc_wserr" style="color:#a42528;font-size:12.5px"></span>
+          </div>
         </div>
       </div>
     `;
     document.body.appendChild(wrap);
-    const inp = wrap.querySelector('#__lc_wsin');
+    const nameInp = wrap.querySelector('#__lc_pname');
+    const pathInp = wrap.querySelector('#__lc_ppath');
     const dirsEl = wrap.querySelector('#__lc_wsdirs');
     const errEl = wrap.querySelector('#__lc_wserr');
+    const saveBtn = wrap.querySelector('#__lc_psave');
+    const cancelBtn = wrap.querySelector('#__lc_pcancel');
+    let editingId = null;
+    let browserOpen = false;
+
     const browse = async (p) => {
       try {
         const r = await localApi('/agent/dirs', { method: 'POST', body: { path: p } });
-        inp.value = r.path;
+        pathInp.value = r.path;
         errEl.textContent = '';
-        dirsEl.innerHTML = `<div class="drow" data-p="${esc(r.parent)}">⬆ ..</div>` +
-          r.entries.map((n) => `<div class="drow" data-p="${esc(r.path + '/' + n)}">📁 ${esc(n)}</div>`).join('');
+        const rows = r.entries.map((n) => `<div class="drow" data-p="${esc(r.path + '/' + n)}">📁 ${esc(n)}</div>`).join('');
+        dirsEl.innerHTML = `<div class="drow" data-p="${esc(r.parent)}">⬆ ..</div>` + rows;
       } catch (e) { errEl.textContent = e.message; }
     };
-    dirsEl.onclick = (e) => { const d = e.target.closest('.drow'); if (d) browse(d.dataset.p); };
-    inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') browse(inp.value); });
-    wrap.querySelector('#__lc_wsx').onclick = () => wrap.remove();
-    wrap.querySelector('#__lc_wscancel').onclick = () => wrap.remove();
-    wrap.addEventListener('mousedown', (e) => { if (e.target === wrap) wrap.remove(); });
-    wrap.querySelector('#__lc_wsuse').onclick = async () => {
-      workspace = inp.value.trim();
-      wrap.remove();
-      renderCodeBar();
-      await localApi('/settings', { method: 'PUT', body: { agent: { workspace } } }).catch(() => {});
+    dirsEl.onclick = (e) => { const d = e.target.closest('.drow'); if (d?.dataset.p) browse(d.dataset.p); };
+    pathInp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && browserOpen) { e.preventDefault(); browse(pathInp.value); }
+    });
+
+    const resetForm = () => {
+      editingId = null;
+      nameInp.value = '';
+      pathInp.value = '';
+      errEl.textContent = '';
+      wrap.querySelector('#__lc_ftitle').textContent = 'Add a project';
+      saveBtn.textContent = 'Save project';
+      cancelBtn.hidden = true;
     };
-    browse(workspace || '');
+
+    const startEdit = (p) => {
+      editingId = p.id;
+      nameInp.value = p.name;
+      pathInp.value = p.path;
+      errEl.textContent = '';
+      wrap.querySelector('#__lc_ftitle').textContent = `Editing “${p.name}”`;
+      saveBtn.textContent = 'Save changes';
+      cancelBtn.hidden = false;
+      nameInp.focus();
+    };
+
+    const renderList = () => {
+      const pl = wrap.querySelector('#__lc_plist');
+      if (!projects.length) {
+        pl.innerHTML = '<div class="empty">No Work Projects yet.<br>Create your first one below — pick a folder you work in.</div>';
+        return;
+      }
+      pl.innerHTML = projects.map((p) => `
+        <div class="prow ${p.id === activeProjectId ? 'on' : ''}" data-id="${esc(p.id)}" title="${esc(p.path)} — click to activate">
+          <span class="chk">${p.id === activeProjectId ? '✓' : ''}</span>
+          <div style="min-width:0"><div class="nm">${esc(p.name)}</div><div class="pp">${esc(p.path)}</div></div>
+          <div class="acts">
+            <button data-act="edit">Edit</button>
+            <button data-act="del">Delete</button>
+          </div>
+        </div>`).join('');
+    };
+    renderList();
+
+    wrap.querySelector('#__lc_plist').addEventListener('click', async (e) => {
+      const row = e.target.closest('.prow');
+      if (!row) return;
+      const p = projects.find((x) => x.id === row.dataset.id);
+      if (!p) return;
+      const act = e.target.closest('button')?.dataset?.act;
+      if (act === 'edit') { startEdit(p); return; }
+      if (act === 'del') {
+        row.style.opacity = '.45';
+        try {
+          const r = await localApi('/agent/projects/' + encodeURIComponent(p.id), { method: 'DELETE' });
+          applyProjects(r);
+          if (editingId === p.id) resetForm();
+          renderList();
+          renderCodeBar();
+        } catch (er) { row.style.opacity = ''; errEl.textContent = er.message; }
+        return;
+      }
+      // Plain row click: make this the active project
+      if (p.id !== activeProjectId) {
+        try {
+          const r = await localApi('/agent/projects/active', { method: 'POST', body: { id: p.id } });
+          applyProjects(r);
+          renderList();
+          renderCodeBar();
+        } catch {}
+      }
+    });
+
+    wrap.querySelector('#__lc_pbrowse').onclick = () => {
+      browserOpen = !browserOpen;
+      dirsEl.hidden = !browserOpen;
+      wrap.querySelector('#__lc_pbrowse').textContent = browserOpen ? 'Hide browser' : 'Browse folders…';
+      if (browserOpen) browse(pathInp.value.trim() || '');
+    };
+    saveBtn.onclick = async () => {
+      errEl.textContent = '';
+      try {
+        const body = { name: nameInp.value, path: pathInp.value };
+        if (editingId) body.id = editingId;
+        const r = await localApi('/agent/projects', { method: 'POST', body });
+        applyProjects(r);
+        resetForm();
+        renderList();
+        renderCodeBar();
+      } catch (e) { errEl.textContent = e.message; }
+    };
+    cancelBtn.onclick = resetForm;
+    wrap.querySelector('#__lc_wsx').onclick = () => wrap.remove();
+    wrap.addEventListener('mousedown', (e) => { if (e.target === wrap) wrap.remove(); });
+    if (editId) {
+      const p = projects.find((x) => x.id === editId);
+      if (p) startEdit(p);
+    }
   }
 
   function renderCodeBar() {
@@ -277,6 +500,7 @@
     const existing = document.getElementById('__lc_code_bar');
     if (!codeMode) {
       existing?.remove();
+      document.getElementById('__lc_projmenu')?.remove();
       syncApprovalStream();
       return;
     }
@@ -287,19 +511,33 @@
       bar.id = '__lc_code_bar';
       document.body.appendChild(bar);
     }
-    const shortWs = workspace ? workspace.replace(/^.*\/([^/]+\/[^/]+)$/, '…/$1') : 'No folder selected';
+    const proj = activeProject();
+    const wsPath = effectiveWorkspacePath();
+    const shortWs = wsPath ? wsPath.replace(/^.*\/([^/]+\/[^/]+)$/, '…/$1') : '';
+    const selName = proj ? proj.name : (wsPath ? 'Workspace' : 'Set up project');
     bar.innerHTML = `
       <span class="dot"></span>
-      <b>Code Mode</b>
-      <span class="ws" title="${esc(workspace || 'Pick a workspace folder')}">${esc(shortWs)}</span>
-      <button id="__lc_pick_ws">Workspace…</button>
-      <label><input type="checkbox" id="__lc_autorun" ${autoRun ? 'checked' : ''}> Auto-run</label>
-      <button id="__lc_exit_code">Exit</button>
+      <span class="lbl">Work</span>
+      <button class="sel" id="__lc_psel" title="${esc(wsPath || 'Choose or create a Work Project')}"><span class="nm">${esc(selName)}</span><span class="chev">▾</span></button>
+      ${shortWs ? `<span class="ws" title="${esc(wsPath)}">${esc(shortWs)}</span>` : ''}
+      <label title="Run file edits and shell commands without asking each time${proj ? ' (this project)' : ''}"><input type="checkbox" id="__lc_autorun" ${autoRun ? 'checked' : ''}> Auto-run</label>
+      <button id="__lc_manage">Manage…</button>
+      <button class="exit" id="__lc_exit_code" title="Exit Work mode">×</button>
     `;
-    bar.querySelector('#__lc_pick_ws').onclick = openWorkspacePicker;
-    bar.querySelector('#__lc_autorun').onchange = (e) => {
-      autoRun = Boolean(e.target.checked);
-      localApi('/settings', { method: 'PUT', body: { agent: { autoRun } } }).catch(() => {});
+    bar.querySelector('#__lc_psel').onclick = (e) => toggleProjectMenu(e.currentTarget);
+    bar.querySelector('#__lc_manage').onclick = () => openProjectManager();
+    bar.querySelector('#__lc_autorun').onchange = async (e) => {
+      const v = Boolean(e.target.checked);
+      autoRun = v;
+      try {
+        if (activeProjectId) {
+          const r = await localApi('/agent/projects', { method: 'POST', body: { id: activeProjectId, autoRun: v } });
+          applyProjects(r);
+        } else {
+          await localApi('/settings', { method: 'PUT', body: { agent: { autoRun: v } } });
+        }
+      } catch {}
+      renderCodeBar();
     };
     bar.querySelector('#__lc_exit_code').onclick = () => setCodeMode(false);
   }
@@ -307,7 +545,7 @@
   function setCodeMode(on) {
     codeMode = Boolean(on);
     renderCodeBar();
-    if (codeMode && !workspace) openWorkspacePicker();
+    if (codeMode && !effectiveWorkspacePath()) openProjectManager();
   }
 
   // ---- Overlays (Settings, Tutorial) ----

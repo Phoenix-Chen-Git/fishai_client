@@ -661,13 +661,34 @@ const SKIP_DIRS = new Set(['node_modules', '.git', '.next', 'dist', 'build', '__
 const MAX_OUT = 30000;
 const clip = (s, n = MAX_OUT) => (s.length > n ? s.slice(0, n) + `\n… [truncated ${s.length - n} chars]` : s);
 
-export function validateWorkspace(wsRaw) {
-  const expanded = String(wsRaw || getLocalSettings().agent.workspace || '').trim().replace(/^~(?=$|\/)/, os.homedir());
-  if (!expanded) throw new Error('No workspace folder selected. Click "Workspace…" in the Code bar to choose a folder first.');
+function validateFolder(expanded0) {
+  const expanded = String(expanded0 || '').trim().replace(/^~(?=$|\/)/, os.homedir());
+  if (!expanded) throw new Error('No folder selected. Pick a project folder in the Work bar first.');
   let ws;
-  try { ws = fs.realpathSync(path.resolve(expanded)); if (!fs.statSync(ws).isDirectory()) throw 0; } catch { throw new Error(`Workspace folder does not exist: ${expanded}`); }
+  try { ws = fs.realpathSync(path.resolve(expanded)); if (!fs.statSync(ws).isDirectory()) throw 0; } catch { throw new Error(`Folder does not exist: ${expanded}`); }
   if (ws === path.parse(ws).root) throw new Error('Refusing to use the filesystem root as a workspace.');
   return ws;
+}
+
+export function validateWorkspace(wsRaw) {
+  const agent = getLocalSettings().agent || {};
+  const active = Array.isArray(agent.projects) ? agent.projects.find((p) => p.id === agent.activeProjectId) : null;
+  const fallback = active?.path || agent.workspace || '';
+  return validateFolder(wsRaw || fallback);
+}
+
+// Work Projects helpers
+function projectsPayload() {
+  const agent = getLocalSettings().agent || {};
+  const projects = Array.isArray(agent.projects) ? agent.projects : [];
+  const active = projects.find((p) => p.id === agent.activeProjectId) || null;
+  const globalAutoRun = Boolean(agent.autoRun);
+  return {
+    projects,
+    activeProjectId: active?.id || null,
+    effectiveAutoRun: active ? (typeof active.autoRun === 'boolean' ? active.autoRun : globalAutoRun) : globalAutoRun,
+    legacy: { workspace: agent.workspace || '', autoRun: globalAutoRun },
+  };
 }
 
 function resolveIn(ws, p) {
@@ -854,6 +875,55 @@ async function handleAgent(req, res, p, m) {
     broadcastApproval({ type: 'approval_resolved', id: b.id, allow: Boolean(b.allow) });
     entry.resolve({ allow: Boolean(b.allow), allowAll: Boolean(b.allowAll) });
     return json(res, 200, { ok: true });
+  }
+  if (p === '/agent/projects' && m === 'GET') {
+    return json(res, 200, projectsPayload());
+  }
+  if (p === '/agent/projects' && m === 'POST') {
+    const b = (await readBody(req)) || {};
+    const agent = getLocalSettings().agent;
+    if (!Array.isArray(agent.projects)) agent.projects = [];
+    let proj = b.id ? agent.projects.find((x) => x.id === b.id) : null;
+    if (b.id && !proj) return err(res, 404, 'Project not found');
+    const creating = !proj;
+    // On create both name and path are required; on update only validate the fields being changed.
+    if (creating || b.name !== undefined) {
+      const name = String(b.name || '').trim();
+      if (!name) return err(res, 400, 'Project name is required');
+      if (creating) b.name = name; else proj.name = name.slice(0, 80);
+    }
+    if (creating || b.path !== undefined) {
+      let wsPath;
+      try { wsPath = validateFolder(b.path); } catch (e) { return err(res, 400, e.message); }
+      if (creating) b.path = wsPath; else proj.path = wsPath;
+    }
+    if (creating) {
+      proj = { id: uid(), name: String(b.name).slice(0, 80), path: b.path, created_at: nowIso() };
+      agent.projects.push(proj);
+    }
+    if (typeof b.autoRun === 'boolean') proj.autoRun = b.autoRun;
+    else if (b.autoRun === null) delete proj.autoRun;
+    if (!agent.activeProjectId) agent.activeProjectId = proj.id;
+    saveLocalSettings();
+    return json(res, 200, projectsPayload());
+  }
+  const delProj = p.match(/^\/agent\/projects\/([^/]+)$/);
+  if (delProj && m === 'DELETE') {
+    const agent = getLocalSettings().agent;
+    const before = (agent.projects || []).length;
+    agent.projects = (agent.projects || []).filter((x) => x.id !== delProj[1]);
+    if (agent.projects.length === before) return err(res, 404, 'Project not found');
+    if (agent.activeProjectId === delProj[1]) agent.activeProjectId = agent.projects[0]?.id || null;
+    saveLocalSettings();
+    return json(res, 200, projectsPayload());
+  }
+  if (p === '/agent/projects/active' && m === 'POST') {
+    const b = (await readBody(req)) || {};
+    const agent = getLocalSettings().agent;
+    if (b.id && !(agent.projects || []).some((x) => x.id === b.id)) return err(res, 404, 'Project not found');
+    agent.activeProjectId = b.id || null;
+    saveLocalSettings();
+    return json(res, 200, projectsPayload());
   }
   if (p === '/agent/dirs' && m === 'POST') {
     const b = (await readBody(req)) || {};
