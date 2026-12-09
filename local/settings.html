@@ -3,11 +3,23 @@
 <style>body{padding:22px 26px;overflow:auto}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
 section{margin-bottom:18px}.prof{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.prof:first-of-type{border-top:0}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.x{font-size:20px;line-height:1;padding:2px 9px}
-.active-pill{background:var(--accent);color:#fff;font-size:11px;padding:1px 7px;border-radius:99px}</style></head><body>
+.active-pill{background:var(--accent);color:#fff;font-size:11px;padding:1px 7px;border-radius:99px}
+.mrow{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:12.5px}
+.mrow:first-child{border-top:0}
+.mst{display:inline-flex;align-items:center;justify-content:center;min-width:56px;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;flex:none}
+.mst.ok{background:rgba(22,163,74,.12);color:#15803d}
+.mst.fail{background:rgba(220,38,38,.12);color:#b91c1c}
+.mst.idle{background:rgba(128,128,128,.12);opacity:.7}
+@media(prefers-color-scheme:dark){.mst.ok{background:rgba(74,222,128,.16);color:#4ade80}.mst.fail{background:rgba(248,113,113,.16);color:#f87171}}
+.mbubble{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;background:rgba(22,163,74,.14);color:#15803d;border:1px solid rgba(22,163,74,.28);margin-left:6px;white-space:nowrap}
+.mbubble.free,.mbubble.discount{background:rgba(22,163,74,.18);color:#15803d;border-color:rgba(22,163,74,.4)}
+@media(prefers-color-scheme:dark){.mbubble{background:rgba(34,197,94,.16);color:#4ade80;border-color:rgba(74,222,128,.32)}.mbubble.free,.mbubble.discount{background:rgba(34,197,94,.24);color:#86efac;border-color:rgba(74,222,128,.48)}}
+.mreply{font-size:11.5px;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}
+.mtestbtn{padding:3px 9px;font-size:11.5px;flex:none}</style></head><body>
 <div class="top"><h1>Settings</h1><button class="x" onclick="closeOverlay()" aria-label="Close">×</button></div>
 
 <section class="card"><h2>API keys</h2>
-<p class="muted">Choose which API key the whole app uses (Chat, Design, and Code). Keys are stored locally on this computer only (<code>data/local-settings.json</code>).</p>
+<p class="muted">Choose which API key the whole app uses (Chat, Design, and Work). Keys are stored locally on this computer only (<code>data/local-settings.json</code>).</p>
 <div id="profiles"></div>
 <div class="row" style="margin-top:10px"><button id="add">+ Add API key</button><span id="effective" class="muted"></span></div>
 <form id="form" hidden style="margin-top:14px;border-top:1px solid var(--line);padding-top:6px">
@@ -19,11 +31,13 @@ section{margin-bottom:18px}.prof{display:flex;gap:10px;align-items:center;paddin
 <div class="row" style="margin-top:12px"><button class="primary" type="submit">Save</button><button type="button" id="cancel">Cancel</button><span id="msg" class="muted"></span></div></form></section>
 
 <section class="card"><h2>Models</h2>
-<div class="row"><span id="mstat" class="muted grow">Detecting upstream models…</span><button id="mrefresh">Refresh models</button></div>
-<div id="mlist" class="muted" style="margin-top:8px;font-size:12px;line-height:1.7"></div></section>
+<div class="row"><span id="mstat" class="muted grow">Detecting upstream models…</span><button id="mrefresh">Refresh &amp; test all</button></div>
+<div id="mlist" style="margin-top:10px;max-height:280px;overflow:auto"></div></section>
 
-<section class="card"><h2>Code agent</h2>
+<section class="card"><h2>Work agent</h2>
 <label class="f">Default workspace folder</label><input id="ws" placeholder="/Users/you/projects/my-app">
+<label class="f">Plan (Sub-agent limit)</label>
+<select id="plan"><option value="free">Free — up to 2 sub-agents</option><option value="paid">Paid (Pro) — up to 5 sub-agents</option></select>
 <label class="row" style="margin-top:10px;gap:8px"><input id="auto" type="checkbox" style="width:auto"> Run file edits and shell commands without asking (off = ask each time)</label>
 <div class="row" style="margin-top:10px"><button id="saveAgent">Save</button></div></section>
 
@@ -43,20 +57,38 @@ function render(){
  <div class="muted">${esc(p.baseUrl||'default URL')} · key ${p.hasToken?esc(p.tokenHint):'missing'}${p.model?' · '+esc(p.model):''}</div></div>
  <button data-test="${p.id}">Test</button><button data-edit="${p.id}">Edit</button><button class="danger" data-del="${p.id}">Delete</button></div>`).join('');
  $('profiles').innerHTML=envRow+rows;
- $('ws').value=S.agent.workspace||'';$('auto').checked=!!S.agent.autoRun;$('email').value=S.authorEmail||'';
+ $('ws').value=S.agent.workspace||'';$('plan').value=S.plan==='paid'?'paid':'free';$('auto').checked=!!S.agent.autoRun;$('email').value=S.authorEmail||'';
  renderModels();
 }
 function renderModels(){
  const d=S.modelDiscovery||{};
  const src={listing:'upstream listing',probe:'live probe',cache:'cache',fallback:'built-in fallback'}[d.source]||d.source||'built-in fallback';
  const ago=d.updatedAt?Math.max(0,Math.round((Date.now()-new Date(d.updatedAt).getTime())/60000)):null;
- let line=d.probing?'Probing upstream for available models…':`${d.modelCount??S.models.length} model${(d.modelCount??S.models.length)===1?'':'s'} available · source: ${src}`;
- if(ago!==null)line+=` · updated ${ago<1?'just now':ago+' min ago'}`;
+ const allList=Array.isArray(d.testList)?d.testList:[];
+ const hasPassed=allList.some(m=>m.ok===true);
+ const list=hasPassed?allList.filter(m=>m.ok!==false):allList;
+ let line=d.probing?'Testing every model with "hi"…':`${list.length} active model${list.length===1?'':'s'}`;
+ if(!d.probing)line+=` · source: ${src}`;
+ if(ago!==null&&!d.probing)line+=` · updated ${ago<1?'just now':ago+' min ago'}`;
  if(d.error)line+=` · ⚠ ${d.error}`;
  $('mstat').textContent=line;
- const pm=d.perModel&&Object.keys(d.perModel).length?('\nprobe results: '+Object.entries(d.perModel).map(([k,v])=>k.replace(/-medium(-fast|-alt)?$/,'')+(v==='available'?' \u2713':v==='unavailable'?' \u2717':' ?')).join(',  ')):'';
- $('mlist').style.whiteSpace='pre-wrap';
- $('mlist').textContent=(S.models||[]).map(m=>m.name).join(' · ')+(d.dynamicCount?` (+${d.dynamicCount} discovered)`:'')+pm;
+ if(!list.length){$('mlist').innerHTML='<div class="muted" style="font-size:12px">No active models yet. Click “Refresh &amp; test all” to check.</div>';return}
+ $('mlist').innerHTML=list.map(m=>{
+  const cls=m.ok===true?'ok':m.ok===false?'fail':'idle';
+  const lbl=m.ok===true?'✓ OK':m.ok===false?'✗ Failed':'Untested';
+  const info=m.ok===true
+   ?`${m.ms!=null?m.ms+'ms':''}${m.reply?' · “'+esc(m.reply)+'”':''}`
+   :m.ok===false
+    ?`${m.httpStatus?m.httpStatus+' ':''}${esc(m.error||'Failed')}`
+    :esc(m.wireId||'');
+  const billHtml=m.billing?.badge?`<span class="mbubble ${esc(m.billing.tier||'')}">${esc(m.billing.badge)}</span>`:'';
+  return `<div class="mrow">
+   <span class="mst ${cls}">${lbl}</span>
+   <div class="grow" style="min-width:0"><div style="display:flex;align-items:center;min-width:0"><span style="font-weight:540;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.name)}</span>${billHtml}</div><div class="muted" style="font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.wireId)}</div></div>
+   <span class="mreply" title="${esc(info)}">${info}</span>
+   <button type="button" class="mtestbtn" data-mtest="${esc(m.id)}">Test</button>
+  </div>`;
+ }).join('');
 }
 $('profiles').addEventListener('click',async e=>{const t=e.target;
  try{
@@ -68,8 +100,9 @@ $('profiles').addEventListener('click',async e=>{const t=e.target;
 function openForm(p){editing=p||null;$('form').hidden=false;$('f-name').value=p?p.name:'Fish API';$('f-type').value=p?p.type:'relay';$('f-url').value=p?p.baseUrl:'https://fishapi.kdns.fr';$('f-token').value='';$('f-model').value=p?p.model:'';$('f-hint').textContent=p&&p.hasToken?'(leave blank to keep '+p.tokenHint+')':'';$('msg').textContent='';$('f-token').focus()}
 $('add').onclick=()=>openForm(null);$('cancel').onclick=()=>$('form').hidden=true;
 $('form').onsubmit=async e=>{e.preventDefault();try{S=await api('/settings/profiles',{method:'POST',body:{id:editing?.id,name:$('f-name').value,type:$('f-type').value,baseUrl:$('f-url').value,token:$('f-token').value,model:$('f-model').value}});$('form').hidden=true;render();toast('Saved')}catch(x){$('msg').textContent=x.message}};
-$('saveAgent').onclick=async()=>{try{S=await api('/settings',{method:'PUT',body:{agent:{workspace:$('ws').value,autoRun:$('auto').checked}}});toast('Saved')}catch(x){toast(x.message)}};
-$('mrefresh').onclick=async()=>{try{$('mrefresh').disabled=true;$('mstat').textContent='Probing upstream for available models…';S=await api('/settings/models/refresh',{method:'POST'});render();toast('Model list refreshed')}catch(x){toast(x.message)}finally{$('mrefresh').disabled=false}};
+$('saveAgent').onclick=async()=>{try{S=await api('/settings',{method:'PUT',body:{plan:$('plan').value,agent:{workspace:$('ws').value,autoRun:$('auto').checked}}});toast('Saved')}catch(x){toast(x.message)}};
+$('mrefresh').onclick=async()=>{try{$('mrefresh').disabled=true;$('mrefresh').textContent='Testing…';$('mstat').textContent='Sending "hi" to every model to verify availability…';S=await api('/settings/models/refresh',{method:'POST'});render();const d=S.modelDiscovery||{};toast(`Model test complete: ${d.passedCount??0} OK, ${d.failedCount??0} failed`)}catch(x){toast(x.message)}finally{$('mrefresh').disabled=false;$('mrefresh').textContent='Refresh & test all'}};
+$('mlist').addEventListener('click',async e=>{const b=e.target.closest('button[data-mtest]');if(!b)return;const id=b.dataset.mtest;try{b.disabled=true;b.textContent='…';const r=await api('/settings/models/test',{method:'POST',body:{id}});S=r.settings;render();toast(r.result.ok?`${r.result.name}: OK (${r.result.ms}ms, “${r.result.reply}”)`:`${r.result.name}: Failed (${r.result.error})`)}catch(x){toast(x.message)}finally{b.disabled=false;b.textContent='Test'}});
 $('saveEmail').onclick=async()=>{try{S=await api('/settings',{method:'PUT',body:{authorEmail:$('email').value}});toast('Saved')}catch(x){toast(x.message)}};
 $('openMail').onclick=()=>{const addr=($('email').value||S?.authorEmail||'').trim();window.top.location.href='mailto:'+addr+'?subject='+encodeURIComponent('Help request')};
 load().then(()=>{if(location.hash==='#contact'){$('contact').scrollIntoView();$('email').focus()}});

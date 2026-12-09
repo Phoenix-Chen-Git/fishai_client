@@ -9,16 +9,113 @@ import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  getLocalSettings, saveLocalSettings, getConfig, upstreamStream, readBody,
+  getLocalSettings, saveLocalSettings, getConfig, getPlanInfo, upstreamStream, readBody,
   runWebSearch, runWebFetch, getModelSelectorConfig, getModelSelectorState,
-  registerCodeAgentBridge, extractTextFromBuffer, getModelDiscovery, refreshModelCatalog,
+  registerCodeAgentBridge, extractTextFromBuffer, getModelDiscovery, refreshModelCatalog, testSingleModel,
   getCustomize, saveCustomize,
+  listFolderSessions, listAllFolderSessions, getConversationInfo, updateFolderSession, deleteFolderSession,
 } from './backend.mjs';
+import {
+  runClaudeSdkTurn,
+  setSubagentBroadcaster,
+  getAllSubagentSnapshots,
+  getSubagentsForConv,
+  getSubagentDetail,
+  stopSubagent,
+  clearSubagentsForConv,
+} from './sdk-agent.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = process.env.APP_DATA_DIR ? path.resolve(process.env.APP_DATA_DIR) : path.join(ROOT, 'data');
 const DESIGNS_PATH = path.join(DATA_DIR, 'designs.json');
+const ANN_CACHE_PATH = path.join(DATA_DIR, 'announcements-cache.json');
 export const LOCAL_DIR = path.join(ROOT, 'local');
+
+const DEFAULT_ANNOUNCEMENTS = [
+  {
+    id: '2026-12-finals-perks',
+    tag: '期末福利',
+    title: '期末季限时福利：GPT 官方价 1/5，SWE-2.1 免费开放！',
+    body: '期末季福利已上线：GPT 全系按官方价 1/5 计费，SWE-2.1 限时免费使用，欢迎在 Chat 与 Work 模式体验。',
+    date: '2026-12-09',
+    pinned: true,
+  },
+  {
+    id: '2026-12-work-subagents',
+    tag: '新功能',
+    title: 'Work 模式支持 Claude Agent SDK 与后台鱼群 Sub-agents',
+    body: '直接在对话栏选择本地目录即可开启 Work 模式，左侧可展开查看各目录历史会话（支持收藏、重命名、删除）；召唤后台鱼群子智能体时主 Agent 仍可与你实时讨论，点击输入框上方标签可展开完整执行细节。',
+    date: '2026-12-09',
+    pinned: false,
+  },
+  {
+    id: '2026-12-usage-models',
+    tag: '新功能',
+    title: '新增 Usage 余额/用量统计与模型实测能力',
+    body: '左侧点击 Usage 可查看实时余额与 1D/7D/30D 每日消耗和模型分布；Settings → Models 点击 Refresh & test all 可向每个模型发送 hi 实测可用性。',
+    date: '2026-12-09',
+    pinned: false,
+  },
+];
+
+function normalizeAnnouncements(raw) {
+  const arr = Array.isArray(raw) ? raw : Array.isArray(raw?.announcements) ? raw.announcements : Array.isArray(raw?.data) ? raw.data : null;
+  if (!arr) return null;
+  return arr
+    .filter((x) => x && typeof x === 'object' && String(x.title || x.subject || x.content || x.body || x.message || '').trim())
+    .map((x, idx) => {
+      const title = String(x.title || x.subject || x.heading || x.content || x.body || x.message || '').trim().slice(0, 160);
+      const body = String(x.body || x.content || x.message || x.text || '').trim().slice(0, 2000);
+      const rawDate = String(x.date || x.published_at || x.updated_at || x.created_at || '').trim();
+      const date = /^\d{4}-\d{2}-\d{2}T/.test(rawDate) ? rawDate.slice(0, 10) : rawDate.slice(0, 32);
+      return {
+        id: String(x.id ?? `ann-${idx}-${title.slice(0, 24)}`).slice(0, 80),
+        tag: String(x.tag || x.badge || x.category || x.level || '公告').trim().slice(0, 20),
+        title,
+        body: body === title ? '' : body,
+        date,
+        pinned: Boolean(x.pinned || x.is_pinned),
+      };
+    })
+    .sort((a, b) => (a.pinned === b.pinned ? 0 : a.pinned ? -1 : 1));
+}
+
+let annMemCache = { ts: 0, source: 'builtin', announcements: DEFAULT_ANNOUNCEMENTS };
+try {
+  const saved = JSON.parse(fs.readFileSync(ANN_CACHE_PATH, 'utf8'));
+  const norm = normalizeAnnouncements(saved?.announcements);
+  if (norm && norm.length) annMemCache = { ts: 0, source: 'cache', announcements: norm };
+} catch {}
+
+async function fetchAnnouncements({ force = false } = {}) {
+  if (!force && Date.now() - annMemCache.ts < 60_000 && annMemCache.ts > 0) {
+    return annMemCache;
+  }
+  const cfg = getConfig();
+  const customUrl = String(process.env.ANNOUNCEMENTS_URL || '').trim();
+  const url = customUrl || (cfg.baseUrl ? cfg.baseUrl.replace(/\/$/, '') + '/v1/announcements' : '');
+  if (url) {
+    try {
+      const headers = { accept: 'application/json' };
+      if (cfg.token) headers.authorization = `Bearer ${cfg.token}`;
+      const r = await fetch(url, { method: 'GET', headers, signal: AbortSignal.timeout(5000) });
+      if (r.ok) {
+        const j = await r.json().catch(() => null);
+        const norm = normalizeAnnouncements(j);
+        if (norm) {
+          annMemCache = { ts: Date.now(), source: 'remote', announcements: norm, url };
+          try {
+            fs.mkdirSync(DATA_DIR, { recursive: true });
+            fs.writeFileSync(ANN_CACHE_PATH, JSON.stringify({ updatedAt: nowIso(), announcements: norm }, null, 2));
+          } catch {}
+          return annMemCache;
+        }
+      }
+    } catch {}
+  }
+  annMemCache = { ...annMemCache, ts: Date.now() };
+  return annMemCache;
+}
 
 const json = (res, code, body) => {
   res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -39,12 +136,15 @@ const publicProfile = (p) => ({
 function settingsOut() {
   const ls = getLocalSettings();
   const cfg = getConfig();
+  const planInfo = getPlanInfo();
   const catalog = getModelSelectorConfig()[0]?.models || [];
   const state = getModelSelectorState().find((s) => s.id === 'chat');
   return {
     profiles: ls.profiles.map(publicProfile),
     activeId: ls.activeId,
     authorEmail: ls.authorEmail || '',
+    plan: planInfo.plan,
+    maxSubagents: planInfo.maxSubagents,
     agent: ls.agent,
     effective: { baseUrl: cfg.baseUrl, hasToken: Boolean(cfg.token), model: cfg.model, source: ls.activeId ? 'profile' : '.env' },
     models: catalog.map((m) => ({ id: m.id, name: m.name })),
@@ -70,7 +170,7 @@ async function testProfile(id) {
   } catch (e) { return { ok: false, message: String(e.message || e) }; }
 }
 
-async function handleSettings(req, res, p, m) {
+async function handleSettings(req, res, p, m, url) {
   const ls = getLocalSettings();
   if (p === '/settings' && m === 'GET') return json(res, 200, settingsOut());
   if (p === '/settings' && m === 'PUT') {
@@ -79,6 +179,9 @@ async function handleSettings(req, res, p, m) {
       const e = b.authorEmail.trim();
       if (e && !/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(e)) return err(res, 400, 'Invalid email address');
       ls.authorEmail = e;
+    }
+    if (b.plan === 'free' || b.plan === 'paid') {
+      ls.plan = b.plan;
     }
     if (b.agent && typeof b.agent === 'object') {
       if (typeof b.agent.workspace === 'string') ls.agent.workspace = b.agent.workspace.trim();
@@ -122,8 +225,94 @@ async function handleSettings(req, res, p, m) {
     return json(res, 200, await testProfile(b.id || ls.activeId));
   }
   if (p === '/settings/models/refresh' && m === 'POST') {
-    await refreshModelCatalog().catch(() => {});
+    await refreshModelCatalog({ testAll: true }).catch(() => {});
     return json(res, 200, settingsOut());
+  }
+  if (p === '/settings/models/test' && m === 'POST') {
+    const b = (await readBody(req)) || {};
+    if (!b.id) return err(res, 400, 'Model id is required');
+    try {
+      const result = await testSingleModel(String(b.id));
+      return json(res, 200, { result, settings: settingsOut() });
+    } catch (e) {
+      return err(res, 400, String(e?.message || e));
+    }
+  }
+  if (p === '/usage/balance' && m === 'GET') {
+    const cfg = getConfig();
+    if (!cfg.token) {
+      return json(res, 200, { ok: false, status: 401, baseUrl: cfg.baseUrl, error: 'No API key configured. Add one in Settings → API keys.' });
+    }
+    const endpoint = cfg.baseUrl.replace(/\/$/, '') + '/v1/balance';
+    try {
+      const r = await fetch(endpoint, {
+        method: 'GET',
+        headers: {
+          authorization: `Bearer ${cfg.token}`,
+          accept: 'application/json',
+        },
+        signal: AbortSignal.timeout(10000),
+      });
+      const raw = (await r.text().catch(() => '')).trim();
+      let parsed = null;
+      try { parsed = JSON.parse(raw); } catch {}
+      if (!r.ok) {
+        const msg = parsed?.error?.message || parsed?.message || raw.slice(0, 200) || `HTTP ${r.status}`;
+        return json(res, 200, { ok: false, status: r.status, baseUrl: cfg.baseUrl, error: String(msg), fetchedAt: nowIso() });
+      }
+      return json(res, 200, {
+        ok: true,
+        status: r.status,
+        baseUrl: cfg.baseUrl,
+        fetchedAt: nowIso(),
+        data: parsed && typeof parsed === 'object' ? parsed : {},
+      });
+    } catch (e) {
+      const msg = e?.name === 'TimeoutError' ? 'Request timed out (10s)' : String(e?.message || e);
+      return json(res, 200, { ok: false, status: 0, baseUrl: cfg.baseUrl, error: msg, fetchedAt: nowIso() });
+    }
+  }
+  if (p === '/announcements' && m === 'GET') {
+    const force = url?.searchParams?.get('refresh') === '1';
+    const r = await fetchAnnouncements({ force });
+    return json(res, 200, { source: r.source, announcements: r.announcements });
+  }
+  if (p === '/usage/summary' && m === 'GET') {
+    const cfg = getConfig();
+    const rawDays = Number(url?.searchParams?.get('days') || 7);
+    const days = Number.isFinite(rawDays) ? Math.max(1, Math.min(90, Math.round(rawDays))) : 7;
+    if (!cfg.token) {
+      return json(res, 200, { ok: false, status: 401, baseUrl: cfg.baseUrl, days, error: 'No API key configured.' });
+    }
+    const endpoint = `${cfg.baseUrl.replace(/\/$/, '')}/v1/usage?days=${days}`;
+    try {
+      const r = await fetch(endpoint, {
+        method: 'GET',
+        headers: {
+          authorization: `Bearer ${cfg.token}`,
+          accept: 'application/json',
+        },
+        signal: AbortSignal.timeout(12000),
+      });
+      const raw = (await r.text().catch(() => '')).trim();
+      let parsed = null;
+      try { parsed = JSON.parse(raw); } catch {}
+      if (!r.ok) {
+        const msg = parsed?.error?.message || parsed?.message || raw.slice(0, 200) || `HTTP ${r.status}`;
+        return json(res, 200, { ok: false, status: r.status, baseUrl: cfg.baseUrl, days, error: String(msg), fetchedAt: nowIso() });
+      }
+      return json(res, 200, {
+        ok: true,
+        status: r.status,
+        baseUrl: cfg.baseUrl,
+        days,
+        fetchedAt: nowIso(),
+        data: parsed && typeof parsed === 'object' ? parsed : {},
+      });
+    } catch (e) {
+      const msg = e?.name === 'TimeoutError' ? 'Request timed out (12s)' : String(e?.message || e);
+      return json(res, 200, { ok: false, status: 0, baseUrl: cfg.baseUrl, days, error: msg, fetchedAt: nowIso() });
+    }
   }
   return false;
 }
@@ -663,7 +852,7 @@ const clip = (s, n = MAX_OUT) => (s.length > n ? s.slice(0, n) + `\n… [truncat
 
 function validateFolder(expanded0) {
   const expanded = String(expanded0 || '').trim().replace(/^~(?=$|\/)/, os.homedir());
-  if (!expanded) throw new Error('No folder selected. Pick a project folder in the Work bar first.');
+  if (!expanded) throw new Error('No folder selected. Choose a folder in the chat bar first.');
   let ws;
   try { ws = fs.realpathSync(path.resolve(expanded)); if (!fs.statSync(ws).isDirectory()) throw 0; } catch { throw new Error(`Folder does not exist: ${expanded}`); }
   if (ws === path.parse(ws).root) throw new Error('Refusing to use the filesystem root as a workspace.');
@@ -677,16 +866,25 @@ export function validateWorkspace(wsRaw) {
   return validateFolder(wsRaw || fallback);
 }
 
-// Work Projects helpers
+// Work Projects / Folders helpers
 function projectsPayload() {
   const agent = getLocalSettings().agent || {};
-  const projects = Array.isArray(agent.projects) ? agent.projects : [];
+  const allSessions = listAllFolderSessions();
+  const projects = (Array.isArray(agent.projects) ? agent.projects : []).map((p) => {
+    let key = p.path;
+    try { key = fs.realpathSync(path.resolve(p.path)); } catch {}
+    const sessions = allSessions[key] || [];
+    return { ...p, sessionCount: sessions.length, sessions };
+  });
   const active = projects.find((p) => p.id === agent.activeProjectId) || null;
   const globalAutoRun = Boolean(agent.autoRun);
+  const planInfo = getPlanInfo();
   return {
     projects,
     activeProjectId: active?.id || null,
     effectiveAutoRun: active ? (typeof active.autoRun === 'boolean' ? active.autoRun : globalAutoRun) : globalAutoRun,
+    plan: planInfo.plan,
+    maxSubagents: planInfo.maxSubagents,
     legacy: { workspace: agent.workspace || '', autoRun: globalAutoRun },
   };
 }
@@ -729,7 +927,24 @@ const CODE_AGENT_TOOLS = [
   { name: 'str_replace', description: 'Replace one exact occurrence of old_str with new_str in a workspace file. old_str must be unique unless replace_all is true.', input_schema: { type: 'object', properties: { path: { type: 'string' }, old_str: { type: 'string' }, new_str: { type: 'string' }, replace_all: { type: 'boolean' } }, required: ['path', 'old_str', 'new_str'] } },
   { name: 'bash', description: 'Run any shell command in /bin/bash with the workspace as cwd (120s timeout): git, npm, python, tests, builds, scripts, linters, curl, etc.', input_schema: { type: 'object', properties: { command: { type: 'string' }, description: { type: 'string', description: 'Short human-readable summary of what this command does' } }, required: ['command'] } },
   { name: 'todo_write', description: 'Update your task plan / checklist for multi-step coding tasks.', input_schema: { type: 'object', properties: { todos: { type: 'array', items: { type: 'object', properties: { content: { type: 'string' }, status: { type: 'string', enum: ['pending', 'in_progress', 'completed'] } }, required: ['content', 'status'] } } }, required: ['todos'] } },
+  {
+    name: 'spawn_subagent',
+    description:
+      'Summon an autonomous sub-agent scoped to the current workspace folder to research files, inspect code, or handle a focused subtask in parallel. ' +
+      'Call multiple times in the same turn to run sub-agents concurrently (quota: max 2 on Free plan, max 5 on Paid plan).',
+    input_schema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Short 1-4 word display name / role for this sub-agent (e.g. "API Auditor", "Test Runner", "UI Inspector").' },
+        task: { type: 'string', description: 'Clear, self-contained task description and what findings/output to return.' },
+        read_only: { type: 'boolean', description: 'Default true (read, list_dir, glob, grep). Set false only when this sub-agent needs to edit files or run bash.' },
+      },
+      required: ['name', 'task'],
+    },
+  },
 ];
+const SUBAGENT_READ_TOOLS = CODE_AGENT_TOOLS.filter((t) => ['read', 'list_dir', 'glob', 'grep'].includes(t.name));
+const SUBAGENT_WRITE_TOOLS = CODE_AGENT_TOOLS.filter((t) => ['read', 'list_dir', 'glob', 'grep', 'create_file', 'str_replace', 'bash'].includes(t.name));
 const NEEDS_APPROVAL = new Set(['create_file', 'str_replace', 'bash']);
 
 function runBash(cmd, cwd, signal) {
@@ -819,14 +1034,175 @@ async function runWorkspaceTool(name, input, ws, signal) {
   }
 }
 
-// Real-time approval hub for Code Mode inside Native Chat
+// Real-time approval & sub-agent hub for Work Mode inside Native Chat
 const pendingApprovals = new Map(); // id -> { id, convId, name, input, workspace, createdAt, resolve }
 const approvalStreams = new Set();
+const subagentsByConv = new Map(); // convId -> { turnRunId, agents: [] }
 
 function broadcastApproval(ev) {
   const data = `data: ${JSON.stringify(ev)}\n\n`;
   for (const res of approvalStreams) {
     if (!res.writableEnded) res.write(data);
+  }
+}
+setSubagentBroadcaster(broadcastApproval);
+
+const publicSubagent = (a) => ({
+  id: a.id,
+  convId: a.convId,
+  name: a.name,
+  task: a.task,
+  status: a.status,
+  detail: a.detail,
+  toolCount: a.toolCount,
+  startedAt: a.startedAt,
+  finishedAt: a.finishedAt,
+  summary: a.summary,
+});
+
+function broadcastSubagents(convId) {
+  const entry = subagentsByConv.get(convId);
+  const agents = entry ? entry.agents.map(publicSubagent) : [];
+  broadcastApproval({ type: 'subagents', convId, agents });
+}
+
+function shortToolDetail(name, input) {
+  if (name === 'read') return `read ${path.basename(String(input?.path || ''))}`;
+  if (name === 'list_dir') return `list ${String(input?.path || '.')}`;
+  if (name === 'glob') return `glob ${String(input?.pattern || '').slice(0, 28)}`;
+  if (name === 'grep') return `grep ${String(input?.pattern || '').slice(0, 24)}`;
+  if (name === 'create_file') return `write ${path.basename(String(input?.path || ''))}`;
+  if (name === 'str_replace') return `edit ${path.basename(String(input?.path || ''))}`;
+  if (name === 'bash') return `bash ${String(input?.command || '').slice(0, 24)}`;
+  return name;
+}
+
+async function runSubagent({ convId, turnRunId, name, task, readOnly = true, workspace, model = null, autoRun = false, signal }) {
+  const taskStr = String(task || '').trim();
+  if (!taskStr) throw new Error('Sub-agent task is required');
+  const displayName = String(name || 'Sub-agent').trim().slice(0, 48) || 'Sub-agent';
+
+  let bucket = subagentsByConv.get(convId);
+  if (!bucket || bucket.turnRunId !== turnRunId) {
+    bucket = { turnRunId, agents: [] };
+    subagentsByConv.set(convId, bucket);
+  }
+  const agent = {
+    id: uid(),
+    convId,
+    name: displayName,
+    task: taskStr.slice(0, 600),
+    status: 'running',
+    detail: 'Thinking…',
+    toolCount: 0,
+    startedAt: Date.now(),
+    finishedAt: null,
+    summary: '',
+  };
+  bucket.agents.push(agent);
+  broadcastSubagents(convId);
+
+  const tools = readOnly ? SUBAGENT_READ_TOOLS : SUBAGENT_WRITE_TOOLS;
+  const sys =
+    `You are "${displayName}", a focused sub-agent working inside local workspace: ${workspace} (platform: ${process.platform}).\n` +
+    `Mode: ${readOnly ? 'read-only research/analysis' : 'workspace read/write & bash'}.\n` +
+    'Complete the assigned subtask thoroughly using your tools and return a concise, structured report with exact file paths and key findings for the main agent.';
+
+  const apiMessages = [{ role: 'user', content: taskStr }];
+  let allowAllSub = Boolean(autoRun);
+  let lastText = '';
+
+  try {
+    for (let step = 0; step < 6; step++) {
+      if (signal?.aborted) throw new Error('Aborted');
+      const r = await upstreamStream({
+        system: sys,
+        messages: apiMessages,
+        tools,
+        signal,
+        maxTokens: 6000,
+        sessionId: `subagent-${agent.id}`,
+        model: model || null,
+        includeThinking: false,
+      });
+      if (!r.ok) throw new Error(await upstreamError(r));
+
+      const { content, stop } = await readUpstreamRich(r, { signal });
+      const textPart = content.filter((b) => b.type === 'text' && b.text).map((b) => b.text).join('\n').trim();
+      if (textPart) lastText = textPart;
+
+      const toolCalls = content.filter((b) => b.type === 'tool_use');
+      const apiAsstBlocks = content.filter((b) => b.type === 'text' || b.type === 'tool_use');
+      if (apiAsstBlocks.length) apiMessages.push({ role: 'assistant', content: apiAsstBlocks });
+
+      if (stop !== 'tool_use' || !toolCalls.length) break;
+
+      const toolResults = [];
+      for (const tc of toolCalls) {
+        if (signal?.aborted) throw new Error('Aborted');
+        agent.toolCount += 1;
+        agent.detail = shortToolDetail(tc.name, tc.input);
+        broadcastSubagents(convId);
+
+        let resText = '';
+        let isErr = false;
+        try {
+          if (!tools.some((t) => t.name === tc.name)) {
+            isErr = true;
+            resText = `Tool "${tc.name}" is not available in this sub-agent.`;
+          } else {
+            let allowed = true;
+            if (NEEDS_APPROVAL.has(tc.name) && !allowAllSub) {
+              agent.detail = `waiting approval (${tc.name})`;
+              broadcastSubagents(convId);
+              const dec = await requestToolApproval({
+                convId,
+                name: tc.name,
+                input: tc.input || {},
+                workspace: `${workspace} · Sub-agent: ${displayName}`,
+                signal,
+              });
+              allowed = Boolean(dec?.allow);
+              if (dec?.allowAll) allowAllSub = true;
+            }
+            if (!allowed) {
+              isErr = true;
+              resText = 'The user declined this action.';
+            } else {
+              resText = await runWorkspaceTool(tc.name, tc.input || {}, workspace, signal);
+            }
+          }
+        } catch (e) {
+          isErr = true;
+          resText = `Error: ${String(e?.message || e)}`;
+        }
+        toolResults.push({
+          type: 'tool_result',
+          tool_use_id: tc.id,
+          content: clip(resText, 16000),
+          ...(isErr ? { is_error: true } : {}),
+        });
+      }
+      apiMessages.push({ role: 'user', content: toolResults });
+      agent.detail = 'Synthesizing…';
+      broadcastSubagents(convId);
+    }
+
+    const finalOut = (lastText || 'Sub-agent completed without text output.').trim();
+    agent.status = 'done';
+    agent.detail = 'Done';
+    agent.finishedAt = Date.now();
+    agent.summary = finalOut.slice(0, 1200);
+    broadcastSubagents(convId);
+    return `[Sub-agent: ${displayName}]\n${clip(finalOut, 20000)}`;
+  } catch (e) {
+    const aborted = Boolean(signal?.aborted) || String(e?.message) === 'Aborted';
+    agent.status = aborted ? 'aborted' : 'error';
+    agent.detail = aborted ? 'Stopped' : String(e?.message || e).slice(0, 80);
+    agent.finishedAt = Date.now();
+    agent.summary = agent.detail;
+    broadcastSubagents(convId);
+    throw e;
   }
 }
 
@@ -846,26 +1222,63 @@ function requestToolApproval({ convId, name, input, workspace, signal }) {
   });
 }
 
-// Register the bridge into backend.mjs so native Chat completions can use Code Mode cleanly!
+// Register the bridge into backend.mjs so native Chat completions use official Claude Agent SDK in Work Mode!
 registerCodeAgentBridge({
   tools: CODE_AGENT_TOOLS,
   needsApproval: NEEDS_APPROVAL,
   validateWorkspace,
   runTool: runWorkspaceTool,
   requestApproval: requestToolApproval,
+  runSubagent,
+  runSdkTurn: (params) => runClaudeSdkTurn({
+    ...params,
+    requestApproval: requestToolApproval,
+  }),
 });
 
-async function handleAgent(req, res, p, m) {
+async function handleAgent(req, res, p, m, url) {
   if (p === '/agent/approvals/stream' && m === 'GET') {
     res.writeHead(200, { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache', connection: 'keep-alive', 'x-accel-buffering': 'no' });
     res.write(`data: ${JSON.stringify({ type: 'connected' })}\n\n`);
     for (const a of pendingApprovals.values()) {
       res.write(`data: ${JSON.stringify({ type: 'approval', id: a.id, convId: a.convId, name: a.name, input: a.input, workspace: a.workspace })}\n\n`);
     }
+    for (const snap of getAllSubagentSnapshots()) {
+      res.write(`data: ${JSON.stringify({ type: 'subagents', convId: snap.convId, agents: snap.agents })}\n\n`);
+    }
     approvalStreams.add(res);
     const keepalive = setInterval(() => { if (!res.writableEnded) res.write(': ping\n\n'); }, 20000);
     res.on('close', () => { clearInterval(keepalive); approvalStreams.delete(res); });
     return true;
+  }
+  if (p === '/agent/subagents' && m === 'GET') {
+    const cid = url?.searchParams?.get('convId') || '';
+    const planInfo = getPlanInfo();
+    return json(res, 200, { convId: cid, agents: cid ? getSubagentsForConv(cid) : [], plan: planInfo.plan, maxSubagents: planInfo.maxSubagents });
+  }
+  if (p === '/agent/subagents' && m === 'DELETE') {
+    const cid = url?.searchParams?.get('convId') || '';
+    if (cid) clearSubagentsForConv(cid);
+    return json(res, 200, { ok: true });
+  }
+  const saStop = p.match(/^\/agent\/subagents\/([^/]+)\/stop$/);
+  if (saStop && m === 'POST') {
+    const b = (await readBody(req)) || {};
+    const cid = b.convId || url?.searchParams?.get('convId') || '';
+    return stopSubagent(cid, decodeURIComponent(saStop[1])) ? json(res, 200, { ok: true }) : err(res, 404, 'Sub-agent not found');
+  }
+  const saOne = p.match(/^\/agent\/subagents\/([^/]+)$/);
+  if (saOne && m === 'GET') {
+    const cid = url?.searchParams?.get('convId') || '';
+    const detail = cid ? getSubagentDetail(cid, decodeURIComponent(saOne[1])) : null;
+    return detail ? json(res, 200, detail) : err(res, 404, 'Sub-agent not found');
+  }
+  if (p === '/agent/plan' && m === 'POST') {
+    const b = (await readBody(req)) || {};
+    if (b.plan !== 'free' && b.plan !== 'paid') return err(res, 400, 'Plan must be "free" or "paid"');
+    getLocalSettings().plan = b.plan;
+    saveLocalSettings();
+    return json(res, 200, projectsPayload());
   }
   if (p === '/agent/approve' && m === 'POST') {
     const b = (await readBody(req)) || {};
@@ -924,6 +1337,51 @@ async function handleAgent(req, res, p, m) {
     agent.activeProjectId = b.id || null;
     saveLocalSettings();
     return json(res, 200, projectsPayload());
+  }
+  if (p === '/agent/folders/select' && m === 'POST') {
+    const b = (await readBody(req)) || {};
+    let wsPath;
+    try { wsPath = validateFolder(b.path); } catch (e) { return err(res, 400, e.message); }
+    const agent = getLocalSettings().agent;
+    if (!Array.isArray(agent.projects)) agent.projects = [];
+    let proj = agent.projects.find((x) => {
+      try { return fs.realpathSync(path.resolve(x.path)) === wsPath; } catch { return x.path === wsPath; }
+    });
+    if (!proj) {
+      const name = (String(b.name || '').trim() || path.basename(wsPath) || wsPath).slice(0, 80);
+      proj = { id: uid(), name, path: wsPath, created_at: nowIso() };
+      agent.projects.unshift(proj);
+    }
+    agent.activeProjectId = proj.id;
+    saveLocalSettings();
+    return json(res, 200, projectsPayload());
+  }
+  if (p === '/agent/sessions' && m === 'GET') {
+    const agent = getLocalSettings().agent || {};
+    const active = Array.isArray(agent.projects) ? agent.projects.find((x) => x.id === agent.activeProjectId) : null;
+    const rawWs = url?.searchParams?.get('workspace') || active?.path || agent.workspace || '';
+    let ws = '';
+    if (rawWs) {
+      try { ws = validateFolder(rawWs); } catch { ws = rawWs; }
+    }
+    return json(res, 200, { workspace: ws, sessions: ws ? listFolderSessions(ws) : [] });
+  }
+  const sessRoute = p.match(/^\/agent\/sessions\/([^/]+)$/);
+  if (sessRoute) {
+    const sid = decodeURIComponent(sessRoute[1]);
+    if (m === 'GET') {
+      const info = getConversationInfo(sid);
+      return info ? json(res, 200, info) : err(res, 404, 'Session not found');
+    }
+    if (m === 'PATCH') {
+      const b = (await readBody(req)) || {};
+      const updated = updateFolderSession(sid, b);
+      return updated ? json(res, 200, updated) : err(res, 404, 'Session not found');
+    }
+    if (m === 'DELETE') {
+      clearSubagentsForConv(sid, { force: true });
+      return deleteFolderSession(sid) ? json(res, 200, { ok: true }) : err(res, 404, 'Session not found');
+    }
   }
   if (p === '/agent/dirs' && m === 'POST') {
     const b = (await readBody(req)) || {};

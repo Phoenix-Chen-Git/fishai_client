@@ -27,9 +27,10 @@ const STATE_STORE = path.join(DATA_DIR, 'selector-state.json');
 const SETTINGS_STORE = path.join(DATA_DIR, 'settings.json');
 const LOCAL_SETTINGS_STORE = path.join(DATA_DIR, 'local-settings.json');
 
-// ---- app settings: API key profiles, author contact, agent defaults (data/local-settings.json, chmod 600) ----
-const localSettings = { profiles: [], activeId: null, authorEmail: '', agent: { workspace: '', autoRun: false } };
+// ---- app settings: API key profiles, author contact, agent defaults, plan tier (data/local-settings.json, chmod 600) ----
+const localSettings = { profiles: [], activeId: null, authorEmail: '', plan: 'free', agent: { workspace: '', autoRun: false } };
 try { Object.assign(localSettings, JSON.parse(fs.readFileSync(LOCAL_SETTINGS_STORE, 'utf8'))); } catch {}
+localSettings.plan = localSettings.plan === 'paid' ? 'paid' : 'free';
 // Normalize + migrate agent settings to Work Projects: a legacy single `workspace` string
 // seeds one "Default workspace" project so existing installs keep working unchanged.
 localSettings.agent = { workspace: '', autoRun: false, projects: [], activeProjectId: null, ...(localSettings.agent || {}) };
@@ -48,6 +49,11 @@ if (localSettings.agent.activeProjectId && !localSettings.agent.projects.some((p
   localSettings.agent.activeProjectId = localSettings.agent.projects[0]?.id || null;
 }
 export const getLocalSettings = () => localSettings;
+export function getPlanInfo() {
+  const envPlan = String(readDotEnv().USER_PLAN || process.env.USER_PLAN || '').trim().toLowerCase();
+  const plan = (envPlan === 'paid' || envPlan === 'pro') ? 'paid' : (envPlan === 'free' ? 'free' : (localSettings.plan === 'paid' ? 'paid' : 'free'));
+  return { plan, maxSubagents: plan === 'paid' ? 5 : 2 };
+}
 export const saveLocalSettings = () => {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.writeFileSync(LOCAL_SETTINGS_STORE, JSON.stringify(localSettings, null, 2), { mode: 0o600 });
@@ -279,7 +285,9 @@ const discovery = {
   updatedAt: null,
   error: null,
   ids: null,        // raw upstream wire ids considered available
+  billing: {},      // base::variant -> { priced, multiplier, discount_label }
   perModel: {},     // probe-mode per wire-id result: available | unavailable | transient
+  testResults: {},  // live "hi" test result per spec.id: { id, name, wireId, ok, status, httpStatus, ms, reply, error, testedAt }
   baseUrl: null,
 };
 try {
@@ -288,7 +296,9 @@ try {
     discovery.ids = c.ids;
     discovery.baseUrl = c.baseUrl || null;
     discovery.updatedAt = c.updatedAt || null;
+    discovery.billing = (c.billing && typeof c.billing === 'object') ? c.billing : {};
     discovery.perModel = c.perModel || {};
+    discovery.testResults = (c.testResults && typeof c.testResults === 'object') ? c.testResults : {};
     discovery.source = c.source === 'probe' ? 'probe' : 'listing';
     discovery.cached = true; // reported as source 'cache' until revalidated this session
     discovery.status = 'ready';
@@ -300,7 +310,7 @@ function saveProbeCache() {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(PROBE_CACHE_PATH, JSON.stringify({
       updatedAt: discovery.updatedAt, source: discovery.source, baseUrl: discovery.baseUrl,
-      ids: discovery.ids, perModel: discovery.perModel,
+      ids: discovery.ids, billing: discovery.billing, perModel: discovery.perModel, testResults: discovery.testResults,
     }, null, 2));
   } catch (e) { console.error('save probe cache failed', e); }
 }
@@ -320,9 +330,10 @@ function upstreamAuthHeaders(cfg) {
   return headers;
 }
 
-// Returns array of raw model ids, null when the endpoint has no listing route, throws on auth/network failure.
+// Returns { ids, billing }, null when the endpoint has no listing route, throws on auth/network failure.
 async function fetchListingIds(cfg) {
   const out = [];
+  const billing = {};
   let after = null;
   for (let page = 0; page < 5; page++) {
     const u = cfg.baseUrl + '/v1/models' + (after ? `?after_id=${encodeURIComponent(after)}` : '');
@@ -332,11 +343,53 @@ async function fetchListingIds(cfg) {
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const j = await r.json();
     const arr = Array.isArray(j) ? j : Array.isArray(j?.data) ? j.data : Array.isArray(j?.models) ? j.models : [];
-    out.push(...arr.map((x) => (typeof x === 'string' ? x : x?.id || '')).filter(Boolean));
+    for (const x of arr) {
+      const id = typeof x === 'string' ? x : x?.id || '';
+      if (!id) continue;
+      out.push(id);
+      if (x && typeof x === 'object' && x.billing && typeof x.billing === 'object') {
+        const parsed = parseUpstreamId(id);
+        const key = `${parsed.base}::${parsed.variant || ''}`;
+        billing[key] = {
+          priced: Boolean(x.billing.priced),
+          multiplier: typeof x.billing.multiplier === 'number' ? x.billing.multiplier : null,
+          discount_label: typeof x.billing.discount_label === 'string' ? x.billing.discount_label.trim() : '',
+        };
+      }
+    }
     if (j?.has_more && j?.last_id) { after = j.last_id; continue; }
     break;
   }
-  return [...new Set(out)];
+  return { ids: [...new Set(out)], billing };
+}
+
+function formatBillingBadge(b) {
+  if (!b || typeof b !== 'object') return null;
+  const mult = typeof b.multiplier === 'number' ? b.multiplier : null;
+  const lbl = String(b.discount_label || '').trim();
+  if (mult === 0 || lbl === '免费') {
+    return { ...b, badge: '免费', tier: 'free' };
+  }
+  if (mult !== null && mult > 0 && mult < 1) {
+    const mStr = `${Number(mult.toFixed(2))}x`;
+    return { ...b, badge: lbl ? `${mStr} · ${lbl}` : mStr, tier: 'discount' };
+  }
+  if (mult === 1) {
+    return { ...b, badge: '1x', tier: 'standard' };
+  }
+  if (mult !== null && mult > 1) {
+    return { ...b, badge: `${Number(mult.toFixed(2))}x`, tier: 'premium' };
+  }
+  if (lbl) return { ...b, badge: lbl, tier: 'unpriced' };
+  return null;
+}
+
+function billingForSpec(spec, cfg = getConfig()) {
+  if (!spec || discovery.baseUrl !== cfg.baseUrl || !discovery.billing) return null;
+  const base = spec.wirePrefix || spec.id;
+  const variant = spec.wireSuffix ? spec.wireSuffix.slice(1) : '';
+  const hit = discovery.billing[`${base}::${variant}`] || discovery.billing[`${spec.id}::`];
+  return formatBillingBadge(hit);
 }
 
 // Tiny max_tokens:1 completion used when no listing endpoint exists.
@@ -345,7 +398,7 @@ async function probeWireModel(wireId, cfg) {
   try {
     const endpoint = cfg.baseUrl + (cfg.isRelay ? '/v1/messages?beta=true' : '/v1/messages');
     const payload = { model: wireId, max_tokens: 1, stream: false, messages: [{ role: 'user', content: 'hi' }] };
-    if (cfg.isRelay) payload.system = [{ type: 'text', text: 'You are an AI coding assistant.' }];
+    if (cfg.isRelay) payload.system = [{ type: 'text', text: "You are a Claude agent, built on Anthropic's Claude Agent SDK." }];
     const r = await fetch(endpoint, {
       method: 'POST', headers: upstreamAuthHeaders(cfg), body: JSON.stringify(payload), signal: AbortSignal.timeout(8000),
     });
@@ -362,6 +415,81 @@ async function probeWireModel(wireId, cfg) {
     return 'transient'; // 5xx: never remove a model over a transient error
   } catch {
     return 'transient'; // network/timeout: unknown, not proof of absence
+  }
+}
+
+// Pick the representative upstream wire model id for a catalog spec (prefers 'medium' or first supported effort).
+function representativeWireIdForSpec(spec, cfg) {
+  if (spec.bare) return spec.id;
+  const eff = (Array.isArray(spec.efforts) && spec.efforts.includes('medium'))
+    ? 'medium'
+    : (spec.efforts?.[0] || 'medium');
+  if (spec.wirePrefix && spec.wireSuffix) return `${spec.wirePrefix}-${eff}${spec.wireSuffix}`;
+  if (cfg.useEffortSuffix || spec.forceSuffix) return `${spec.id}-${eff}`;
+  return spec.id;
+}
+
+// Live model health check: sends "hi" and asks for an ultra-short reply to confirm the model actually works.
+async function testModelWithHi(spec, cfg) {
+  const wireId = representativeWireIdForSpec(spec, cfg);
+  const t0 = Date.now();
+  const testedAt = new Date().toISOString();
+  try {
+    const endpoint = cfg.baseUrl + (cfg.isRelay ? '/v1/messages?beta=true' : '/v1/messages');
+    const payload = {
+      model: wireId,
+      max_tokens: 16,
+      stream: false,
+      system: cfg.isRelay
+        ? [
+            { type: 'text', text: "You are a Claude agent, built on Anthropic's Claude Agent SDK." },
+            { type: 'text', text: 'Reply with one ultra-short word only, such as "hi" or "ok".' },
+          ]
+        : 'Reply with one ultra-short word only, such as "hi" or "ok".',
+      messages: [{ role: 'user', content: 'hi' }],
+    };
+    const r = await fetch(endpoint, {
+      method: 'POST',
+      headers: upstreamAuthHeaders(cfg),
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(12000),
+    });
+    const ms = Date.now() - t0;
+    const rawText = (await r.text().catch(() => '')).trim();
+    if (!r.ok) {
+      let errMsg = rawText.slice(0, 160) || `HTTP ${r.status}`;
+      try {
+        const j = JSON.parse(rawText);
+        errMsg = j?.error?.message || j?.message || errMsg;
+      } catch {}
+      const status = (r.status === 401 || r.status === 403) ? 'auth' : 'failed';
+      return { id: spec.id, name: spec.name, wireId, ok: false, status, httpStatus: r.status, ms, reply: '', error: String(errMsg).slice(0, 140), testedAt };
+    }
+    let reply = '';
+    try {
+      const j = JSON.parse(rawText);
+      if (Array.isArray(j?.content)) {
+        reply = j.content.filter((b) => b?.type === 'text' && b.text).map((b) => b.text).join(' ').trim();
+      } else if (typeof j?.choices?.[0]?.message?.content === 'string') {
+        reply = j.choices[0].message.content.trim();
+      }
+    } catch {
+      // Fallback for relays that always respond in SSE even when stream: false
+      for (const line of rawText.split('\n')) {
+        if (!line.startsWith('data:')) continue;
+        try {
+          const ev = JSON.parse(line.slice(5).trim());
+          if (ev?.delta?.type === 'text_delta' && typeof ev.delta.text === 'string') reply += ev.delta.text;
+        } catch {}
+      }
+      reply = reply.trim();
+    }
+    reply = reply.replace(/\s+/g, ' ').slice(0, 40);
+    return { id: spec.id, name: spec.name, wireId, ok: true, status: 'ok', httpStatus: r.status, ms, reply: reply || 'ok', error: null, testedAt };
+  } catch (e) {
+    const ms = Date.now() - t0;
+    const msg = e?.name === 'TimeoutError' ? 'Timeout (12s)' : String(e?.message || e).slice(0, 120);
+    return { id: spec.id, name: spec.name, wireId, ok: false, status: 'failed', httpStatus: 0, ms, reply: '', error: msg, testedAt };
   }
 }
 
@@ -406,7 +534,8 @@ function probeCandidates(cfg, prevIds) {
 
 // Derive the effective catalog: static specs confirmed present upstream, plus generated
 // overflow entries for upstream models the static catalog doesn't know about.
-function computeCatalogSpecs(cfg) {
+// When live "hi" test results exist (with >= 1 passing model), failed models are hidden unless includeFailed=true.
+function computeCatalogSpecs(cfg, { includeFailed = false } = {}) {
   const statics = MODEL_SPECS.filter((s) => cfg.unified || !s.unifiedOnly);
   const useIds = discovery.ids && discovery.baseUrl === cfg.baseUrl ? discovery.ids : null;
   if (!useIds) return { list: statics, dynamic: [], discovered: false };
@@ -450,13 +579,20 @@ function computeCatalogSpecs(cfg) {
       dynamic: true,
     });
   });
-  return { list: [...specs, ...dynamic], dynamic, discovered: true };
+  let all = [...specs, ...dynamic];
+  if (!includeFailed && discovery.testResults && discovery.baseUrl === cfg.baseUrl) {
+    const hasAnyPass = all.some((s) => discovery.testResults[s.id]?.ok === true);
+    if (hasAnyPass) {
+      all = all.filter((s) => discovery.testResults[s.id]?.ok !== false);
+    }
+  }
+  return { list: all, dynamic, discovered: true };
 }
 
 // Static spec first, then dynamically generated ones.
 function specById(id, cfg = getConfig()) {
   if (SPEC_BY_ID.has(id)) return SPEC_BY_ID.get(id);
-  return computeCatalogSpecs(cfg).dynamic.find((s) => s.id === id) || null;
+  return computeCatalogSpecs(cfg, { includeFailed: true }).dynamic.find((s) => s.id === id) || null;
 }
 
 let probingNow = false;
@@ -465,7 +601,7 @@ let lastFingerprint = '';
 const probeFingerprint = (cfg) =>
   `${cfg.baseUrl}|${crypto.createHash('sha1').update(cfg.token || '').digest('hex').slice(0, 8)}|${cfg.unified}`;
 
-export async function refreshModelCatalog() {
+export async function refreshModelCatalog({ testAll = false } = {}) {
   if (probingNow) return getModelDiscovery();
   probingNow = true;
   lastProbeAttempt = Date.now();
@@ -474,12 +610,17 @@ export async function refreshModelCatalog() {
   discovery.status = 'probing';
   try {
     let ids = null;
+    let billing = null;
     let source = null;
     let authFailed = false;
     let inconclusive = false;
     try {
-      ids = await fetchListingIds(cfg);
-      if (ids && ids.length) source = 'listing';
+      const listed = await fetchListingIds(cfg);
+      if (listed && listed.ids && listed.ids.length) {
+        ids = listed.ids;
+        billing = listed.billing;
+        source = 'listing';
+      }
     } catch (e) {
       if (e?.message === 'auth') authFailed = true;
     }
@@ -500,13 +641,11 @@ export async function refreshModelCatalog() {
       if (auth) {
         authFailed = true;
       } else if (!Object.values(results).some((r) => r === 'available')) {
-        // Every probe was inconclusive (transient/network) or rejected: the probe tells us
-        // nothing reliable, so keep the previous/static catalog instead of trusting it.
         discovery.perModel = results;
         inconclusive = true;
       } else if (Object.keys(results).length || !candidates.length) {
         discovery.perModel = results;
-        ids = candidates.filter((w) => results[w] !== 'unavailable'); // transient stays: never remove on a flaky network
+        ids = candidates.filter((w) => results[w] !== 'unavailable');
         source = 'probe';
       }
     }
@@ -514,15 +653,46 @@ export async function refreshModelCatalog() {
       discovery.error = 'Upstream authentication failed while discovering models';
       discovery.status = discovery.ids ? 'ready' : 'error';
     } else if (source) {
+      if (discovery.baseUrl !== cfg.baseUrl) {
+        discovery.testResults = {};
+        discovery.billing = {};
+      }
       discovery.ids = ids;
+      if (billing && Object.keys(billing).length) discovery.billing = billing;
       discovery.baseUrl = cfg.baseUrl;
       discovery.source = source;
       discovery.cached = false;
       discovery.updatedAt = new Date().toISOString();
       discovery.error = null;
+
+      // Live "hi" verification for every model in the catalog when requested (e.g. Refresh models button)
+      if (testAll) {
+        const specsToTest = computeCatalogSpecs(cfg, { includeFailed: true }).list;
+        const freshTests = {};
+        const freshPerModel = {};
+        let idx = 0;
+        let authHit = false;
+        const worker = async () => {
+          while (idx < specsToTest.length && !authHit) {
+            const spec = specsToTest[idx++];
+            const res = await testModelWithHi(spec, cfg);
+            freshTests[spec.id] = res;
+            freshPerModel[res.wireId] = res.ok ? 'available' : 'unavailable';
+            if (res.status === 'auth') authHit = true;
+          }
+        };
+        await Promise.all(Array.from({ length: Math.min(5, specsToTest.length) }, worker));
+        discovery.testResults = freshTests;
+        discovery.perModel = freshPerModel;
+        discovery.updatedAt = new Date().toISOString();
+        const passed = Object.values(freshTests).filter((x) => x.ok).length;
+        if (authHit) discovery.error = 'Upstream authentication failed during model test';
+        console.log(`[models] live hi-test complete: ${passed}/${specsToTest.length} models working`);
+      } else {
+        console.log(`[models] discovered ${ids.length} upstream wire id(s) via ${source}`);
+      }
       discovery.status = 'ready';
       saveProbeCache();
-      console.log(`[models] discovered ${ids.length} upstream wire id(s) via ${source}`);
     } else {
       discovery.error = inconclusive
         ? 'All model probes were inconclusive (network or upstream error)'
@@ -536,6 +706,20 @@ export async function refreshModelCatalog() {
     probingNow = false;
   }
   return getModelDiscovery();
+}
+
+export async function testSingleModel(modelId) {
+  const cfg = getConfig();
+  const spec = specById(modelId, cfg);
+  if (!spec) throw new Error('Model not found: ' + modelId);
+  const res = await testModelWithHi(spec, cfg);
+  if (discovery.baseUrl !== cfg.baseUrl) discovery.testResults = {};
+  discovery.baseUrl = cfg.baseUrl;
+  discovery.testResults[spec.id] = res;
+  discovery.perModel[res.wireId] = res.ok ? 'available' : 'unavailable';
+  discovery.updatedAt = new Date().toISOString();
+  saveProbeCache();
+  return res;
 }
 
 // Kick a background probe on first use, hourly, or when the endpoint/token changes.
@@ -559,7 +743,19 @@ export function startModelDiscovery() {
 export function getModelDiscovery() {
   const cfg = getConfig();
   const cat = computeCatalogSpecs(cfg);
+  const allCat = computeCatalogSpecs(cfg, { includeFailed: true });
   const usable = Boolean(discovery.ids && discovery.baseUrl === cfg.baseUrl);
+  const testMap = discovery.baseUrl === cfg.baseUrl ? (discovery.testResults || {}) : {};
+  const testList = allCat.list.map((s) => {
+    const r = testMap[s.id];
+    const bill = billingForSpec(s, cfg);
+    return r
+      ? { ...r, billing: bill }
+      : { id: s.id, name: s.name, wireId: representativeWireIdForSpec(s, cfg), ok: null, status: 'untested', httpStatus: 0, ms: null, reply: '', error: null, testedAt: null, billing: bill };
+  });
+  const testedCount = testList.filter((x) => x.ok !== null).length;
+  const passedCount = testList.filter((x) => x.ok === true).length;
+  const failedCount = testList.filter((x) => x.ok === false).length;
   return {
     status: discovery.status,
     probing: probingNow,
@@ -568,7 +764,12 @@ export function getModelDiscovery() {
     error: discovery.error,
     baseUrl: cfg.baseUrl,
     modelCount: cat.list.length,
+    totalDiscovered: allCat.list.length,
     dynamicCount: cat.dynamic.length,
+    testedCount,
+    passedCount,
+    failedCount,
+    testList,
     perModel: discovery.perModel,
   };
 }
@@ -1294,6 +1495,7 @@ const convSummary = (c) => ({
   uuid: c.uuid, name: c.name, summary: '', model: parseModelString(c.model).baseId, created_at: c.created_at, updated_at: c.updated_at,
   settings: c.settings || {}, is_starred: !!c.is_starred, is_archived: !!c.is_archived, is_temporary: false,
   project_uuid: c.project_uuid || null, current_leaf_message_uuid: c.leaf ?? null,
+  code_workspace: c.code_workspace || null,
 });
 const msgOut = (m, i) => {
   const content = Array.isArray(m.content) && m.content.length
@@ -1308,6 +1510,94 @@ const msgOut = (m, i) => {
   };
 };
 const convFull = (c) => ({ ...convSummary(c), chat_messages: c.messages.map(msgOut) });
+
+// ---- folder-scoped Code sessions helpers (shared with local.mjs) ----------
+function normalizeWsKey(p) {
+  const s = String(p || '').trim();
+  if (!s) return '';
+  try { return fs.realpathSync(path.resolve(s)); } catch { return path.resolve(s); }
+}
+
+const sessionItemOut = (c) => ({
+  uuid: c.uuid,
+  name: c.name || (c.messages.find((m) => m.sender === 'human')?.text || '').replace(/\s+/g, ' ').slice(0, 60) || 'New session',
+  is_starred: !!c.is_starred,
+  created_at: c.created_at,
+  updated_at: c.updated_at,
+  message_count: c.messages.length,
+  code_workspace: c.code_workspace,
+});
+
+const sortSessions = (a, b) => {
+  if (Boolean(a.is_starred) !== Boolean(b.is_starred)) return a.is_starred ? -1 : 1;
+  return (b.updated_at || '').localeCompare(a.updated_at || '');
+};
+
+export function listFolderSessions(workspacePath) {
+  const key = normalizeWsKey(workspacePath);
+  if (!key) return [];
+  return [...convs.values()]
+    .filter((c) => c.code_workspace && !c.is_archived && c.messages.length > 0 && normalizeWsKey(c.code_workspace) === key)
+    .sort(sortSessions)
+    .map(sessionItemOut);
+}
+
+export function listAllFolderSessions() {
+  const grouped = {};
+  for (const c of convs.values()) {
+    if (!c.code_workspace || c.is_archived || !c.messages.length) continue;
+    const key = normalizeWsKey(c.code_workspace);
+    (grouped[key] ??= []).push(c);
+  }
+  const out = {};
+  for (const [k, list] of Object.entries(grouped)) {
+    out[k] = list.sort(sortSessions).map(sessionItemOut);
+  }
+  return out;
+}
+
+export function getFolderSessionCounts() {
+  const counts = {};
+  for (const c of convs.values()) {
+    if (!c.code_workspace || c.is_archived || !c.messages.length) continue;
+    const key = normalizeWsKey(c.code_workspace);
+    counts[key] = (counts[key] || 0) + 1;
+  }
+  return counts;
+}
+
+export function getConversationInfo(convId) {
+  const c = convs.get(convId);
+  if (!c) return null;
+  return {
+    uuid: c.uuid,
+    name: c.name || '',
+    is_starred: !!c.is_starred,
+    code_workspace: c.code_workspace || null,
+    message_count: c.messages.length,
+  };
+}
+
+export function updateFolderSession(convId, patch = {}) {
+  const c = convs.get(convId);
+  if (!c) return null;
+  if (typeof patch.name === 'string') {
+    const trimmed = patch.name.trim().slice(0, 120);
+    if (trimmed) c.name = trimmed;
+  }
+  if (typeof patch.is_starred === 'boolean') {
+    c.is_starred = patch.is_starred;
+  }
+  save();
+  return sessionItemOut(c);
+}
+
+export function deleteFolderSession(convId) {
+  if (!convs.has(convId)) return false;
+  convs.delete(convId);
+  save();
+  return true;
+}
 
 const historyTo = (c, leaf) => {
   const byId = new Map(c.messages.map((x) => [x.uuid, x]));
@@ -1438,15 +1728,18 @@ let codeAgentBridge = null;
 export function registerCodeAgentBridge(bridge) { codeAgentBridge = bridge; }
 
 async function buildSystemPrompt(cfg, { hasArtifacts, hasWebSearch, project, codeWorkspace }) {
+  const planInfo = getPlanInfo();
   const persona = [
     codeWorkspace
-      ? `You are Claude in Code Mode (local agentic coding assistant inside a desktop app). Active workspace: ${codeWorkspace} (platform: ${process.platform}).`
+      ? `You are Claude in Work Mode (local agentic workspace assistant inside a desktop app). Active workspace: ${codeWorkspace} (platform: ${process.platform}).`
       : 'You are Claude, an AI assistant chatting with the user in a web chat app. Answer directly and conversationally; do not mention being an agent or an SDK.',
     `Today's date is ${new Date().toISOString().slice(0, 10)}.`,
   ];
   if (codeWorkspace) {
     persona.push(
-      'You have local coding tools scoped to the workspace: `read`, `list_dir`, `glob`, `grep`, `create_file`, `str_replace`, `bash`, and `todo_write`. ' +
+      'You have local workspace tools scoped to the active folder: `read`, `list_dir`, `glob`, `grep`, `create_file`, `str_replace`, `bash`, `todo_write`, and `spawn_subagent`. ' +
+      `You can summon sub-agents with \`spawn_subagent\` to work on focused subtasks in parallel. Current user plan: ${planInfo.plan === 'paid' ? 'Paid (Pro)' : 'Free'} — maximum ${planInfo.maxSubagents} sub-agents per request (Free allows up to 2; Paid allows up to 5). ` +
+      `When the user asks to summon sub-agents or parallelize work, call \`spawn_subagent\` multiple times in the same turn (up to ${planInfo.maxSubagents}). If the user asks for more than ${planInfo.maxSubagents}, spawn at most ${planInfo.maxSubagents} and briefly note the ${planInfo.plan === 'paid' ? 'Paid (5)' : 'Free (2, upgrade to Paid for up to 5)'} limit. ` +
       'Explore before editing, make focused changes, and verify them with tests/commands when helpful. ' +
       'File tools only work inside the workspace. If the user declines an approval prompt, adapt instead of retrying the same call.'
     );
@@ -1527,6 +1820,10 @@ async function runCompletion(req, res, convId, isRetry = false) {
       return json(res, 400, { type: 'error', error: { type: 'invalid_request_error', message: e.message } });
     }
     codeAutoRun = req.headers['x-code-autorun'] === '1';
+    if (codeWorkspace && c.code_workspace !== codeWorkspace) {
+      c.code_workspace = codeWorkspace;
+      save();
+    }
   }
 
   let userMsg = null;
@@ -1603,6 +1900,100 @@ async function runCompletion(req, res, convId, isRetry = false) {
   activeStreams.set(convId, ac);
   req.on('close', () => { if (!res.writableEnded) ac.abort(); });
 
+  // ---- Work Mode: powered by the official @anthropic-ai/claude-agent-sdk ----
+  if (codeWorkspace && codeAgentBridge?.runSdkTurn) {
+    const flattenMsgText = (m) => {
+      if (!m) return '';
+      if (typeof m.content === 'string') return m.content;
+      if (Array.isArray(m.content)) {
+        return m.content.map((b) => (b?.type === 'text' ? b.text : `[${b?.type || 'attachment'}]`)).join('\n\n');
+      }
+      return '';
+    };
+    const latestUserPrompt = flattenMsgText(upstreamMessages[upstreamMessages.length - 1]) || String(body.prompt ?? '');
+    const canResume = !isRetry && Boolean(c.sdk_session_id);
+    let sdkPrompt = latestUserPrompt;
+    if (!canResume && upstreamMessages.length > 1) {
+      const prior = upstreamMessages
+        .slice(0, -1)
+        .slice(-8)
+        .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${flattenMsgText(m).slice(0, 1500)}`)
+        .join('\n\n');
+      sdkPrompt = `<prior_conversation>\n${prior}\n</prior_conversation>\n\nCurrent user request:\n${latestUserPrompt}`;
+    }
+
+    // Commit user turn & save immediately so the sidebar folder tree shows the session right away
+    if (userMsg) c.messages.push(userMsg);
+    if (!c.name && userMsg) c.name = userMsg.text.replace(/\s+/g, ' ').slice(0, 60) || (userMsg.files_v2?.[0]?.file_name || 'New session');
+    c.updated_at = iso();
+    save();
+
+    const asstId = body.turn_message_uuids?.assistant_message_uuid || uuid();
+    const created = iso();
+
+    res.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache',
+      connection: 'keep-alive',
+      'x-accel-buffering': 'no',
+    });
+    sse(res, 'message_start', {
+      type: 'message_start',
+      message: {
+        id: 'chatcompl_' + asstId,
+        type: 'message',
+        role: 'assistant',
+        model: resolved.uiModel,
+        parent_uuid: parentForAsst,
+        uuid: asstId,
+        content: [],
+        stop_reason: null,
+        stop_sequence: null,
+      },
+    });
+
+    console.log(`[work:claude-sdk] conv=${convId.slice(0, 8)} ws=${path.basename(codeWorkspace)} model=${resolved.wireModel} resume=${canResume ? 'yes' : 'no'} plan=${getPlanInfo().plan}`);
+    let allSavedBlocks = [];
+    let finalStop = 'end_turn';
+    try {
+      const sdkRes = await codeAgentBridge.runSdkTurn({
+        convId,
+        prompt: sdkPrompt,
+        workspace: codeWorkspace,
+        model: resolved.wireModel,
+        cfg,
+        planInfo: getPlanInfo(),
+        autoRun: codeAutoRun,
+        resumeSessionId: canResume ? c.sdk_session_id : null,
+        customAppend: customizePromptSection(),
+        abortController: ac,
+        sse,
+        res,
+      });
+      allSavedBlocks = sdkRes.allSavedBlocks || [];
+      finalStop = sdkRes.finalStop || 'end_turn';
+      if (sdkRes.sessionId) c.sdk_session_id = sdkRes.sessionId;
+    } catch (e) {
+      if (!ac.signal.aborted) {
+        console.error('[work:claude-sdk]', e);
+        sse(res, 'error', { type: 'error', error: { type: 'api_error', message: String(e?.message || e) } });
+      }
+    } finally {
+      if (activeStreams.get(convId) === ac) activeStreams.delete(convId);
+    }
+
+    sse(res, 'message_delta', { type: 'message_delta', delta: { stop_reason: finalStop, stop_sequence: null } });
+    sse(res, 'message_stop', { type: 'message_stop' });
+    if (!res.writableEnded) res.end();
+
+    const fullText = allSavedBlocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+    c.messages.push({ uuid: asstId, sender: 'assistant', text: fullText, content: allSavedBlocks, parent: parentForAsst, created_at: created });
+    c.leaf = asstId;
+    c.updated_at = iso();
+    save();
+    return;
+  }
+
   const callUpstream = async () => {
     const payload = {
       model: resolved.wireModel,
@@ -1665,6 +2056,8 @@ async function runCompletion(req, res, convId, isRetry = false) {
 
   const MAX_TOOL_TURNS = codeWorkspace ? 30 : 6;
   let turnAutoApprove = codeAutoRun;
+  const turnRunId = uuid();
+  let subagentsSpawned = 0;
   let currentUpstream = firstUpstream;
 
   try {
@@ -1816,6 +2209,42 @@ async function runCompletion(req, res, convId, isRetry = false) {
       upstreamMessages.push({ role: 'assistant', content: upstreamAsstBlocks });
       const upstreamToolResults = [];
 
+      // Launch spawn_subagent calls in parallel (enforcing plan quota synchronously before launch)
+      const subagentPromises = new Map();
+      const planInfo = getPlanInfo();
+      if (codeWorkspace && codeAgentBridge?.runSubagent) {
+        for (const tc of toolCalls) {
+          if (tc.block.name !== 'spawn_subagent') continue;
+          const { id: toolUseId, input } = tc.block;
+          if (subagentsSpawned >= planInfo.maxSubagents) {
+            const msg = planInfo.plan === 'free'
+              ? `Sub-agent limit reached (${planInfo.maxSubagents}/${planInfo.maxSubagents}). Free users can summon up to 2 sub-agents; switch to Paid plan for up to 5.`
+              : `Sub-agent limit reached (${planInfo.maxSubagents}/${planInfo.maxSubagents}). Paid users can summon up to 5 sub-agents per request.`;
+            subagentPromises.set(toolUseId, Promise.resolve({ isError: true, text: msg }));
+          } else {
+            subagentsSpawned += 1;
+            const slotIdx = subagentsSpawned;
+            const p = codeAgentBridge
+              .runSubagent({
+                convId,
+                turnRunId,
+                slotIdx,
+                maxSlots: planInfo.maxSubagents,
+                name: input?.name || `Sub-agent ${slotIdx}`,
+                task: input?.task || '',
+                readOnly: input?.read_only !== false,
+                workspace: codeWorkspace,
+                model: resolved.uiModel,
+                autoRun: turnAutoApprove,
+                signal: ac.signal,
+              })
+              .then((text) => ({ isError: false, text }))
+              .catch((e) => ({ isError: true, text: `Sub-agent error: ${String(e?.message || e)}` }));
+            subagentPromises.set(toolUseId, p);
+          }
+        }
+      }
+
       for (const tc of toolCalls) {
         const { id: toolUseId, name, input } = tc.block;
         const tsStart = iso();
@@ -1824,7 +2253,12 @@ async function runCompletion(req, res, convId, isRetry = false) {
         let isError = false;
 
         try {
-          if (name === 'artifacts') {
+          if (name === 'spawn_subagent' && subagentPromises.has(toolUseId)) {
+            const subRes = await subagentPromises.get(toolUseId);
+            isError = Boolean(subRes.isError);
+            uiContent = [{ type: 'text', text: subRes.text }];
+            upstreamResultText = subRes.text;
+          } else if (name === 'artifacts') {
             uiContent = [{ type: 'text', text: 'OK' }];
             upstreamResultText = `Artifact "${input?.title || input?.id || ''}" (${input?.command || 'create'}) rendered in the user's preview panel. Provide a brief concluding message without repeating the code.`;
           } else if (name === 'web_search') {
@@ -2191,18 +2625,33 @@ export async function handle(req, res, url) {
     const b = (await readBody(req)) || {};
     const id = b.uuid || uuid();
     const resolved = resolveUpstreamModel(b.model, null, getConfig());
-    const c = { uuid: id, name: b.name || '', model: resolved.uiModel, project_uuid: b.project_uuid || null, settings: b.settings || {}, created_at: iso(), updated_at: iso(), messages: [], leaf: null };
+    let codeWorkspace = null;
+    if (req.headers['x-code-mode'] === '1' && req.headers['x-local-app'] === '1' && codeAgentBridge) {
+      let rawWs = '';
+      try { rawWs = decodeURIComponent(String(req.headers['x-code-workspace'] || '')); } catch {}
+      try { codeWorkspace = codeAgentBridge.validateWorkspace(rawWs); } catch {}
+    }
+    const c = { uuid: id, name: b.name || '', model: resolved.uiModel, project_uuid: b.project_uuid || null, code_workspace: codeWorkspace, settings: b.settings || {}, created_at: iso(), updated_at: iso(), messages: [], leaf: null };
     convs.set(id, c); save();
     return json(res, 201, convSummary(c)), true;
   }
   if (m === 'GET' && /\/chat_conversations_v2$/.test(p)) {
     const starred = url.searchParams.get('starred') === 'true';
     const archived = url.searchParams.get('archived') === 'true';
+    const includeCode = url.searchParams.get('include_code') === 'true';
+    const filterWs = url.searchParams.get('code_workspace') || '';
     const q = (url.searchParams.get('searchQuery') || url.searchParams.get('search_query') || '').trim().toLowerCase();
     const offset = Number(url.searchParams.get('offset') || 0);
     const limit = Number(url.searchParams.get('limit') || 30);
     const all = [...convs.values()]
-      .filter((c) => c.messages.length && (archived ? !!c.is_archived : !c.is_archived) && (!starred || c.is_starred))
+      .filter((c) => {
+        if (!c.messages.length) return false;
+        if (archived ? !c.is_archived : !!c.is_archived) return false;
+        if (starred && !c.is_starred) return false;
+        if (filterWs) return c.code_workspace && normalizeWsKey(c.code_workspace) === normalizeWsKey(filterWs);
+        if (!includeCode && c.code_workspace) return false;
+        return true;
+      })
       .filter((c) => !q || (c.name || '').toLowerCase().includes(q) || c.messages.some((msg) => (msg.text || '').toLowerCase().includes(q)))
       .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
       .map(convSummary);

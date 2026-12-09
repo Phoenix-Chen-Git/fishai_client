@@ -1,0 +1,324 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Usage &amp; Balance · Fish AI</title>
+<link rel="stylesheet" href="/_local/common.css"><script src="/_local/common.js"></script>
+<style>
+  body{padding:20px 24px 28px;overflow:auto}
+  .top{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+  .top h1{display:flex;align-items:center;gap:9px;margin:0;font-size:20px}
+  .top-r{display:flex;align-items:center;gap:8px}
+  .seg{display:inline-flex;padding:2px;border-radius:9px;border:1px solid var(--line);background:rgba(128,128,128,.06)}
+  .seg button{border:0;background:transparent;padding:4px 10px;border-radius:7px;font-size:12px;font-weight:530;cursor:pointer;color:inherit;opacity:.7}
+  .seg button.on{background:#2563eb;color:#fff;opacity:1}
+  .x{font-size:20px;line-height:1;padding:2px 9px}
+  section.card{margin-bottom:14px}
+  .sec-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+  .sec-head h2{margin:0;font-size:15px}
+  .hero{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:12px}
+  .big{font-size:30px;font-weight:650;letter-spacing:-.02em;line-height:1.15;font-variant-numeric:tabular-nums}
+  .pill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:580;background:rgba(37,99,235,.12);color:#2563eb}
+  @media(prefers-color-scheme:dark){.pill{background:rgba(96,165,250,.18);color:#60a5fa}}
+  .pill.warn{background:rgba(220,38,38,.12);color:#b91c1c}
+  @media(prefers-color-scheme:dark){.pill.warn{background:rgba(248,113,113,.16);color:#f87171}}
+  .stats3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+  .stats4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+  @media(max-width:680px){.stats3,.stats4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  .stat{padding:11px 13px;border-radius:10px;border:1px solid var(--line);background:rgba(128,128,128,.04)}
+  .stat .k{font-size:11.5px;opacity:.62;margin-bottom:4px}
+  .stat .v{font-size:17px;font-weight:620;font-variant-numeric:tabular-nums}
+  .stat .sub{font-size:11px;opacity:.58;margin-top:3px;font-variant-numeric:tabular-nums}
+  .bar-wrap{margin-top:10px}
+  .bar-bg{height:7px;border-radius:999px;background:rgba(128,128,128,.16);overflow:hidden}
+  .bar-fill{height:100%;border-radius:999px;background:#2563eb;transition:width .25s ease}
+  .bar-meta{display:flex;justify-content:space-between;font-size:11.5px;opacity:.65;margin-top:5px}
+  .meta-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--line);font-size:12px}
+  .errbox{padding:11px 13px;border-radius:10px;border:1px solid rgba(220,38,38,.3);background:rgba(220,38,38,.06);color:#b91c1c;font-size:13px}
+  @media(prefers-color-scheme:dark){.errbox{color:#f87171;background:rgba(248,113,113,.1)}}
+
+  /* Daily bar chart */
+  .chart{display:flex;align-items:flex-end;gap:8px;height:146px;padding:18px 4px 4px;border-bottom:1px solid var(--line)}
+  .col{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:5px;cursor:default}
+  .col .val{font-size:10.5px;opacity:.68;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .col .bar-track{width:100%;max-width:44px;flex:1;display:flex;align-items:flex-end;justify-content:center}
+  .col .bar{width:100%;border-radius:6px 6px 2px 2px;background:linear-gradient(180deg,#3b82f6,#2563eb);min-height:3px;transition:height .25s ease,opacity .15s ease}
+  .col:hover .bar{opacity:.82}
+  .chart-labels{display:flex;gap:8px;padding:6px 4px 0}
+  .chart-labels span{flex:1;text-align:center;font-size:11px;opacity:.6;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* Model breakdown table */
+  .tbl-wrap{overflow:auto;max-height:300px}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeric:tabular-nums}
+  th{text-align:left;font-size:11px;font-weight:600;opacity:.58;padding:6px 8px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card, #fff)}
+  @media(prefers-color-scheme:dark){th{background:var(--card, #262624)}}
+  td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+  tr:last-child td{border-bottom:0}
+  th.num,td.num{text-align:right;white-space:nowrap}
+  .mname{font-weight:540;font-family:"anthropic-mono",ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+  .mbar-bg{height:4px;border-radius:99px;background:rgba(128,128,128,.14);margin-top:4px;overflow:hidden;width:120px;max-width:100%}
+  .mbar{height:100%;border-radius:99px;background:#2563eb}
+</style></head><body>
+<div class="top">
+  <h1>
+    <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
+    Usage &amp; Balance
+  </h1>
+  <div class="top-r">
+    <div class="seg" id="daySeg">
+      <button type="button" data-days="1">1D</button>
+      <button type="button" data-days="7" class="on">7D</button>
+      <button type="button" data-days="30">30D</button>
+    </div>
+    <button type="button" id="openSettings">API keys</button>
+    <button type="button" class="primary" id="refreshBtn">Refresh</button>
+    <button type="button" class="x" onclick="closeOverlay()" aria-label="Close">×</button>
+  </div>
+</div>
+
+<section class="card" id="balanceCard">
+  <div id="balanceContent" class="muted">Loading balance…</div>
+</section>
+
+<section class="card" id="usageCard">
+  <div class="sec-head">
+    <h2 id="usageTitle">Usage (Last 7 days)</h2>
+    <div class="seg" id="metricSeg">
+      <button type="button" data-metric="cost" class="on">Cost</button>
+      <button type="button" data-metric="tokens">Tokens</button>
+    </div>
+  </div>
+  <div id="usageContent" class="muted">Loading usage…</div>
+</section>
+
+<section class="card" id="modelsCard">
+  <div class="sec-head">
+    <h2>By Model</h2>
+    <span id="modelsMeta" class="muted" style="font-size:12px"></span>
+  </div>
+  <div id="modelsContent" class="muted">Loading model breakdown…</div>
+</section>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let currentDays = 7;
+let chartMetric = 'cost';
+let lastUsageResp = null;
+
+function currencySym(currency = 'USD') {
+  const c = String(currency || 'USD').toUpperCase();
+  return c === 'CNY' ? '¥' : c === 'EUR' ? '€' : '$';
+}
+function fmtMoney(val, currency = 'USD') {
+  if (val === null || val === undefined || Number.isNaN(Number(val))) return '—';
+  const n = Number(val);
+  const sym = currencySym(currency);
+  if (n > 0 && n < 0.01) return '<' + sym + '0.01';
+  return sym + n.toFixed(2);
+}
+function fmtMoneyPrecise(val, currency = 'USD') {
+  if (val === null || val === undefined || Number.isNaN(Number(val))) return '—';
+  const n = Number(val);
+  const sym = currencySym(currency);
+  if (n === 0) return sym + '0.00';
+  if (n < 0.01) return sym + n.toFixed(4);
+  return sym + n.toFixed(2);
+}
+function fmtNum(val) {
+  const n = Number(val || 0);
+  if (n >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+  if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+  if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+  return String(Math.round(n));
+}
+function fmtInt(val) {
+  return Number(val || 0).toLocaleString();
+}
+
+function renderBalance(r) {
+  const updated = r.fetchedAt ? new Date(r.fetchedAt).toLocaleTimeString() : '';
+  if (!r.ok) {
+    $('balanceContent').innerHTML = `
+      <div class="hero">
+        <div><div class="muted" style="font-size:12px;margin-bottom:4px">Balance status</div><div class="big">Unavailable</div></div>
+        <span class="pill warn">${r.status ? 'HTTP ' + esc(r.status) : 'Error'}</span>
+      </div>
+      <div class="errbox">${esc(r.error || 'Could not retrieve balance.')}</div>`;
+    return;
+  }
+  const d = r.data || {};
+  const currency = String(d.currency || 'USD').toUpperCase();
+  const mode = String(d.billing_mode || '').toLowerCase();
+  const isUnlimited = mode === 'unlimited' || (d.balance_usd === null && d.credit_limit_usd === null && mode !== '');
+  const balance = d.balance_usd ?? d.balance ?? null;
+  const limit = d.credit_limit_usd ?? d.credit_limit ?? null;
+  const spent = d.total_spent_usd ?? d.total_spent ?? null;
+
+  let pct = null;
+  if (!isUnlimited && typeof limit === 'number' && limit > 0 && typeof spent === 'number') {
+    pct = Math.max(0, Math.min(100, (spent / limit) * 100));
+  } else if (!isUnlimited && typeof limit === 'number' && limit > 0 && typeof balance === 'number') {
+    pct = Math.max(0, Math.min(100, ((limit - balance) / limit) * 100));
+  }
+
+  const headline = isUnlimited ? '∞ Unlimited' : (balance !== null ? fmtMoney(balance, currency) : 'Active');
+  const badgeText = mode ? mode.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'Active';
+  const barHtml = pct !== null
+    ? `<div class="bar-wrap"><div class="bar-bg"><div class="bar-fill" style="width:${pct.toFixed(1)}%"></div></div><div class="bar-meta"><span>Used ${pct.toFixed(1)}%</span><span>Remaining ${(100 - pct).toFixed(1)}%</span></div></div>`
+    : '';
+
+  $('balanceContent').innerHTML = `
+    <div class="hero">
+      <div><div class="muted" style="font-size:12px;margin-bottom:4px">${isUnlimited ? 'Billing mode' : 'Remaining balance (' + esc(currency) + ')'}</div><div class="big">${esc(headline)}</div></div>
+      <span class="pill">${esc(badgeText)} · ${esc(currency)}</span>
+    </div>
+    ${barHtml}
+    <div class="stats3">
+      <div class="stat"><div class="k">Remaining Balance</div><div class="v">${isUnlimited ? 'Unlimited' : esc(fmtMoney(balance, currency))}</div></div>
+      <div class="stat"><div class="k">Credit Limit</div><div class="v">${isUnlimited ? 'No limit' : esc(fmtMoney(limit, currency))}</div></div>
+      <div class="stat"><div class="k">Total Spent</div><div class="v">${spent !== null ? esc(fmtMoney(spent, currency)) : (isUnlimited ? 'N/A' : '—')}</div></div>
+    </div>
+    <div class="meta-row">
+      <span class="muted">${esc(r.baseUrl || '')}${updated ? ' · updated ' + esc(updated) : ''}</span>
+    </div>`;
+}
+
+function renderUsage(r) {
+  lastUsageResp = r;
+  $('usageTitle').textContent = `Usage (Last ${currentDays} day${currentDays === 1 ? '' : 's'})`;
+  if (!r || !r.ok) {
+    $('usageContent').innerHTML = `<div class="errbox">${esc(r?.error || 'Could not retrieve usage data.')}</div>`;
+    $('modelsContent').innerHTML = '<div class="muted" style="font-size:12.5px">No data available.</div>';
+    $('modelsMeta').textContent = '';
+    return;
+  }
+  const d = r.data || {};
+  const cur = String(d.currency || 'USD').toUpperCase();
+  const t = d.totals || {};
+  const daily = Array.isArray(d.daily) ? [...d.daily].sort((a, b) => String(a.day).localeCompare(String(b.day))) : [];
+  const models = Array.isArray(d.models) ? [...d.models].sort((a, b) => (Number(b.cost_usd || 0) - Number(a.cost_usd || 0)) || (Number(b.requests || 0) - Number(a.requests || 0))) : [];
+
+  const totalTokens = Number(t.input_tokens || 0) + Number(t.output_tokens || 0) + Number(t.cache_read_tokens || 0) + Number(t.cache_write_tokens || 0);
+
+  // Daily bar chart
+  let chartHtml = '<div class="muted" style="font-size:12.5px;padding:12px 0">No daily activity in this window.</div>';
+  if (daily.length) {
+    const vals = daily.map((x) => chartMetric === 'cost'
+      ? Number(x.cost_usd || 0)
+      : (Number(x.input_tokens || 0) + Number(x.output_tokens || 0) + Number(x.cache_read_tokens || 0) + Number(x.cache_write_tokens || 0)));
+    const maxV = Math.max(...vals, 1e-9);
+    const cols = daily.map((x, idx) => {
+      const v = vals[idx];
+      const hPct = Math.max(2, (v / maxV) * 100);
+      const valTxt = chartMetric === 'cost' ? fmtMoney(v, cur) : fmtNum(v);
+      const tip = `${x.day}\nCost: ${fmtMoneyPrecise(x.cost_usd, cur)}\nInput: ${fmtNum(x.input_tokens)} · Output: ${fmtNum(x.output_tokens)}\nCache read: ${fmtNum(x.cache_read_tokens)}`;
+      return `<div class="col" title="${esc(tip)}"><span class="val">${esc(valTxt)}</span><div class="bar-track"><div class="bar" style="height:${hPct.toFixed(1)}%"></div></div></div>`;
+    }).join('');
+    const labels = daily.map((x) => `<span>${esc(String(x.day || '').slice(5))}</span>`).join('');
+    chartHtml = `<div class="chart">${cols}</div><div class="chart-labels">${labels}</div>`;
+  }
+
+  $('usageContent').innerHTML = `
+    <div class="stats4">
+      <div class="stat">
+        <div class="k">Period Cost</div>
+        <div class="v">${esc(fmtMoney(t.cost_usd, cur))}</div>
+        <div class="sub">${t.unpriced_rows ? esc(fmtInt(t.unpriced_rows)) + ' unpriced' : esc(cur)}</div>
+      </div>
+      <div class="stat">
+        <div class="k">Requests</div>
+        <div class="v">${esc(fmtInt(t.requests))}</div>
+        <div class="sub">${esc(fmtInt(t.completed_requests))} completed${t.pending_requests ? ' · ' + esc(fmtInt(t.pending_requests)) + ' pending' : ''}</div>
+      </div>
+      <div class="stat">
+        <div class="k">Input / Output</div>
+        <div class="v">${esc(fmtNum(t.input_tokens))}</div>
+        <div class="sub">Out: ${esc(fmtNum(t.output_tokens))} · Total: ${esc(fmtNum(totalTokens))}</div>
+      </div>
+      <div class="stat">
+        <div class="k">Cache Read</div>
+        <div class="v">${esc(fmtNum(t.cache_read_tokens))}</div>
+        <div class="sub">Write: ${esc(fmtNum(t.cache_write_tokens))}</div>
+      </div>
+    </div>
+    ${chartHtml}
+  `;
+
+  $('modelsMeta').textContent = `${models.length} model${models.length === 1 ? '' : 's'}`;
+  if (!models.length) {
+    $('modelsContent').innerHTML = '<div class="muted" style="font-size:12.5px">No model usage in this window.</div>';
+    return;
+  }
+  const maxCost = Math.max(...models.map((m) => Number(m.cost_usd || 0)), 1e-9);
+  const rows = models.map((m) => {
+    const cost = Number(m.cost_usd || 0);
+    const wPct = Math.max(cost > 0 ? 3 : 0, (cost / maxCost) * 100);
+    return `<tr>
+      <td>
+        <div class="mname">${esc(m.model)}</div>
+        <div class="mbar-bg"><div class="mbar" style="width:${wPct.toFixed(1)}%"></div></div>
+      </td>
+      <td class="num">${esc(fmtInt(m.requests))}</td>
+      <td class="num">${esc(fmtNum(m.input_tokens))}</td>
+      <td class="num">${esc(fmtNum(m.output_tokens))}</td>
+      <td class="num">${esc(fmtNum(m.cache_read_tokens))}</td>
+      <td class="num" style="font-weight:580">${esc(fmtMoneyPrecise(cost, cur))}</td>
+    </tr>`;
+  }).join('');
+
+  $('modelsContent').innerHTML = `
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Model</th>
+            <th class="num">Requests</th>
+            <th class="num">Input</th>
+            <th class="num">Output</th>
+            <th class="num">Cache Read</th>
+            <th class="num">Cost</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+    </div>`;
+}
+
+async function loadAll() {
+  const btn = $('refreshBtn');
+  btn.disabled = true;
+  btn.textContent = 'Refreshing…';
+  try {
+    const [bal, use] = await Promise.all([
+      api('/usage/balance'),
+      api('/usage/summary?days=' + encodeURIComponent(currentDays)),
+    ]);
+    renderBalance(bal);
+    renderUsage(use);
+    try { window.parent?.postMessage({ type: 'usage-updated', payload: bal }, '*'); } catch {}
+  } catch (e) {
+    toast(e.message || 'Refresh failed');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Refresh';
+  }
+}
+
+$('refreshBtn').onclick = loadAll;
+$('openSettings').onclick = () => { location.href = '/_local/settings.html'; };
+$('daySeg').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-days]');
+  if (!b) return;
+  const d = Number(b.dataset.days);
+  if (d === currentDays) return;
+  currentDays = d;
+  $('daySeg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', Number(x.dataset.days) === d));
+  loadAll();
+});
+$('metricSeg').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-metric]');
+  if (!b) return;
+  chartMetric = b.dataset.metric;
+  $('metricSeg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.metric === chartMetric));
+  if (lastUsageResp) renderUsage(lastUsageResp);
+});
+
+loadAll();
+</script>
+</body></html>

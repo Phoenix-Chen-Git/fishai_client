@@ -1,13 +1,24 @@
 // Client-side bridge injected into the captured claude.ai shell:
 // 1. Settings overlay, Get help -> author email, Tutorials customer guide
-// 2. Unified Chat + Work Mode (manual toggle via the sidebar Chat | Code pills)
-//    - Floating Work bar (project switcher, project manager, auto-run toggle, exit)
-//    - Injects x-code-mode headers ONLY when Work Mode is manually enabled
+// 2. Unified Chat + Code Mode (tab toggle via the sidebar Chat | Code pills)
+//    - Looks just like Chat, with an integrated Folder selector inside the composer bar (no floating capsule)
+//    - Selecting a folder records & scopes Code sessions in the sidebar to that specific folder
+//    - Injects x-code-mode headers ONLY when Code Mode is active with a selected folder
 //    - Live Allow / Allow-all / Deny approval cards for create_file / str_replace / bash
-// 3. Sidebar Design entry + live bouncing Claude Sparkle indicator for background Design jobs
+// 3. Sidebar Design entry + live swimming Blue Fish indicator for background Design jobs
 (() => {
-  const SPARK_PATH = 'm19.6 66.5 19.7-11 .3-1-.3-.5h-1l-3.3-.2-11.2-.3L14 53l-9.5-.5-2.4-.5L0 49l.2-1.5 2-1.3 2.9.2 6.3.5 9.5.6 6.9.4L38 49.1h1.6l.2-.7-.5-.4-.4-.4L29 41l-10.6-7-5.6-4.1-3-2-1.5-2-.6-4.2 2.7-3 3.7.3.9.2 3.7 2.9 8 6.1L37 36l1.5 1.2.6-.4.1-.3-.7-1.1L33 25l-6-10.4-2.7-4.3-.7-2.6c-.3-1-.4-2-.4-3l3-4.2L28 0l4.2.6L33.8 2l2.6 6 4.1 9.3L47 29.9l2 3.8 1 3.4.3 1h.7v-.5l.5-7.2 1-8.7 1-11.2.3-3.2 1.6-3.8 3-2L61 2.6l2 2.9-.3 1.8-1.1 7.7L59 27.1l-1.5 8.2h.9l1-1.1 4.1-5.4 6.9-8.6 3-3.5L77 13l2.3-1.8h4.3l3.1 4.7-1.4 4.9-4.4 5.6-3.7 4.7-5.3 7.1-3.2 5.7.3.4h.7l12-2.6 6.4-1.1 7.6-1.3 3.5 1.6.4 1.6-1.4 3.4-8.2 2-9.6 2-14.3 3.3-.2.1.2.3 6.4.6 2.8.2h6.8l12.6 1 3.3 2 1.9 2.7-.3 2-5.1 2.6-6.8-1.6-16-3.8-5.4-1.3h-.8v.4l4.6 4.5 8.3 7.5L89 80.1l.5 2.4-1.3 2-1.4-.2-9.2-7-3.6-3-8-6.8h-.5v.7l1.8 2.7 9.8 14.7.5 4.5-.7 1.4-2.6 1-2.7-.6-5.8-8-6-9-4.7-8.2-.5.4-2.9 30.2-1.3 1.5-3 1.2-2.5-2-1.4-3 1.4-6.2 1.6-8 1.3-6.4 1.2-7.9.7-2.6v-.2H49L43 72l-9 12.3-7.2 7.6-1.7.7-3-1.5.3-2.8L24 86l10-12.8 6-7.9 4-4.6-.1-.5h-.3L17.2 77.4l-4.7.6-2-2 .2-3 1-1 8-5.5Z';
   const PALETTE_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block"><circle cx="13.5" cy="6.5" r=".9" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".9" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".9" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".9" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6 0-5-4.5-8.6-10-8.6Z"/></svg>';
+  const USAGE_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>';
+  const FOLDER_SVG = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex:none"><path d="M1.75 4.25A1.5 1.5 0 0 1 3.25 2.75h2.7a1.5 1.5 0 0 1 1.12.5l.86.98a.75.75 0 0 0 .56.25h4.26a1.5 1.5 0 0 1 1.5 1.5v5.77a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5V4.25Z"/></svg>';
+  const CHEV_SVG = '<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex:none;opacity:.65"><path d="M3 4.5 6 7.5 9 4.5"/></svg>';
+  const CHEV_RIGHT_SVG = '<svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex:none"><path d="M4.5 2.75 7.75 6 4.5 9.25"/></svg>';
+  const PLUS_SVG = '<svg viewBox="0 0 14 14" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" style="display:block"><path d="M7 2.5v9M2.5 7h9"/></svg>';
+  const STAR_OUTLINE_SVG = '<svg viewBox="0 0 16 16" width="12.5" height="12.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" style="display:block"><path d="m8 1.9 1.85 3.75 4.15.6-3 2.93.71 4.13L8 11.35l-3.71 1.96.71-4.13-3-2.93 4.15-.6L8 1.9Z"/></svg>';
+  const STAR_FILLED_SVG = '<svg viewBox="0 0 16 16" width="12.5" height="12.5" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" style="display:block"><path d="m8 1.9 1.85 3.75 4.15.6-3 2.93.71 4.13L8 11.35l-3.71 1.96.71-4.13-3-2.93 4.15-.6L8 1.9Z"/></svg>';
+  const PENCIL_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M11.3 2.3a1.6 1.6 0 0 1 2.26 2.26L5.5 12.62 2.2 13.5l.88-3.3L11.3 2.3Z"/></svg>';
+  const TRASH_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M2.8 4.4h10.4M6 4.4V3.1c0-.5.4-.9.9-.9h2.2c.5 0 .9.4.9.9v1.3M4.2 4.4l.6 8.3c.05.6.55 1.1 1.15 1.1h4.1c.6 0 1.1-.5 1.15-1.1l.6-8.3"/></svg>';
+  // School of fish (鱼群) icon for Sub-agents (swims smoothly when .swimming is applied!)
+  const AGENT_SVG = '<svg class="fs-school" viewBox="0 0 24 18" width="18" height="14" fill="currentColor" style="display:block;flex:none;overflow:visible"><path class="f1" d="M22.8 9c-1.5-2-4-3.1-6.5-2.8-1.3.15-2.4.85-3.2 1.75L10.9 6.3v5.4l2.2-1.65c.8.9 1.9 1.6 3.2 1.75 2.5.3 5-.8 6.5-2.8Zm-3.35-.35a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5Z"/><path class="f2" opacity=".82" d="M12.5 3.6c-1.1-1.45-2.9-2.25-4.7-2-.95.1-1.75.6-2.35 1.25L3.8 1.65v3.9l1.65-1.2c.6.65 1.4 1.15 2.35 1.25 1.8.25 3.6-.55 4.7-2Z"/><path class="f3" opacity=".64" d="M10.4 14.3c-1.05-1.4-2.75-2.15-4.45-1.9-.9.1-1.65.58-2.2 1.2L2.2 12.45v3.7l1.55-1.15c.55.62 1.3 1.1 2.2 1.2 1.7.25 3.4-.5 4.45-1.9Z"/></svg>';
   const STATIC_FISH_IMG = '<img src="/_local/fish-icon.svg" width="18" height="18" alt="" style="display:block;flex:none">';
 
   // Load our original Swimming Blue Fish sprite module (12-frame smooth wave animation)
@@ -48,7 +59,6 @@
   });
 
   function rebrandLogos() {
-    // 1. Replace static <svg data-cds="Spark"> (e.g., greeting icon on /new) with our Blue Fish silhouette
     if (cachedStaticFishPath) {
       document.querySelectorAll('svg[data-cds="Spark"]:not([data-lc-fished])').forEach((svg) => {
         svg.setAttribute('data-lc-fished', '1');
@@ -56,7 +66,6 @@
         svg.innerHTML = `<path fill-rule="evenodd" d="${cachedStaticFishPath}"/>`;
       });
     }
-    // 2. Replace sidebar <svg data-cds="ClaudeLogo"> with our Blue Fish + "Fish AI" lockup
     document.querySelectorAll('svg[data-cds="ClaudeLogo"]:not([data-lc-fished])').forEach((svg) => {
       svg.setAttribute('data-lc-fished', '1');
       svg.setAttribute('viewBox', '0 0 108 26');
@@ -67,54 +76,230 @@
         `<g transform="translate(0,1) scale(0.24)" fill="#2563eb"><path fill-rule="evenodd" d="${fishPath}"/></g>` +
         `<text x="29" y="18.5" fill="currentColor" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="16.5" font-weight="650" letter-spacing="-0.02em">Fish AI</text>`;
     });
-    // 3. Keep document title clean
     if (document.title.endsWith(' - Claude')) {
       document.title = document.title.replace(/ - Claude$/, ' - Fish AI');
     } else if (document.title === 'Claude') {
       document.title = 'Fish AI';
     }
-    // 4. Neutralize external claude.com tutorial hrefs: normal clicks are intercepted into the
-    //    local tutorial overlay, but cmd+click / open-in-new-tab would otherwise leak to claude.com.
     document.querySelectorAll('a[href*="resources/tutorials"]:not([data-lc-tut])').forEach((a) => {
       a.setAttribute('data-lc-tut', '1');
       a.setAttribute('href', '/_local/tutorial.html');
     });
+    // Rename the sidebar "Code" mode pill to "Work"
+    document.querySelectorAll('button[data-mode="code"]').forEach((btn) => {
+      if (btn.getAttribute('aria-label') === 'Code') btn.setAttribute('aria-label', 'Work');
+      const lbl = btn.querySelector('.df-pill-label');
+      if (lbl && lbl.textContent.trim() === 'Code') lbl.textContent = 'Work';
+    });
+    // Replace "Your privacy choices" menu item with "公告栏"
+    document.querySelectorAll('[data-cds-overlay] [role="menuitem"]:not([data-lc-announcements])').forEach((item) => {
+      if (item.textContent.trim() === 'Your privacy choices') {
+        item.setAttribute('data-lc-announcements', '1');
+        const tw = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+        for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+          if (n.nodeValue.trim() === 'Your privacy choices') n.nodeValue = '公告栏';
+        }
+      }
+    });
+    // Add "Usage" item right below Settings inside the User Menu overlay
+    const settingsItem = document.querySelector('[data-cds-overlay] [data-testid="user-menu-settings"]');
+    if (settingsItem && !settingsItem.parentElement?.querySelector('[data-lc-usage-menu]')) {
+      const uItem = settingsItem.cloneNode(true);
+      uItem.setAttribute('data-testid', 'user-menu-usage');
+      uItem.setAttribute('data-lc-usage-menu', '1');
+      const icon = uItem.querySelector('[data-cds="Icon"]');
+      if (icon) icon.innerHTML = USAGE_SVG;
+      // Strip the cloned Settings keyboard shortcut (⇧⌘,) cleanly
+      uItem.querySelectorAll('kbd, [aria-hidden="true"], span, div').forEach((el) => {
+        if (el !== icon && !el.contains(icon) && /Shift|Command|⇧|⌘|,/.test(el.textContent || '') && !/Settings|Usage/.test(el.textContent || '')) {
+          el.remove();
+        }
+      });
+      const tw = document.createTreeWalker(uItem, NodeFilter.SHOW_TEXT);
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        if (n.nodeValue.trim() === 'Settings') n.nodeValue = 'Usage';
+      }
+      settingsItem.parentElement.insertBefore(uItem, settingsItem.nextSibling);
+    }
   }
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-  // Inject styles for Work Mode bar, Project menu/manager, Approval cards, and accents
+  // Inject styles for integrated composer folder bar, sidebar folder sessions, folder picker, and approval cards
   const style = document.createElement('style');
   style.textContent = `
-    #__lc_code_bar{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:2147482000;display:flex;align-items:center;gap:6px;padding:5px 7px 5px 13px;border-radius:999px;background:rgba(255,255,255,.94);color:rgba(0,0,0,.9);border:1px solid rgba(0,0,0,.12);box-shadow:0 1px 2px rgba(0,0,0,.05),0 8px 28px rgba(0,0,0,.13);font:12.5px/1.3 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;backdrop-filter:blur(12px);max-width:calc(100vw - 24px)}
-    @media(prefers-color-scheme:dark){#__lc_code_bar{background:rgba(31,31,31,.94);color:rgba(255,255,255,.93);border-color:rgba(255,255,255,.13);box-shadow:0 1px 2px rgba(0,0,0,.25),0 8px 28px rgba(0,0,0,.45)}}
-    #__lc_code_bar .dot{width:7px;height:7px;border-radius:50%;background:#257de0;flex:none;box-shadow:0 0 0 3.5px rgba(37,125,224,.14)}
-    #__lc_code_bar .lbl{font-weight:580;letter-spacing:.005em}
-    #__lc_code_bar button{border:0;background:transparent;color:inherit;border-radius:999px;padding:4px 9px;cursor:pointer;font:inherit;white-space:nowrap}
-    #__lc_code_bar button:hover{background:rgba(0,0,0,.05)}
-    @media(prefers-color-scheme:dark){#__lc_code_bar button:hover{background:rgba(255,255,255,.08)}}
-    #__lc_code_bar .sel{display:flex;align-items:center;gap:5px;max-width:190px;border:1px solid rgba(0,0,0,.14)!important;background:rgba(0,0,0,.035)!important;border-radius:999px}
-    @media(prefers-color-scheme:dark){#__lc_code_bar .sel{border-color:rgba(255,255,255,.16)!important;background:rgba(255,255,255,.06)!important}}
-    #__lc_code_bar .sel:hover{border-color:rgba(37,125,224,.55)!important;background:rgba(37,125,224,.08)!important}
-    #__lc_code_bar .sel .nm{overflow:hidden;text-overflow:ellipsis;font-weight:500}
-    #__lc_code_bar .sel .chev{font-size:8.5px;opacity:.55}
-    #__lc_code_bar .ws{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:rgba(0,0,0,.465);font-size:11.5px}
-    @media(prefers-color-scheme:dark){#__lc_code_bar .ws{color:rgba(255,255,255,.4)}}
-    #__lc_code_bar label{display:flex;align-items:center;gap:4px;cursor:pointer;white-space:nowrap;padding:0 3px}
-    #__lc_code_bar input[type=checkbox]{accent-color:#257de0}
-    #__lc_code_bar .exit{font-size:15px;line-height:1;padding:3px 8px;opacity:.6}
-    #__lc_code_bar .exit:hover{opacity:1}
-    #__lc_projmenu{position:fixed;z-index:2147483200;min-width:250px;max-width:min(340px,90vw);background:#fff;color:rgba(0,0,0,.9);border:1px solid rgba(0,0,0,.12);border-radius:12px;box-shadow:0 14px 44px rgba(0,0,0,.2);padding:5px;font:13px/1.4 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-    @media(prefers-color-scheme:dark){#__lc_projmenu{background:#303030;color:rgba(255,255,255,.93);border-color:rgba(255,255,255,.12);box-shadow:0 14px 44px rgba(0,0,0,.55)}}
-    #__lc_projmenu .mi{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;cursor:pointer}
+    /* Integrated folder footer inside the native composer box (Chat-like, no floating capsule) */
+    #__lc_composer_codebar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px -4px -2px;padding:6px 6px 2px;border-top:1px solid rgba(0,0,0,.07);font:12.5px/1.3 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:rgba(0,0,0,.78);cursor:default;user-select:none}
+    @media(prefers-color-scheme:dark){#__lc_composer_codebar{border-top-color:rgba(255,255,255,.09);color:rgba(255,255,255,.8)}}
+    #__lc_composer_codebar .fleft{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
+    #__lc_composer_codebar .fbtn{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 9px;border-radius:7px;border:0;background:transparent;color:inherit;font:inherit;font-weight:500;cursor:pointer;max-width:100%;transition:background .12s ease,color .12s ease}
+    #__lc_composer_codebar .fbtn:hover{background:rgba(0,0,0,.055);color:rgba(0,0,0,.95)}
+    @media(prefers-color-scheme:dark){#__lc_composer_codebar .fbtn:hover{background:rgba(255,255,255,.09);color:#fff}}
+    #__lc_composer_codebar .fbtn.empty{color:#2563eb}
+    @media(prefers-color-scheme:dark){#__lc_composer_codebar .fbtn.empty{color:#60a5fa}}
+    #__lc_composer_codebar .fnm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:210px}
+    #__lc_composer_codebar .fpath{font-size:11.5px;opacity:.48;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}
+    @media(max-width:720px){#__lc_composer_codebar .fpath{display:none}}
+    #__lc_composer_codebar .fright{display:flex;align-items:center;gap:6px;flex:none}
+    #__lc_composer_codebar .fplan{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:999px;border:1px solid rgba(0,0,0,.12);background:rgba(0,0,0,.025);color:inherit;font:11.5px/1 inherit;cursor:pointer;white-space:nowrap;opacity:.82;transition:background .12s ease,border-color .12s ease,opacity .12s ease}
+    @media(prefers-color-scheme:dark){#__lc_composer_codebar .fplan{border-color:rgba(255,255,255,.15);background:rgba(255,255,255,.04)}}
+    #__lc_composer_codebar .fplan:hover{opacity:1;border-color:rgba(37,99,235,.45)}
+    #__lc_composer_codebar .fplan.paid{border-color:rgba(37,99,235,.35);background:rgba(37,99,235,.09);color:#2563eb;opacity:1}
+    @media(prefers-color-scheme:dark){#__lc_composer_codebar .fplan.paid{border-color:rgba(96,165,250,.4);background:rgba(96,165,250,.14);color:#60a5fa}}
+    #__lc_composer_codebar .fauto{display:inline-flex;align-items:center;gap:5px;font-size:12px;opacity:.7;cursor:pointer;white-space:nowrap;padding:3px 7px;border-radius:7px;transition:background .12s ease,opacity .12s ease}
+    #__lc_composer_codebar .fauto:hover{opacity:1;background:rgba(0,0,0,.045)}
+    @media(prefers-color-scheme:dark){#__lc_composer_codebar .fauto:hover{background:rgba(255,255,255,.07)}}
+    #__lc_composer_codebar .fauto input[type=checkbox]{accent-color:#2563eb;margin:0;cursor:pointer}
+
+    /* Simple Sub-agents status strip directly above the chat composer */
+    @keyframes __lc_spin{to{transform:rotate(360deg)}}
+    @keyframes __lc_swim1{0%,100%{transform:translate(0,0) rotate(0deg)}25%{transform:translate(1.4px,-.7px) rotate(-4deg)}50%{transform:translate(.4px,.5px) rotate(3deg)}75%{transform:translate(-1.1px,-.4px) rotate(-2deg)}}
+    @keyframes __lc_swim2{0%,100%{transform:translate(0,0) rotate(0deg)}30%{transform:translate(1.6px,.6px) rotate(4deg)}60%{transform:translate(-.6px,-.7px) rotate(-4deg)}85%{transform:translate(.8px,.2px) rotate(2deg)}}
+    @keyframes __lc_swim3{0%,100%{transform:translate(0,0) rotate(0deg)}35%{transform:translate(-1px,.7px) rotate(-4deg)}65%{transform:translate(1.5px,-.5px) rotate(4deg)}}
+    .fs-school path{transform-box:fill-box;transform-origin:center}
+    .swimming .fs-school,.fplan:hover .fs-school{color:#2563eb}
+    @media(prefers-color-scheme:dark){.swimming .fs-school,.fplan:hover .fs-school{color:#60a5fa}}
+    .swimming .fs-school .f1,.fplan:hover .fs-school .f1{animation:__lc_swim1 1.35s ease-in-out infinite}
+    .swimming .fs-school .f2,.fplan:hover .fs-school .f2{animation:__lc_swim2 1.15s ease-in-out -.35s infinite}
+    .swimming .fs-school .f3,.fplan:hover .fs-school .f3{animation:__lc_swim3 1.25s ease-in-out -.7s infinite}
+    #__lc_subagent_strip{display:flex;flex-direction:column;gap:6px;margin-bottom:7px;padding:7px 10px;border-radius:12px;border:1px solid rgba(0,0,0,.09);background:rgba(255,255,255,.92);color:rgba(0,0,0,.86);box-shadow:0 1px 4px rgba(0,0,0,.04);font:12.5px/1.35 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;user-select:none}
+    @media(prefers-color-scheme:dark){#__lc_subagent_strip{border-color:rgba(255,255,255,.11);background:rgba(42,42,42,.92);color:rgba(255,255,255,.88);box-shadow:0 2px 8px rgba(0,0,0,.22)}}
+    #__lc_subagent_strip .sa-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+    #__lc_subagent_strip .sa-lbl{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:580;opacity:.65;margin-right:2px;white-space:nowrap}
+    #__lc_subagent_strip .sa-chip{display:inline-flex;align-items:center;gap:5px;max-width:210px;height:24px;padding:0 9px;border-radius:999px;border:1px solid rgba(0,0,0,.1);background:rgba(0,0,0,.03);color:inherit;font:12px/1 inherit;cursor:pointer;transition:background .12s ease,border-color .12s ease}
+    @media(prefers-color-scheme:dark){#__lc_subagent_strip .sa-chip{border-color:rgba(255,255,255,.13);background:rgba(255,255,255,.06)}}
+    #__lc_subagent_strip .sa-chip:hover,#__lc_subagent_strip .sa-chip.open{border-color:rgba(37,99,235,.45);background:rgba(37,99,235,.07)}
+    #__lc_subagent_strip .sa-chip.running{border-color:rgba(37,99,235,.38);background:rgba(37,99,235,.06)}
+    #__lc_subagent_strip .sa-spin{width:10px;height:10px;border-radius:50%;border:1.6px solid rgba(37,99,235,.28);border-top-color:#2563eb;animation:__lc_spin .75s linear infinite;flex:none}
+    @media(prefers-color-scheme:dark){#__lc_subagent_strip .sa-spin{border-color:rgba(96,165,250,.3);border-top-color:#60a5fa}}
+    #__lc_subagent_strip .sa-ok{color:#16a34a;font-weight:700;font-size:11px;flex:none}
+    @media(prefers-color-scheme:dark){#__lc_subagent_strip .sa-ok{color:#4ade80}}
+    #__lc_subagent_strip .sa-err{color:#dc2626;font-weight:700;font-size:11px;flex:none}
+    @media(prefers-color-scheme:dark){#__lc_subagent_strip .sa-err{color:#f87171}}
+    #__lc_subagent_strip .sa-nm{font-weight:530;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #__lc_subagent_strip .sa-st{opacity:.55;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:90px}
+    #__lc_subagent_strip .sa-x{margin-left:auto;border:0;background:transparent;color:inherit;opacity:.5;cursor:pointer;padding:1px 6px;border-radius:6px;font-size:14px;line-height:1}
+    #__lc_subagent_strip .sa-x:hover{opacity:1;background:rgba(0,0,0,.06)}
+    @media(prefers-color-scheme:dark){#__lc_subagent_strip .sa-x:hover{background:rgba(255,255,255,.1)}}
+
+    /* Detailed live Sub-agent Inspector modal */
+    #__lc_sa_modal{position:fixed;inset:0;z-index:2147483150;background:rgba(0,0,0,.42);display:grid;place-items:center;padding:18px;backdrop-filter:blur(3px);font:13.5px/1.5 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+    #__lc_sa_modal .sam-box{width:min(760px,95vw);max-height:86vh;display:flex;flex-direction:column;background:#fff;color:rgba(0,0,0,.9);border:1px solid rgba(0,0,0,.1);border-radius:16px;box-shadow:0 24px 70px rgba(0,0,0,.32);overflow:hidden}
+    @media(prefers-color-scheme:dark){#__lc_sa_modal .sam-box{background:#2a2a2a;color:rgba(255,255,255,.92);border-color:rgba(255,255,255,.12)}}
+    #__lc_sa_modal .sam-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 18px;border-bottom:1px solid rgba(0,0,0,.08)}
+    @media(prefers-color-scheme:dark){#__lc_sa_modal .sam-head{border-bottom-color:rgba(255,255,255,.1)}}
+    #__lc_sa_modal .sam-hl{display:flex;align-items:center;gap:9px;min-width:0}
+    #__lc_sa_modal .sam-title{font-size:15.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #__lc_sa_modal .sam-badge{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:550;background:rgba(0,0,0,.06);flex:none}
+    @media(prefers-color-scheme:dark){#__lc_sa_modal .sam-badge{background:rgba(255,255,255,.1)}}
+    #__lc_sa_modal .sam-badge.running{background:rgba(37,99,235,.12);color:#2563eb}
+    @media(prefers-color-scheme:dark){#__lc_sa_modal .sam-badge.running{background:rgba(96,165,250,.18);color:#60a5fa}}
+    #__lc_sa_modal .sam-badge.done{background:rgba(22,163,74,.12);color:#15803d}
+    @media(prefers-color-scheme:dark){#__lc_sa_modal .sam-badge.done{background:rgba(74,222,128,.16);color:#4ade80}}
+    #__lc_sa_modal .sam-badge.error{background:rgba(220,38,38,.12);color:#b91c1c}
+    @media(prefers-color-scheme:dark){#__lc_sa_modal .sam-badge.error{background:rgba(248,113,113,.16);color:#f87171}}
+    #__lc_sa_modal .sam-meta{font-size:12px;opacity:.58;white-space:nowrap}
+    #__lc_sa_modal .sam-hr{display:flex;align-items:center;gap:6px;flex:none}
+    #__lc_sa_modal .sam-btn{padding:5px 10px;border-radius:8px;border:1px solid rgba(0,0,0,.14);background:transparent;color:inherit;font:12.5px/1.2 inherit;cursor:pointer}
+    @media(prefers-color-scheme:dark){#__lc_sa_modal .sam-btn{border-color:rgba(255,255,255,.16)}}
+    #__lc_sa_modal .sam-btn:hover{border-color:#2563eb;color:#2563eb}
+    #__lc_sa_modal .sam-btn.stop{border-color:rgba(220,38,38,.35);color:#dc2626}
+    #__lc_sa_modal .sam-btn.stop:hover{background:rgba(220,38,38,.08)}
+    #__lc_sa_modal .sam-x{border:0;background:transparent;color:inherit;font-size:20px;line-height:1;padding:2px 7px;border-radius:7px;cursor:pointer;opacity:.65}
+    #__lc_sa_modal .sam-x:hover{opacity:1;background:rgba(0,0,0,.06)}
+    @media(prefers-color-scheme:dark){#__lc_sa_modal .sam-x:hover{background:rgba(255,255,255,.1)}}
+    #__lc_sa_modal .sam-body{padding:14px 18px 18px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+    #__lc_sa_modal .sam-sec h4{margin:0 0 6px;font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;opacity:.55}
+    #__lc_sa_modal .sam-task{padding:9px 12px;border-radius:10px;background:rgba(0,0,0,.035);font-size:13px;white-space:pre-wrap;word-break:break-word}
+    @media(prefers-color-scheme:dark){#__lc_sa_modal .sam-task{background:rgba(255,255,255,.055)}}
+    #__lc_sa_modal .sam-tools{display:flex;flex-direction:column;gap:6px}
+    #__lc_sa_modal details.sam-tool{border:1px solid rgba(0,0,0,.09);border-radius:9px;background:rgba(0,0,0,.02);overflow:hidden}
+    @media(prefers-color-scheme:dark){#__lc_sa_modal details.sam-tool{border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.03)}}
+    #__lc_sa_modal details.sam-tool summary{list-style:none;display:flex;align-items:center;gap:7px;padding:7px 10px;cursor:pointer;font-size:12.5px}
+    #__lc_sa_modal details.sam-tool summary::-webkit-details-marker{display:none}
+    #__lc_sa_modal details.sam-tool summary:hover{background:rgba(0,0,0,.03)}
+    @media(prefers-color-scheme:dark){#__lc_sa_modal details.sam-tool summary:hover{background:rgba(255,255,255,.04)}}
+    #__lc_sa_modal .sam-tname{font-weight:600;font-family:"anthropic-mono",ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+    #__lc_sa_modal .sam-tpre{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.62;font-size:12px;font-family:"anthropic-mono",ui-monospace,Menlo,Consolas,monospace}
+    #__lc_sa_modal .sam-tio{border-top:1px solid rgba(0,0,0,.07);padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+    @media(prefers-color-scheme:dark){#__lc_sa_modal .sam-tio{border-top-color:rgba(255,255,255,.08)}}
+    #__lc_sa_modal .sam-tio pre{margin:0;padding:7px 9px;border-radius:7px;background:rgba(0,0,0,.045);font:11.5px/1.45 "anthropic-mono",ui-monospace,Menlo,Consolas,monospace;max-height:180px;overflow:auto;white-space:pre-wrap;word-break:break-word}
+    @media(prefers-color-scheme:dark){#__lc_sa_modal .sam-tio pre{background:rgba(255,255,255,.06)}}
+    #__lc_sa_modal .sam-report{padding:11px 13px;border-radius:10px;border:1px solid rgba(0,0,0,.08);background:rgba(0,0,0,.02);font-size:13px;line-height:1.55;white-space:pre-wrap;word-break:break-word;user-select:text}
+    @media(prefers-color-scheme:dark){#__lc_sa_modal .sam-report{border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.035)}}
+
+    /* Folder selector popover menu */
+    #__lc_projmenu{position:fixed;z-index:2147483200;min-width:270px;max-width:min(360px,92vw);max-height:min(360px,65vh);overflow:auto;background:#fff;color:rgba(0,0,0,.9);border:1px solid rgba(0,0,0,.11);border-radius:12px;box-shadow:0 12px 38px rgba(0,0,0,.18);padding:5px;font:13px/1.4 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+    @media(prefers-color-scheme:dark){#__lc_projmenu{background:#2d2d2d;color:rgba(255,255,255,.93);border-color:rgba(255,255,255,.12);box-shadow:0 14px 44px rgba(0,0,0,.55)}}
+    #__lc_projmenu .mh{padding:5px 10px 4px;font-size:11px;font-weight:580;text-transform:uppercase;letter-spacing:.04em;opacity:.48}
+    #__lc_projmenu .mi{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:8px;cursor:pointer}
     #__lc_projmenu .mi:hover{background:rgba(0,0,0,.05)}
-    @media(prefers-color-scheme:dark){#__lc_projmenu .mi:hover{background:rgba(255,255,255,.075)}}
-    #__lc_projmenu .mi .pp{font-size:11px;color:rgba(0,0,0,.465);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:250px}
-    @media(prefers-color-scheme:dark){#__lc_projmenu .mi .pp{color:rgba(255,255,255,.4)}}
-    #__lc_projmenu .mi .chk{width:13px;flex:none;color:#257de0;font-weight:600;font-size:12px}
-    @media(prefers-color-scheme:dark){#__lc_projmenu .mi .chk{color:#6aabf1}}
-    #__lc_projmenu .hr{height:1px;background:rgba(0,0,0,.1);margin:4px 8px}
+    @media(prefers-color-scheme:dark){#__lc_projmenu .mi:hover{background:rgba(255,255,255,.08)}}
+    #__lc_projmenu .mi .chk{width:13px;flex:none;color:#2563eb;font-weight:650;font-size:12px}
+    @media(prefers-color-scheme:dark){#__lc_projmenu .mi .chk{color:#60a5fa}}
+    #__lc_projmenu .mi .meta{min-width:0;flex:1}
+    #__lc_projmenu .mi .mnm{font-weight:530;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #__lc_projmenu .mi .pp{font-size:11px;opacity:.52;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #__lc_projmenu .mi .scnt{font-size:11px;opacity:.55;flex:none;padding:1px 6px;border-radius:999px;background:rgba(0,0,0,.055)}
+    @media(prefers-color-scheme:dark){#__lc_projmenu .mi .scnt{background:rgba(255,255,255,.09)}}
+    #__lc_projmenu .mi .rm{border:0;background:transparent;color:inherit;opacity:0;cursor:pointer;padding:2px 5px;border-radius:6px;font-size:14px;line-height:1;flex:none}
+    #__lc_projmenu .mi:hover .rm{opacity:.55}
+    #__lc_projmenu .mi .rm:hover{opacity:1;background:rgba(0,0,0,.08)}
+    @media(prefers-color-scheme:dark){#__lc_projmenu .mi .rm:hover{background:rgba(255,255,255,.12)}}
+    #__lc_projmenu .hr{height:1px;background:rgba(0,0,0,.09);margin:4px 8px}
     @media(prefers-color-scheme:dark){#__lc_projmenu .hr{background:rgba(255,255,255,.1)}}
+
+    /* Sidebar expandable Folders + Sessions tree (replaces Recents cleanly in Code mode without mutating React DOM) */
+    html.__lc_code_active [data-testid="sidebar-recents"],
+    html.__lc_code_active [data-testid="sidebar-pinned"]{display:none!important}
+    #__lc_folder_sessions{display:flex;flex-direction:column;gap:2px;padding:6px 0 14px;font:13.5px/1.35 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:inherit}
+    #__lc_folder_sessions .fsh{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 8px 5px 10px;font-size:12px;font-weight:560;opacity:.6}
+    #__lc_folder_sessions .fsh-new{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border:0;border-radius:6px;background:transparent;color:inherit;cursor:pointer;opacity:.75;flex:none}
+    #__lc_folder_sessions .fsh-new:hover{opacity:1;background:rgba(0,0,0,.06)}
+    @media(prefers-color-scheme:dark){#__lc_folder_sessions .fsh-new:hover{background:rgba(255,255,255,.1)}}
+    #__lc_folder_sessions .fg{display:flex;flex-direction:column;gap:1px}
+    #__lc_folder_sessions .fg-head{display:flex;align-items:center;gap:5px;height:31px;padding:0 6px 0 6px;border-radius:8px;cursor:pointer;user-select:none;transition:background .1s ease}
+    #__lc_folder_sessions .fg-head:hover{background:rgba(0,0,0,.05)}
+    @media(prefers-color-scheme:dark){#__lc_folder_sessions .fg-head:hover{background:rgba(255,255,255,.075)}}
+    #__lc_folder_sessions .fg.active-folder>.fg-head{color:#2563eb;font-weight:550}
+    @media(prefers-color-scheme:dark){#__lc_folder_sessions .fg.active-folder>.fg-head{color:#60a5fa}}
+    #__lc_folder_sessions .fg-chev{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:0;background:transparent;color:inherit;opacity:.55;cursor:pointer;padding:0;border-radius:4px;flex:none;transition:transform .14s ease,opacity .1s ease}
+    #__lc_folder_sessions .fg-head:hover .fg-chev{opacity:.95}
+    #__lc_folder_sessions .fg.open .fg-chev{transform:rotate(90deg)}
+    #__lc_folder_sessions .fg-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px}
+    #__lc_folder_sessions .fg-cnt{font-size:11px;opacity:.48;flex:none;padding:0 3px;color:inherit}
+    #__lc_folder_sessions .fg-acts{display:flex;align-items:center;gap:1px;opacity:0;flex:none}
+    #__lc_folder_sessions .fg-head:hover .fg-acts{opacity:1}
+    #__lc_folder_sessions .fg-act{display:inline-flex;align-items:center;justify-content:center;width:21px;height:21px;border:0;border-radius:5px;background:transparent;color:inherit;cursor:pointer;opacity:.7;padding:0}
+    #__lc_folder_sessions .fg-act:hover{opacity:1;background:rgba(0,0,0,.08)}
+    @media(prefers-color-scheme:dark){#__lc_folder_sessions .fg-act:hover{background:rgba(255,255,255,.12)}}
+    #__lc_folder_sessions .fg-list{display:flex;flex-direction:column;gap:1px;margin:1px 0 4px 14px;padding-left:9px;border-left:1px solid rgba(0,0,0,.09)}
+    @media(prefers-color-scheme:dark){#__lc_folder_sessions .fg-list{border-left-color:rgba(255,255,255,.1)}}
+    #__lc_folder_sessions .fsitem{display:flex;align-items:center;gap:5px;height:30px;padding:0 4px 0 8px;border-radius:7px;text-decoration:none;color:inherit;cursor:pointer;transition:background .1s ease}
+    #__lc_folder_sessions .fsitem:hover{background:rgba(0,0,0,.05)}
+    @media(prefers-color-scheme:dark){#__lc_folder_sessions .fsitem:hover{background:rgba(255,255,255,.075)}}
+    #__lc_folder_sessions .fsitem.active{background:rgba(0,0,0,.075);font-weight:530}
+    @media(prefers-color-scheme:dark){#__lc_folder_sessions .fsitem.active{background:rgba(255,255,255,.11)}}
+    #__lc_folder_sessions .fsitem .fsstar-pin{color:#f59e0b;flex:none;display:inline-flex;align-items:center}
+    #__lc_folder_sessions .fsitem .fst{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+    #__lc_folder_sessions .fsitem .fsacts{display:none;align-items:center;gap:1px;flex:none}
+    #__lc_folder_sessions .fsitem:hover .fsacts,#__lc_folder_sessions .fsitem:focus-within .fsacts{display:flex}
+    #__lc_folder_sessions .fsitem:hover .fsstar-pin{display:none}
+    #__lc_folder_sessions .fsitem .fsbtn{display:inline-flex;align-items:center;justify-content:center;width:21px;height:21px;border:0;border-radius:5px;background:transparent;color:inherit;opacity:.65;cursor:pointer;padding:0}
+    #__lc_folder_sessions .fsitem .fsbtn:hover{opacity:1;background:rgba(0,0,0,.09)}
+    @media(prefers-color-scheme:dark){#__lc_folder_sessions .fsitem .fsbtn:hover{background:rgba(255,255,255,.14)}}
+    #__lc_folder_sessions .fsitem .fsbtn.starred{color:#f59e0b;opacity:1}
+    #__lc_folder_sessions .fsitem .fsbtn.del:hover{color:#dc2626}
+    @media(prefers-color-scheme:dark){#__lc_folder_sessions .fsitem .fsbtn.del:hover{color:#f87171}}
+    #__lc_folder_sessions .fsinput{flex:1;min-width:0;height:24px;padding:0 6px;border-radius:5px;border:1px solid #2563eb;background:#fff;color:rgba(0,0,0,.92);font:13px/1.2 inherit;outline:none}
+    @media(prefers-color-scheme:dark){#__lc_folder_sessions .fsinput{background:#1f1f1f;color:rgba(255,255,255,.94);border-color:#60a5fa}}
+    #__lc_folder_sessions .fg-empty{padding:4px 8px;font-size:12px;opacity:.46}
+    #__lc_folder_sessions .fsempty{padding:10px 10px;font-size:12.5px;opacity:.55;line-height:1.45}
+    #__lc_folder_sessions .fsempty button{margin-top:8px;display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:7px;border:1px solid rgba(0,0,0,.14);background:transparent;color:inherit;cursor:pointer;font-size:12px}
+    @media(prefers-color-scheme:dark){#__lc_folder_sessions .fsempty button{border-color:rgba(255,255,255,.16)}}
+    #__lc_folder_sessions .fsempty button:hover{border-color:#2563eb;color:#2563eb}
+
+    /* Tool approval cards */
     #__lc_approvals{position:fixed;right:18px;bottom:18px;z-index:2147482500;display:flex;flex-direction:column;gap:10px;max-width:min(440px,calc(100vw - 32px));font:13px/1.45 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
     .__lc_acard{background:#fff;color:rgba(0,0,0,.9);border:1px solid rgba(37,125,224,.45);border-radius:14px;padding:12px 14px;box-shadow:0 12px 36px rgba(0,0,0,.2)}
     @media(prefers-color-scheme:dark){.__lc_acard{background:#303030;color:rgba(255,255,255,.93)}}
@@ -127,65 +312,163 @@
     .__lc_acard button.ok:hover{background:#2171ca}
     .__lc_acard button.no{color:#a42528}
     @media(prefers-color-scheme:dark){.__lc_acard button.no{color:#fa8080}}
+
+    /* Folder browser dialog */
     #__lc_wspick{position:fixed;inset:0;z-index:2147483100;background:rgba(0,0,0,.4);display:grid;place-items:center;font:14px/1.5 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;backdrop-filter:blur(3px)}
-    #__lc_wspick .box{width:min(600px,93vw);max-height:86vh;display:flex;flex-direction:column;gap:11px;background:#fff;color:rgba(0,0,0,.9);border:1px solid rgba(0,0,0,.1);border-radius:16px;padding:20px;box-shadow:0 24px 70px rgba(0,0,0,.3);overflow:auto}
-    @media(prefers-color-scheme:dark){#__lc_wspick .box{background:#303030;color:rgba(255,255,255,.93);border-color:rgba(255,255,255,.1)}}
+    #__lc_wspick .box{width:min(560px,93vw);max-height:84vh;display:flex;flex-direction:column;gap:11px;background:#fff;color:rgba(0,0,0,.9);border:1px solid rgba(0,0,0,.1);border-radius:16px;padding:20px;box-shadow:0 24px 70px rgba(0,0,0,.3);overflow:auto}
+    @media(prefers-color-scheme:dark){#__lc_wspick .box{background:#2d2d2d;color:rgba(255,255,255,.93);border-color:rgba(255,255,255,.1)}}
     #__lc_wspick h3{margin:0;font-size:16px;font-weight:580}
-    #__lc_wspick input{padding:8px 10px;border-radius:8px;border:1px solid rgba(0,0,0,.14);background:rgba(0,0,0,.02);color:inherit;font:inherit;width:100%;outline:none}
+    #__lc_wspick input{padding:8px 10px;border-radius:8px;border:1px solid rgba(0,0,0,.14);background:rgba(0,0,0,.02);color:inherit;font:inherit;width:100%;outline:none;box-sizing:border-box}
     @media(prefers-color-scheme:dark){#__lc_wspick input{border-color:rgba(255,255,255,.16);background:rgba(255,255,255,.04)}}
-    #__lc_wspick input:focus{border-color:#257de0}
-    #__lc_wspick .plist{display:flex;flex-direction:column;gap:6px;overflow:auto;max-height:32vh}
-    #__lc_wspick .prow{display:flex;align-items:center;gap:9px;padding:8px 11px;border:1px solid rgba(0,0,0,.1);border-radius:10px;cursor:pointer;background:rgba(0,0,0,.02)}
-    @media(prefers-color-scheme:dark){#__lc_wspick .prow{border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.03)}}
-    #__lc_wspick .prow:hover{border-color:rgba(37,125,224,.5)}
-    #__lc_wspick .prow.on{border-color:#257de0;background:rgba(37,125,224,.07)}
-    #__lc_wspick .prow .chk{width:13px;flex:none;color:#257de0;font-weight:600;font-size:12px}
-    @media(prefers-color-scheme:dark){#__lc_wspick .prow .chk{color:#6aabf1}}
-    #__lc_wspick .prow .nm{font-weight:580;font-size:13.5px}
-    #__lc_wspick .prow .pp{font-size:11.5px;color:rgba(0,0,0,.465);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:330px}
-    @media(prefers-color-scheme:dark){#__lc_wspick .prow .pp{color:rgba(255,255,255,.4)}}
-    #__lc_wspick .prow .acts{margin-left:auto;display:flex;gap:5px;flex:none}
-    #__lc_wspick .prow .acts button{padding:3px 9px;font-size:12px}
-    #__lc_wspick .empty{padding:20px;text-align:center;color:rgba(0,0,0,.6);border:1px dashed rgba(0,0,0,.18);border-radius:10px;font-size:13px}
-    @media(prefers-color-scheme:dark){#__lc_wspick .empty{color:rgba(255,255,255,.57);border-color:rgba(255,255,255,.2)}}
-    #__lc_wspick .dirs{overflow:auto;min-height:150px;max-height:32vh;border:1px solid rgba(0,0,0,.1);border-radius:8px;padding:5px;background:rgba(0,0,0,.02)}
+    #__lc_wspick input:focus{border-color:#2563eb}
+    #__lc_wspick .dirs{overflow:auto;min-height:200px;max-height:42vh;border:1px solid rgba(0,0,0,.1);border-radius:10px;padding:5px;background:rgba(0,0,0,.02)}
     @media(prefers-color-scheme:dark){#__lc_wspick .dirs{border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.03)}}
-    #__lc_wspick .drow{padding:5px 8px;border-radius:6px;cursor:pointer;font-size:13px}
+    #__lc_wspick .drow{padding:6px 9px;border-radius:7px;cursor:pointer;font-size:13.5px;display:flex;align-items:center;gap:7px}
     #__lc_wspick .drow:hover{background:rgba(0,0,0,.05)}
-    @media(prefers-color-scheme:dark){#__lc_wspick .drow:hover{background:rgba(255,255,255,.075)}}
-    #__lc_wspick .foot{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-    #__lc_wspick button{padding:6px 12px;border-radius:8px;border:1px solid rgba(0,0,0,.14);background:transparent;color:inherit;cursor:pointer;font:inherit}
+    @media(prefers-color-scheme:dark){#__lc_wspick .drow:hover{background:rgba(255,255,255,.08)}}
+    #__lc_wspick .foot{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+    #__lc_wspick button{padding:7px 13px;border-radius:8px;border:1px solid rgba(0,0,0,.14);background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:13px}
     @media(prefers-color-scheme:dark){#__lc_wspick button{border-color:rgba(255,255,255,.16)}}
-    #__lc_wspick button:hover{border-color:#257de0}
-    #__lc_wspick button.ok{background:#257de0;border-color:#257de0;color:#fff}
-    #__lc_wspick button.ok:hover{background:#2171ca}
+    #__lc_wspick button:hover{border-color:#2563eb}
+    #__lc_wspick button.ok{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:500}
+    #__lc_wspick button.ok:hover{background:#1d4ed8}
     #__lc_wspick button.linklike{border:0;padding:2px 6px;font-size:17px;opacity:.6}
     #__lc_wspick button.linklike:hover{opacity:1}
+
+    /* Ultra-slim top announcement pill centered inside the main pane's existing 45px header */
+    @keyframes __lc_ann_scroll{0%,18%{transform:translateX(0)}82%,100%{transform:translateX(var(--ann-shift,0px))}}
+    #__lc_ann_bar{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:2147482100;pointer-events:auto!important;-webkit-app-region:no-drag;display:inline-flex;align-items:center;gap:6px;height:28px;max-width:min(760px,calc(100% - 250px));padding:0 6px 0 9px;border-radius:999px;border:1px solid rgba(37,99,235,.25);background:rgba(255,255,255,.94);color:rgba(0,0,0,.86);backdrop-filter:blur(8px);font:12px/1 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;cursor:pointer!important;user-select:none;transition:border-color .15s ease,background .15s ease}
+    @media(prefers-color-scheme:dark){#__lc_ann_bar{border-color:rgba(96,165,250,.28);background:rgba(38,38,38,.92);color:rgba(255,255,255,.9)}}
+    #__lc_ann_bar:hover,#__lc_ann_bar.open{border-color:rgba(37,99,235,.55);background:rgba(255,255,255,.98)}
+    @media(prefers-color-scheme:dark){#__lc_ann_bar:hover,#__lc_ann_bar.open{border-color:rgba(96,165,250,.6);background:rgba(46,46,46,.98)}}
+    #__lc_ann_bar .ab-tag{flex:none;padding:2px 6px;border-radius:999px;background:rgba(37,99,235,.12);color:#2563eb;font-size:10.5px;font-weight:600}
+    @media(prefers-color-scheme:dark){#__lc_ann_bar .ab-tag{background:rgba(96,165,250,.18);color:#60a5fa}}
+    #__lc_ann_bar .ab-clip{overflow:hidden;min-width:0;flex:1;display:flex;align-items:center}
+    #__lc_ann_bar .ab-txt{display:inline-block;white-space:nowrap;font-weight:480}
+    #__lc_ann_bar.overflowing .ab-txt{animation:__lc_ann_scroll var(--ann-dur,8s) ease-in-out infinite alternate}
+    #__lc_ann_bar.overflowing:hover .ab-txt{animation-play-state:paused}
+    #__lc_ann_bar .ab-chev{flex:none;display:inline-flex;align-items:center;opacity:.55;transition:transform .15s ease}
+    #__lc_ann_bar.open .ab-chev{transform:rotate(180deg);opacity:.9}
+    #__lc_ann_bar .ab-x{flex:none;border:0;background:transparent;color:inherit;opacity:.45;cursor:pointer;width:20px;height:20px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;line-height:1;padding:0}
+    #__lc_ann_bar .ab-x:hover{opacity:1;background:rgba(0,0,0,.07)}
+    @media(prefers-color-scheme:dark){#__lc_ann_bar .ab-x:hover{background:rgba(255,255,255,.12)}}
+    @media(max-width:700px){#__lc_ann_bar{display:none!important}}
+
+    /* Click-to-open Announcement Popover (body-mounted so never clipped) */
+    #__lc_ann_pop{position:fixed;z-index:2147482600;width:min(520px,92vw);max-height:min(70vh,520px);display:flex;flex-direction:column;border-radius:14px;border:1px solid rgba(0,0,0,.11);background:#fff;color:rgba(0,0,0,.9);box-shadow:0 16px 48px rgba(0,0,0,.22);font:13.5px/1.55 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow:hidden}
+    @media(prefers-color-scheme:dark){#__lc_ann_pop{border-color:rgba(255,255,255,.13);background:#2a2a2a;color:rgba(255,255,255,.92);box-shadow:0 16px 48px rgba(0,0,0,.55)}}
+    #__lc_ann_pop .ap-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 14px;border-bottom:1px solid rgba(0,0,0,.08)}
+    @media(prefers-color-scheme:dark){#__lc_ann_pop .ap-head{border-bottom-color:rgba(255,255,255,.1)}}
+    #__lc_ann_pop .ap-head b{font-size:14px;display:inline-flex;align-items:center;gap:6px}
+    #__lc_ann_pop .ap-hacts{display:flex;align-items:center;gap:6px}
+    #__lc_ann_pop .ap-btn{padding:3px 9px;border-radius:7px;border:1px solid rgba(0,0,0,.14);background:transparent;color:inherit;font:12px/1.2 inherit;cursor:pointer}
+    @media(prefers-color-scheme:dark){#__lc_ann_pop .ap-btn{border-color:rgba(255,255,255,.16)}}
+    #__lc_ann_pop .ap-btn:hover{border-color:#2563eb;color:#2563eb}
+    #__lc_ann_pop .ap-x{border:0;background:transparent;color:inherit;font-size:18px;line-height:1;padding:1px 6px;border-radius:6px;cursor:pointer;opacity:.6}
+    #__lc_ann_pop .ap-x:hover{opacity:1;background:rgba(0,0,0,.06)}
+    @media(prefers-color-scheme:dark){#__lc_ann_pop .ap-x:hover{background:rgba(255,255,255,.1)}}
+    #__lc_ann_pop .ap-body{padding:10px 14px 14px;overflow:auto;display:flex;flex-direction:column;gap:10px}
+    #__lc_ann_pop .ap-card{padding:11px 13px;border-radius:10px;border:1px solid rgba(0,0,0,.08);background:rgba(0,0,0,.02)}
+    @media(prefers-color-scheme:dark){#__lc_ann_pop .ap-card{border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.035)}}
+    #__lc_ann_pop .ap-ctop{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;flex-wrap:wrap}
+    #__lc_ann_pop .ap-ctitle{font-weight:600;font-size:13.5px}
+    #__lc_ann_pop .ap-cdate{font-size:11.5px;opacity:.55;white-space:nowrap}
+    #__lc_ann_pop .ap-tag{display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(37,99,235,.12);color:#2563eb;font-size:11px;font-weight:580;margin-right:6px}
+    @media(prefers-color-scheme:dark){#__lc_ann_pop .ap-tag{background:rgba(96,165,250,.18);color:#60a5fa}}
+    #__lc_ann_pop .ap-tag.pin{background:rgba(245,158,11,.15);color:#b45309}
+    @media(prefers-color-scheme:dark){#__lc_ann_pop .ap-tag.pin{background:rgba(251,191,36,.18);color:#fbbf24}}
+    #__lc_ann_pop .ap-cbody{font-size:13px;line-height:1.6;opacity:.86;white-space:pre-wrap;word-break:break-word;user-select:text}
+
+    /* Model billing multiplier green bubbles inside native model selector dropdown */
+    .__lc_mbubble{display:inline-flex;align-items:center;flex:none;height:18px;padding:0 7px;border-radius:999px;font-size:10.5px;font-weight:600;line-height:1;background:rgba(22,163,74,.13);color:#15803d;border:1px solid rgba(22,163,74,.28);white-space:nowrap;letter-spacing:.01em}
+    .__lc_mbubble.free,.__lc_mbubble.discount{background:rgba(22,163,74,.19);color:#15803d;border-color:rgba(22,163,74,.42)}
+    @media(prefers-color-scheme:dark){.__lc_mbubble{background:rgba(34,197,94,.16);color:#4ade80;border-color:rgba(74,222,128,.34)}.__lc_mbubble.free,.__lc_mbubble.discount{background:rgba(34,197,94,.24);color:#86efac;border-color:rgba(74,222,128,.5)}}
+
+    /* Design toast & active Work pill styling */
     #__lc_design_toast{position:fixed;right:18px;top:18px;z-index:2147482400;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:#fff;color:#1f1e1d;border:1px solid rgba(37,99,235,.5);box-shadow:0 10px 30px rgba(0,0,0,.18);font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer}
     @media(prefers-color-scheme:dark){#__lc_design_toast{background:#2d2c2a;color:#f0eee6}}
-    .__lc_code_active button[data-mode="code"]{background:rgba(37,99,235,.15)!important;color:#2563eb!important;font-weight:600!important;border-radius:999px!important}
+    .__lc_code_active button[data-mode="code"]{background:rgba(37,99,235,.14)!important;color:#2563eb!important;font-weight:600!important;border-radius:999px!important}
+    @media(prefers-color-scheme:dark){.__lc_code_active button[data-mode="code"]{background:rgba(96,165,250,.18)!important;color:#60a5fa!important}}
     .__lc_code_active .df-pill-indicator{opacity:0!important}
   `;
   (document.head || document.documentElement).appendChild(style);
 
-  // ---- App settings & Work Mode state (always defaults to Chat Mode until manually toggled!) ----
+  // ---- App settings & Code Mode state ----
   let authorEmail = '';
   let projects = [];
   let activeProjectId = null;
   let legacyWorkspace = '';
-  let autoRun = false; // effective auto-run for the active project (falls back to global setting)
-  let codeMode = new URLSearchParams(location.search).get('mode') === 'code';
+  let autoRun = false;
+  let userPlan = 'free';
+  let maxSubagents = 2;
+  const modelBillingByName = new Map(); // normalized model name -> { badge, tier, multiplier, discount_label }
+  const subagentsByConv = new Map(); // convId -> agent[]
+  const subagentDetailCache = new Map(); // subagentId -> full detail object
+  let openSubagentId = null;
+  let openSubagentConvId = null;
+  let currentConvWorkspace = null;
+  let checkedConvId = null;
+  let editingSessionId = null;
+  const expandedFolders = (() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('__lc_expanded_folders') || '[]');
+      return new Set(Array.isArray(saved) ? saved : []);
+    } catch { return new Set(); }
+  })();
+  const saveExpandedFolders = () => {
+    try { localStorage.setItem('__lc_expanded_folders', JSON.stringify([...expandedFolders])); } catch {}
+  };
+  const ensureExpanded = (projId) => {
+    if (!projId || expandedFolders.has(projId)) return;
+    expandedFolders.add(projId);
+    saveExpandedFolders();
+  };
+  let codeMode = (() => {
+    try {
+      if (new URLSearchParams(location.search).get('mode') === 'code') {
+        sessionStorage.setItem('__lc_code_mode', '1');
+        return true;
+      }
+      return sessionStorage.getItem('__lc_code_mode') === '1';
+    } catch {
+      return new URLSearchParams(location.search).get('mode') === 'code';
+    }
+  })();
   let approvalEs = null;
   const activeApprovalIds = new Set();
+
   const activeProject = () => projects.find((p) => p.id === activeProjectId) || null;
-  // The path completions run against: active project wins; a never-migrated legacy workspace still works.
   const effectiveWorkspacePath = () => activeProject()?.path || (!projects.length ? legacyWorkspace : '');
-  const applyProjects = (r) => {
+  const folderDisplayName = (proj, wsPath) => {
+    if (proj?.name && proj.name !== 'Default workspace') return proj.name;
+    if (wsPath) return wsPath.split(/[\\/]/).filter(Boolean).pop() || wsPath;
+    return proj?.name || '';
+  };
+  const shortenPath = (p) => {
+    if (!p) return '';
+    return p.replace(/^\/Users\/[^/]+/, '~').replace(/^\/home\/[^/]+/, '~');
+  };
+  const currentChatId = () => {
+    const m = location.pathname.match(/^\/chat\/([^/?#]+)/);
+    return m ? decodeURIComponent(m[1]) : null;
+  };
+  const spaNavigate = (to) => {
+    if (location.pathname + location.search === to) return;
+    history.pushState({}, '', to);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  };
+
+  const applyProjects = (r, { expandActive = false } = {}) => {
     if (!r || typeof r !== 'object') return;
     projects = Array.isArray(r.projects) ? r.projects : [];
     activeProjectId = r.activeProjectId || null;
     autoRun = Boolean(r.effectiveAutoRun);
+    if (r.plan === 'free' || r.plan === 'paid') userPlan = r.plan;
+    if (typeof r.maxSubagents === 'number') maxSubagents = r.maxSubagents;
     if (r.legacy) legacyWorkspace = r.legacy.workspace || '';
+    if (expandActive && activeProjectId) ensureExpanded(activeProjectId);
+    // On first visit when nothing has been expanded yet, auto-expand the active folder
+    if (activeProjectId && expandedFolders.size === 0) ensureExpanded(activeProjectId);
   };
 
   const localApi = async (p, opts = {}) => {
@@ -199,12 +482,77 @@
     return j;
   };
 
+  let refreshTimer = null;
+  const scheduleSessionRefresh = (delay = 350) => {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => {
+      if (codeMode) refreshProjects();
+    }, delay);
+  };
+
+  async function refreshProjects() {
+    try {
+      const r = await localApi('/agent/projects');
+      applyProjects(r);
+      renderComposerFolderBar();
+      renderSidebarFolderSessions();
+    } catch {}
+  }
+
+  // Sync Code Mode & active folder when opening / navigating to a /chat/<id>
+  async function syncRouteConversation() {
+    const cid = currentChatId();
+    if (!cid) {
+      checkedConvId = null;
+      currentConvWorkspace = null;
+      renderSidebarFolderSessions();
+      return;
+    }
+    if (checkedConvId === cid) {
+      renderSidebarFolderSessions();
+      return;
+    }
+    checkedConvId = cid;
+    try {
+      const info = await localApi('/agent/sessions/' + encodeURIComponent(cid));
+      if (currentChatId() !== cid) return;
+      currentConvWorkspace = info.code_workspace || null;
+      if (currentConvWorkspace) {
+        if (!codeMode) setCodeMode(true, { navigate: false });
+        if (effectiveWorkspacePath() !== currentConvWorkspace) {
+          const r = await localApi('/agent/folders/select', { method: 'POST', body: { path: currentConvWorkspace } });
+          applyProjects(r, { expandActive: true });
+          renderComposerFolderBar();
+        } else if (activeProjectId) {
+          ensureExpanded(activeProjectId);
+        }
+        await refreshProjects();
+      } else if (codeMode && info.message_count > 0) {
+        // User navigated to an existing non-code Chat conversation -> switch back to Chat mode cleanly
+        setCodeMode(false, { navigate: false });
+      }
+    } catch {
+      currentConvWorkspace = null;
+      renderSidebarFolderSessions();
+    }
+  }
+
   let promptedKey = false;
   const loadSettings = () => {
     localApi('/settings')
       .then((s) => {
         authorEmail = s.authorEmail || '';
         if (s.agent?.workspace) legacyWorkspace = s.agent.workspace;
+        const tlist = s.modelDiscovery?.testList;
+        if (Array.isArray(tlist)) {
+          modelBillingByName.clear();
+          for (const m of tlist) {
+            if (m?.name && m?.billing?.badge) {
+              modelBillingByName.set(m.name.trim().toLowerCase(), m.billing);
+            }
+          }
+          decorateModelSelectorBubbles();
+        }
         if (!promptedKey && s.effective && !s.effective.hasToken) {
           promptedKey = true;
           setTimeout(() => overlay('/_local/settings.html'), 600);
@@ -214,29 +562,51 @@
     localApi('/agent/projects')
       .then((r) => {
         applyProjects(r);
-        renderCodeBar();
-        // First boot in Work Mode with nothing usable at all: prompt to create the first project once.
-        if (codeMode && !autoPromptedManager && !effectiveWorkspacePath() && !document.getElementById('__lc_wspick')) {
-          autoPromptedManager = true;
-          openProjectManager();
-        }
+        renderComposerFolderBar();
+        renderSidebarFolderSessions();
+        syncRouteConversation();
       })
       .catch(() => {});
   };
-  let autoPromptedManager = false;
   loadSettings();
 
-  // ---- Patch window.fetch to attach Work Mode headers ONLY when Work Mode is manually ON ----
+  // ---- Patch history.pushState / replaceState so SPA navigation keeps sidebar & composer in sync ----
+  for (const fnName of ['pushState', 'replaceState']) {
+    const orig = history[fnName].bind(history);
+    history[fnName] = function (...args) {
+      const out = orig(...args);
+      setTimeout(() => {
+        syncRouteConversation();
+        renderComposerFolderBar();
+        renderSubagentStrip();
+        renderSidebarFolderSessions();
+      }, 0);
+      return out;
+    };
+  }
+  window.addEventListener('popstate', () => {
+    setTimeout(() => {
+      syncRouteConversation();
+      renderComposerFolderBar();
+      renderSubagentStrip();
+      renderSidebarFolderSessions();
+    }, 0);
+  });
+
+  // ---- Patch window.fetch to attach Code Mode headers ONLY when Code Mode is ON ----
   const origFetch = window.fetch.bind(window);
   window.fetch = function (input, init) {
     try {
       const url = typeof input === 'string' ? input : input?.url || '';
-      if (codeMode && /\/chat_conversations\/[^/]+\/(retry_)?completion2?(\?|$)/.test(url)) {
+      const method = (init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
+      const isCreateConv = method === 'POST' && /\/chat_conversations(\?|$)/.test(url);
+      const isCompletion = /\/chat_conversations\/[^/]+\/(retry_)?completion2?(\?|$)/.test(url);
+      const isTitle = method === 'POST' && /\/chat_conversations\/[^/]+\/title(\?|$)/.test(url);
+
+      if (codeMode && (isCompletion || isCreateConv)) {
         const wsPath = effectiveWorkspacePath();
         if (!wsPath) {
-          // Work Mode is on but no project is usable: prompt to create/select one
-          // instead of sending broken headers; the request goes through as plain chat.
-          if (!document.getElementById('__lc_wspick')) openProjectManager();
+          if (isCompletion && !document.getElementById('__lc_wspick')) openFolderPicker();
           return origFetch.apply(this, arguments);
         }
         const nextInit = init ? { ...init } : {};
@@ -244,15 +614,23 @@
         hdrs.set('x-code-mode', '1');
         hdrs.set('x-local-app', '1');
         hdrs.set('x-code-workspace', encodeURIComponent(wsPath));
-        hdrs.set('x-code-autorun', autoRun ? '1' : '0');
+        if (isCompletion) hdrs.set('x-code-autorun', autoRun ? '1' : '0');
         nextInit.headers = hdrs;
-        return origFetch(input, nextInit);
+        currentConvWorkspace = wsPath;
+        const p = origFetch(input, nextInit);
+        p.then(() => scheduleSessionRefresh(isCreateConv ? 250 : 600)).catch(() => {});
+        return p;
+      }
+      if (codeMode && isTitle) {
+        const p = origFetch.apply(this, arguments);
+        p.then(() => scheduleSessionRefresh(200)).catch(() => {});
+        return p;
       }
     } catch {}
     return origFetch.apply(this, arguments);
   };
 
-  // ---- Work Mode UI bar + Project Manager + Approval Stream ----
+  // ---- Approval SSE Stream ----
   function syncApprovalStream() {
     if (!codeMode) {
       if (approvalEs) { approvalEs.close(); approvalEs = null; }
@@ -268,6 +646,13 @@
       else if (ev.type === 'approval_resolved') {
         activeApprovalIds.delete(ev.id);
         document.getElementById('__lc_apr_' + ev.id)?.remove();
+      } else if (ev.type === 'subagents' && ev.convId) {
+        if (Array.isArray(ev.agents) && ev.agents.length) subagentsByConv.set(ev.convId, ev.agents);
+        else subagentsByConv.delete(ev.convId);
+        renderSubagentStrip();
+      } else if (ev.type === 'subagent_detail' && ev.agent?.id) {
+        subagentDetailCache.set(ev.agent.id, ev.agent);
+        if (openSubagentId === ev.agent.id) renderSubagentModal(ev.agent);
       }
     };
   }
@@ -297,9 +682,9 @@
       <div style="font-size:11.5px;opacity:.75;margin-top:2px">${esc(ev.workspace || effectiveWorkspacePath())}</div>
       <pre>${esc(detail)}</pre>
       <div class="btns">
-        <button class="ok" data-act="allow">Allow</button>
-        <button data-act="all">Allow all this turn</button>
-        <button class="no" data-act="deny">Deny</button>
+        <button type="button" class="ok" data-act="allow">Allow</button>
+        <button type="button" data-act="all">Allow all this turn</button>
+        <button type="button" class="no" data-act="deny">Deny</button>
       </div>
     `;
     card.addEventListener('click', async (e) => {
@@ -315,37 +700,85 @@
     host.appendChild(card);
   }
 
-  // ---- Work Projects: project switcher dropdown + manager overlay ----
-  function toggleProjectMenu(anchorBtn) {
-    if (document.getElementById('__lc_projmenu')) { document.getElementById('__lc_projmenu').remove(); return; }
+  // ---- Folder switcher popover (anchored to composer folder button) ----
+  function onFolderSwitched(prevWs, { expand = true } = {}) {
+    const nextWs = effectiveWorkspacePath();
+    if (expand && activeProjectId) ensureExpanded(activeProjectId);
+    lastSidebarSig = '';
+    renderComposerFolderBar();
+    renderSidebarFolderSessions();
+    // If currently inside a chat belonging to a different folder, open a fresh /new screen for the newly chosen folder
+    if (currentChatId() && prevWs && nextWs && prevWs !== nextWs) {
+      checkedConvId = null;
+      currentConvWorkspace = nextWs;
+      spaNavigate('/new');
+    }
+  }
+
+  function toggleFolderMenu(anchorBtn) {
+    const existing = document.getElementById('__lc_projmenu');
+    if (existing) { existing.remove(); return; }
     const menu = document.createElement('div');
     menu.id = '__lc_projmenu';
-    const rect = anchorBtn.getBoundingClientRect();
-    menu.style.top = rect.bottom + 7 + 'px';
-    menu.style.left = Math.max(8, Math.min(rect.left - 30, window.innerWidth - 270)) + 'px';
     menu.innerHTML =
+      `<div class="mh">Folders</div>` +
       (projects.length
-        ? projects.map((p) => `
-          <div class="mi" data-id="${esc(p.id)}">
-            <span class="chk">${p.id === activeProjectId ? '✓' : ''}</span>
-            <div style="min-width:0"><div style="font-weight:550">${esc(p.name)}</div><div class="pp">${esc(p.path)}</div></div>
-          </div>`).join('')
-        : '<div class="mi" style="opacity:.55;cursor:default"><span class="chk"></span><div>No projects yet</div></div>') +
-      '<div class="hr"></div><div class="mi" data-act="manage"><span class="chk"></span><div>Manage projects…</div></div>';
+        ? projects.map((p) => {
+          const disp = folderDisplayName(p, p.path);
+          const cnt = Number(p.sessionCount || 0);
+          return `
+            <div class="mi" data-id="${esc(p.id)}">
+              <span class="chk">${p.id === activeProjectId ? '✓' : ''}</span>
+              <div class="meta">
+                <div class="mnm">${esc(disp)}</div>
+                <div class="pp">${esc(shortenPath(p.path))}</div>
+              </div>
+              ${cnt > 0 ? `<span class="scnt" title="${cnt} recorded session${cnt > 1 ? 's' : ''}">${cnt}</span>` : ''}
+              <button type="button" class="rm" data-rm="${esc(p.id)}" title="Remove folder from list">×</button>
+            </div>`;
+        }).join('')
+        : '<div class="mi" style="opacity:.55;cursor:default"><span class="chk"></span><div>No folders yet</div></div>') +
+      `<div class="hr"></div>
+       <div class="mi" data-act="browse"><span class="chk">+</span><div class="mnm">Choose folder…</div></div>`;
+
     document.body.appendChild(menu);
+
+    // Position above anchor button if space permits, otherwise below
+    const rect = anchorBtn.getBoundingClientRect();
+    const mw = menu.offsetWidth || 280;
+    const mh = menu.offsetHeight || 200;
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - mw - 8));
+    const top = rect.top - mh - 8 >= 8 ? rect.top - mh - 8 : Math.min(window.innerHeight - mh - 8, rect.bottom + 8);
+    menu.style.left = left + 'px';
+    menu.style.top = top + 'px';
+
     menu.addEventListener('click', async (e) => {
+      const rmBtn = e.target.closest('button[data-rm]');
+      if (rmBtn) {
+        e.stopPropagation();
+        const prevWs = effectiveWorkspacePath();
+        try {
+          const r = await localApi('/agent/projects/' + encodeURIComponent(rmBtn.dataset.rm), { method: 'DELETE' });
+          applyProjects(r);
+          menu.remove();
+          onFolderSwitched(prevWs);
+        } catch {}
+        return;
+      }
       const mi = e.target.closest('.mi');
       if (!mi) return;
       menu.remove();
-      if (mi.dataset.act === 'manage') { openProjectManager(); return; }
+      if (mi.dataset.act === 'browse') { openFolderPicker(); return; }
       if (mi.dataset.id && mi.dataset.id !== activeProjectId) {
+        const prevWs = effectiveWorkspacePath();
         try {
           const r = await localApi('/agent/projects/active', { method: 'POST', body: { id: mi.dataset.id } });
           applyProjects(r);
-          renderCodeBar();
+          onFolderSwitched(prevWs);
         } catch {}
       }
     });
+
     const close = (ev) => {
       if (!menu.contains(ev.target) && ev.target !== anchorBtn && !anchorBtn.contains(ev.target)) {
         menu.remove();
@@ -355,7 +788,8 @@
     setTimeout(() => document.addEventListener('mousedown', close, true), 0);
   }
 
-  function openProjectManager(editId = null) {
+  // ---- Simple 1-click Folder Browser Modal ----
+  function openFolderPicker() {
     document.getElementById('__lc_wspick')?.remove();
     document.getElementById('__lc_projmenu')?.remove();
     const wrap = document.createElement('div');
@@ -363,175 +797,341 @@
     wrap.innerHTML = `
       <div class="box">
         <div style="display:flex;justify-content:space-between;align-items:center">
-          <h3>Work Projects</h3>
-          <button class="linklike" id="__lc_wsx" title="Close">×</button>
+          <h3>Choose a folder</h3>
+          <button type="button" class="linklike" id="__lc_wsx" title="Close">×</button>
         </div>
-        <div style="font-size:12.5px;opacity:.6;margin-top:-6px">Each project binds a name to a folder on this computer. Click a project to make it active.</div>
-        <div class="plist" id="__lc_plist"></div>
-        <div style="border-top:1px solid rgba(128,128,128,.2);padding-top:12px;display:flex;flex-direction:column;gap:8px">
-          <b id="__lc_ftitle" style="font-size:13px">Add a project</b>
-          <input id="__lc_pname" placeholder="Project name (e.g. Website)" maxlength="80">
-          <input id="__lc_ppath" placeholder="Folder path — type it or browse below">
-          <div class="dirs" id="__lc_wsdirs" hidden></div>
-          <div class="foot">
-            <button id="__lc_pbrowse">Browse folders…</button>
-            <button class="ok" id="__lc_psave">Save project</button>
-            <button id="__lc_pcancel" hidden>Cancel edit</button>
-            <span id="__lc_wserr" style="color:#a42528;font-size:12.5px"></span>
+        <div style="font-size:12.5px;opacity:.6;margin-top:-6px">Pick a local folder for Work mode. Sessions created in this folder will be recorded and shown in the sidebar.</div>
+        <input id="__lc_ppath" placeholder="Folder path (e.g. ~/Projects/my-app)" autocomplete="off">
+        <div class="dirs" id="__lc_wsdirs"></div>
+        <div class="foot">
+          <span id="__lc_wserr" style="color:#a42528;font-size:12.5px"></span>
+          <div style="display:flex;gap:8px;margin-left:auto">
+            <button type="button" id="__lc_wscancel">Cancel</button>
+            <button type="button" class="ok" id="__lc_psave">Select this folder</button>
           </div>
         </div>
       </div>
     `;
     document.body.appendChild(wrap);
-    const nameInp = wrap.querySelector('#__lc_pname');
     const pathInp = wrap.querySelector('#__lc_ppath');
     const dirsEl = wrap.querySelector('#__lc_wsdirs');
     const errEl = wrap.querySelector('#__lc_wserr');
     const saveBtn = wrap.querySelector('#__lc_psave');
-    const cancelBtn = wrap.querySelector('#__lc_pcancel');
-    let editingId = null;
-    let browserOpen = false;
 
     const browse = async (p) => {
       try {
         const r = await localApi('/agent/dirs', { method: 'POST', body: { path: p } });
         pathInp.value = r.path;
         errEl.textContent = '';
-        const rows = r.entries.map((n) => `<div class="drow" data-p="${esc(r.path + '/' + n)}">📁 ${esc(n)}</div>`).join('');
-        dirsEl.innerHTML = `<div class="drow" data-p="${esc(r.parent)}">⬆ ..</div>` + rows;
+        const rows = r.entries.map((n) => `<div class="drow" data-p="${esc(r.path.replace(/\/$/, '') + '/' + n)}">${FOLDER_SVG}<span>${esc(n)}</span></div>`).join('');
+        dirsEl.innerHTML = `<div class="drow" data-p="${esc(r.parent)}">⬆ <span>..</span></div>` + (rows || '<div style="padding:10px;opacity:.5;font-size:12.5px">No subfolders</div>');
       } catch (e) { errEl.textContent = e.message; }
     };
     dirsEl.onclick = (e) => { const d = e.target.closest('.drow'); if (d?.dataset.p) browse(d.dataset.p); };
     pathInp.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && browserOpen) { e.preventDefault(); browse(pathInp.value); }
+      if (e.key === 'Enter') { e.preventDefault(); browse(pathInp.value); }
     });
 
-    const resetForm = () => {
-      editingId = null;
-      nameInp.value = '';
-      pathInp.value = '';
-      errEl.textContent = '';
-      wrap.querySelector('#__lc_ftitle').textContent = 'Add a project';
-      saveBtn.textContent = 'Save project';
-      cancelBtn.hidden = true;
-    };
-
-    const startEdit = (p) => {
-      editingId = p.id;
-      nameInp.value = p.name;
-      pathInp.value = p.path;
-      errEl.textContent = '';
-      wrap.querySelector('#__lc_ftitle').textContent = `Editing “${p.name}”`;
-      saveBtn.textContent = 'Save changes';
-      cancelBtn.hidden = false;
-      nameInp.focus();
-    };
-
-    const renderList = () => {
-      const pl = wrap.querySelector('#__lc_plist');
-      if (!projects.length) {
-        pl.innerHTML = '<div class="empty">No Work Projects yet.<br>Create your first one below — pick a folder you work in.</div>';
-        return;
-      }
-      pl.innerHTML = projects.map((p) => `
-        <div class="prow ${p.id === activeProjectId ? 'on' : ''}" data-id="${esc(p.id)}" title="${esc(p.path)} — click to activate">
-          <span class="chk">${p.id === activeProjectId ? '✓' : ''}</span>
-          <div style="min-width:0"><div class="nm">${esc(p.name)}</div><div class="pp">${esc(p.path)}</div></div>
-          <div class="acts">
-            <button data-act="edit">Edit</button>
-            <button data-act="del">Delete</button>
-          </div>
-        </div>`).join('');
-    };
-    renderList();
-
-    wrap.querySelector('#__lc_plist').addEventListener('click', async (e) => {
-      const row = e.target.closest('.prow');
-      if (!row) return;
-      const p = projects.find((x) => x.id === row.dataset.id);
-      if (!p) return;
-      const act = e.target.closest('button')?.dataset?.act;
-      if (act === 'edit') { startEdit(p); return; }
-      if (act === 'del') {
-        row.style.opacity = '.45';
-        try {
-          const r = await localApi('/agent/projects/' + encodeURIComponent(p.id), { method: 'DELETE' });
-          applyProjects(r);
-          if (editingId === p.id) resetForm();
-          renderList();
-          renderCodeBar();
-        } catch (er) { row.style.opacity = ''; errEl.textContent = er.message; }
-        return;
-      }
-      // Plain row click: make this the active project
-      if (p.id !== activeProjectId) {
-        try {
-          const r = await localApi('/agent/projects/active', { method: 'POST', body: { id: p.id } });
-          applyProjects(r);
-          renderList();
-          renderCodeBar();
-        } catch {}
-      }
-    });
-
-    wrap.querySelector('#__lc_pbrowse').onclick = () => {
-      browserOpen = !browserOpen;
-      dirsEl.hidden = !browserOpen;
-      wrap.querySelector('#__lc_pbrowse').textContent = browserOpen ? 'Hide browser' : 'Browse folders…';
-      if (browserOpen) browse(pathInp.value.trim() || '');
-    };
     saveBtn.onclick = async () => {
       errEl.textContent = '';
+      const prevWs = effectiveWorkspacePath();
       try {
-        const body = { name: nameInp.value, path: pathInp.value };
-        if (editingId) body.id = editingId;
-        const r = await localApi('/agent/projects', { method: 'POST', body });
+        const r = await localApi('/agent/folders/select', { method: 'POST', body: { path: pathInp.value } });
         applyProjects(r);
-        resetForm();
-        renderList();
-        renderCodeBar();
+        wrap.remove();
+        onFolderSwitched(prevWs);
       } catch (e) { errEl.textContent = e.message; }
     };
-    cancelBtn.onclick = resetForm;
     wrap.querySelector('#__lc_wsx').onclick = () => wrap.remove();
+    wrap.querySelector('#__lc_wscancel').onclick = () => wrap.remove();
     wrap.addEventListener('mousedown', (e) => { if (e.target === wrap) wrap.remove(); });
-    if (editId) {
-      const p = projects.find((x) => x.id === editId);
-      if (p) startEdit(p);
+    browse(effectiveWorkspacePath() || '');
+  }
+
+  // ---- Detailed Sub-agent Inspector Modal (click any chip in the strip above the composer) ----
+  function closeSubagentModal() {
+    openSubagentId = null;
+    openSubagentConvId = null;
+    document.getElementById('__lc_sa_modal')?.remove();
+    lastSubagentSig = '';
+    renderSubagentStrip();
+  }
+
+  function renderSubagentModal(agent) {
+    if (!agent || openSubagentId !== agent.id) return;
+    let wrap = document.getElementById('__lc_sa_modal');
+    const prevOpenTools = new Set();
+    let prevScroll = 0;
+    if (wrap) {
+      wrap.querySelectorAll('details.sam-tool[open][data-tid]').forEach((d) => prevOpenTools.add(d.dataset.tid));
+      prevScroll = wrap.querySelector('.sam-body')?.scrollTop || 0;
+    } else {
+      wrap = document.createElement('div');
+      wrap.id = '__lc_sa_modal';
+      wrap.addEventListener('mousedown', (e) => { if (e.target === wrap) closeSubagentModal(); });
+      document.body.appendChild(wrap);
+    }
+
+    const durSec = agent.startedAt
+      ? Math.max(1, Math.round(((agent.finishedAt || Date.now()) - agent.startedAt) / 1000))
+      : 0;
+    const statusCls = agent.status === 'running' ? 'running' : agent.status === 'done' ? 'done' : 'error';
+    const statusTxt = agent.status === 'running'
+      ? (agent.detail || 'Running')
+      : agent.status === 'done'
+        ? 'Completed'
+        : agent.status === 'aborted'
+          ? 'Stopped'
+          : 'Error';
+
+    const toolEvents = (Array.isArray(agent.events) ? agent.events : []).filter((e) => e.type === 'tool');
+    const toolsHtml = toolEvents.length
+      ? toolEvents.map((t, i) => {
+        const tid = t.id || String(i);
+        const stIcon = t.status === 'running'
+          ? '<span class="sa-spin"></span>'
+          : t.isError
+            ? '<span class="sa-err">!</span>'
+            : '<span class="sa-ok">✓</span>';
+        const preview = String(t.input || '').replace(/\s+/g, ' ').slice(0, 100);
+        return `
+          <details class="sam-tool" data-tid="${esc(tid)}" ${prevOpenTools.has(tid) ? 'open' : ''}>
+            <summary>${stIcon}<span class="sam-tname">${esc(t.name)}</span><span class="sam-tpre">${esc(preview)}</span></summary>
+            <div class="sam-tio">
+              ${t.input ? `<div style="font-size:11px;opacity:.55">Input</div><pre>${esc(t.input)}</pre>` : ''}
+              ${t.output ? `<div style="font-size:11px;opacity:.55">${t.isError ? 'Error' : 'Output'}</div><pre>${esc(t.output)}</pre>` : (t.status === 'running' ? '<div style="font-size:12px;opacity:.55">Running…</div>' : '')}
+            </div>
+          </details>`;
+      }).join('')
+      : `<div style="font-size:12.5px;opacity:.55">${agent.status === 'running' ? 'Waiting for first tool call…' : 'No tool calls recorded.'}</div>`;
+
+    const reportText = agent.report || agent.liveText || agent.summary || '';
+    const reportHeading = agent.status === 'running' ? 'Live Output' : 'Final Report';
+
+    wrap.innerHTML = `
+      <div class="sam-box">
+        <div class="sam-head">
+          <div class="sam-hl">
+            <span class="${agent.status === 'running' ? 'swimming' : ''}" style="color:#2563eb;display:inline-flex;align-items:center">${AGENT_SVG}</span>
+            <span class="sam-title">${esc(agent.name)}</span>
+            <span class="sam-badge ${statusCls}">${agent.status === 'running' ? '<span class="sa-spin"></span>' : ''}${esc(statusTxt)}</span>
+            <span class="sam-meta">${durSec}s · ${agent.toolCount || 0} tool${(agent.toolCount || 0) === 1 ? '' : 's'}${agent.readOnly ? ' · read-only' : ''}</span>
+          </div>
+          <div class="sam-hr">
+            ${agent.status === 'running' ? '<button type="button" class="sam-btn stop" id="__lc_sam_stop">Stop</button>' : ''}
+            ${reportText ? '<button type="button" class="sam-btn" id="__lc_sam_copy">Copy report</button>' : ''}
+            <button type="button" class="sam-x" id="__lc_sam_close" title="Close">×</button>
+          </div>
+        </div>
+        <div class="sam-body">
+          <div class="sam-sec">
+            <h4>Task</h4>
+            <div class="sam-task">${esc(agent.task || '')}</div>
+          </div>
+          <div class="sam-sec">
+            <h4>Activity &amp; Tool Calls (${toolEvents.length})</h4>
+            <div class="sam-tools">${toolsHtml}</div>
+          </div>
+          <div class="sam-sec">
+            <h4>${reportHeading}</h4>
+            <div class="sam-report">${reportText ? esc(reportText) : `<span style="opacity:.5">${agent.status === 'running' ? 'Working in background — you can close this window and keep discussing with the main agent.' : '(No text output)'}</span>`}</div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const bodyEl = wrap.querySelector('.sam-body');
+    if (bodyEl && prevScroll) bodyEl.scrollTop = prevScroll;
+
+    wrap.querySelector('#__lc_sam_close').onclick = closeSubagentModal;
+    const stopBtn = wrap.querySelector('#__lc_sam_stop');
+    if (stopBtn) {
+      stopBtn.onclick = () => {
+        stopBtn.disabled = true;
+        stopBtn.textContent = 'Stopping…';
+        localApi('/agent/subagents/' + encodeURIComponent(agent.id) + '/stop?convId=' + encodeURIComponent(agent.convId), {
+          method: 'POST',
+          body: { convId: agent.convId },
+        }).catch(() => {});
+      };
+    }
+    const copyBtn = wrap.querySelector('#__lc_sam_copy');
+    if (copyBtn) {
+      copyBtn.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(reportText);
+          copyBtn.textContent = 'Copied!';
+          setTimeout(() => { copyBtn.textContent = 'Copy report'; }, 1500);
+        } catch {}
+      };
     }
   }
 
-  function renderCodeBar() {
-    document.documentElement.classList.toggle('__lc_code_active', codeMode);
-    const existing = document.getElementById('__lc_code_bar');
+  async function openSubagentInspector(cid, sid) {
+    openSubagentId = sid;
+    openSubagentConvId = cid;
+    lastSubagentSig = '';
+    renderSubagentStrip();
+    const cached = subagentDetailCache.get(sid) || (subagentsByConv.get(cid) || []).find((a) => a.id === sid);
+    if (cached) renderSubagentModal(cached);
+    try {
+      const full = await localApi('/agent/subagents/' + encodeURIComponent(sid) + '?convId=' + encodeURIComponent(cid));
+      subagentDetailCache.set(sid, full);
+      if (openSubagentId === sid) renderSubagentModal(full);
+    } catch {}
+  }
+
+  // ---- Simple Sub-agents status strip directly above the composer ----
+  let lastSubagentSig = '';
+  function renderSubagentStrip() {
     if (!codeMode) {
-      existing?.remove();
-      document.getElementById('__lc_projmenu')?.remove();
-      syncApprovalStream();
+      document.getElementById('__lc_subagent_strip')?.remove();
+      document.getElementById('__lc_sa_modal')?.remove();
+      lastSubagentSig = '';
       return;
     }
-    syncApprovalStream();
-    let bar = existing;
-    if (!bar) {
-      bar = document.createElement('div');
-      bar.id = '__lc_code_bar';
-      document.body.appendChild(bar);
+    const cid = currentChatId();
+    const agents = cid ? (subagentsByConv.get(cid) || []) : [];
+    if (!agents.length) {
+      document.getElementById('__lc_subagent_strip')?.remove();
+      lastSubagentSig = '';
+      if (openSubagentConvId === cid) closeSubagentModal();
+      return;
     }
+    const card = document.querySelector('[data-testid="chat-input"]')?.closest('.rounded-composer');
+    const hostParent = card?.parentElement;
+    if (!card || !hostParent) return;
+
+    const sig = JSON.stringify([cid, userPlan, maxSubagents, openSubagentId, agents.map((a) => [a.id, a.name, a.status, a.detail, a.toolCount, a.finishedAt])]);
+    let strip = hostParent.querySelector('#__lc_subagent_strip');
+    document.querySelectorAll('#__lc_subagent_strip').forEach((el) => { if (el !== strip) el.remove(); });
+    if (strip && lastSubagentSig === sig) return;
+    lastSubagentSig = sig;
+
+    if (!strip) {
+      strip = document.createElement('div');
+      strip.id = '__lc_subagent_strip';
+      hostParent.insertBefore(strip, card);
+    }
+
+    const anyRunning = agents.some((a) => a.status === 'running');
+    const chipsHtml = agents.map((a) => {
+      const icon = a.status === 'running'
+        ? '<span class="sa-spin"></span>'
+        : a.status === 'done'
+          ? '<span class="sa-ok">✓</span>'
+          : '<span class="sa-err">!</span>';
+      const dur = a.finishedAt && a.startedAt ? `${Math.max(1, Math.round((a.finishedAt - a.startedAt) / 1000))}s` : '';
+      const st = a.status === 'running' ? (a.detail || 'Running') : (a.status === 'done' ? (dur || 'Done') : (a.detail || a.status));
+      return `
+        <button type="button" class="sa-chip ${a.status === 'running' ? 'running' : ''} ${a.id === openSubagentId ? 'open' : ''}" data-said="${esc(a.id)}" title="Click to inspect details: ${esc(a.name)}">
+          ${icon}
+          <span class="sa-nm">${esc(a.name)}</span>
+          <span class="sa-st">${esc(st)}</span>
+        </button>`;
+    }).join('');
+
+    strip.innerHTML = `
+      <div class="sa-row">
+        <span class="sa-lbl ${anyRunning ? 'swimming' : ''}">${AGENT_SVG}<span>Sub-agents ${agents.length}/${maxSubagents}</span></span>
+        ${chipsHtml}
+        ${!anyRunning ? '<button type="button" class="sa-x" id="__lc_sa_dismiss" title="Dismiss">×</button>' : ''}
+      </div>
+    `;
+
+    strip.onclick = (e) => {
+      if (e.target.closest('#__lc_sa_dismiss')) {
+        subagentsByConv.delete(cid);
+        closeSubagentModal();
+        lastSubagentSig = '';
+        renderSubagentStrip();
+        localApi('/agent/subagents?convId=' + encodeURIComponent(cid), { method: 'DELETE' }).catch(() => {});
+        return;
+      }
+      const chip = e.target.closest('button.sa-chip[data-said]');
+      if (chip) {
+        const id = chip.dataset.said;
+        if (openSubagentId === id) closeSubagentModal();
+        else openSubagentInspector(cid, id);
+      }
+    };
+  }
+
+  // ---- Integrated Composer Folder Bar (no floating capsule!) ----
+  let lastComposerSig = '';
+  function renderComposerFolderBar() {
+    document.documentElement.classList.toggle('__lc_code_active', codeMode);
+    syncApprovalStream();
+    if (!codeMode) {
+      document.getElementById('__lc_composer_codebar')?.remove();
+      document.getElementById('__lc_subagent_strip')?.remove();
+      document.getElementById('__lc_projmenu')?.remove();
+      lastComposerSig = '';
+      lastSubagentSig = '';
+      return;
+    }
+    renderSubagentStrip();
+    const input = document.querySelector('[data-testid="chat-input"]');
+    const card = input?.closest('.rounded-composer');
+    if (!card) return;
+
     const proj = activeProject();
     const wsPath = effectiveWorkspacePath();
-    const shortWs = wsPath ? wsPath.replace(/^.*\/([^/]+\/[^/]+)$/, '…/$1') : '';
-    const selName = proj ? proj.name : (wsPath ? 'Workspace' : 'Set up project');
+    const label = folderDisplayName(proj, wsPath) || 'Select folder';
+    const shortWs = shortenPath(wsPath);
+    const sig = `${label}|${wsPath}|${autoRun}|${userPlan}|${maxSubagents}`;
+
+    let bar = card.querySelector('#__lc_composer_codebar');
+    // Remove any orphaned bar left in an old detached/other composer
+    document.querySelectorAll('#__lc_composer_codebar').forEach((el) => { if (el !== bar) el.remove(); });
+
+    if (bar && lastComposerSig === sig) return;
+    lastComposerSig = sig;
+
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = '__lc_composer_codebar';
+      // Prevent clicks inside our folder bar from bubbling to .rounded-composer (which focuses ProseMirror)
+      bar.addEventListener('mousedown', (e) => e.stopPropagation());
+      bar.addEventListener('click', (e) => e.stopPropagation());
+      card.appendChild(bar);
+    }
+
+    const planLabel = userPlan === 'paid' ? `Pro · max ${maxSubagents} sub-agents` : `Free · max ${maxSubagents} sub-agents`;
     bar.innerHTML = `
-      <span class="dot"></span>
-      <span class="lbl">Work</span>
-      <button class="sel" id="__lc_psel" title="${esc(wsPath || 'Choose or create a Work Project')}"><span class="nm">${esc(selName)}</span><span class="chev">▾</span></button>
-      ${shortWs ? `<span class="ws" title="${esc(wsPath)}">${esc(shortWs)}</span>` : ''}
-      <label title="Run file edits and shell commands without asking each time${proj ? ' (this project)' : ''}"><input type="checkbox" id="__lc_autorun" ${autoRun ? 'checked' : ''}> Auto-run</label>
-      <button id="__lc_manage">Manage…</button>
-      <button class="exit" id="__lc_exit_code" title="Exit Work mode">×</button>
+      <div class="fleft">
+        <button type="button" class="fbtn ${wsPath ? '' : 'empty'}" id="__lc_folder_btn" title="${esc(wsPath || 'Choose a folder for Work mode')}">
+          ${FOLDER_SVG}
+          <span class="fnm">${esc(label)}</span>
+          ${CHEV_SVG}
+        </button>
+        ${shortWs ? `<span class="fpath" title="${esc(wsPath)}">${esc(shortWs)}</span>` : ''}
+      </div>
+      <div class="fright">
+        <button type="button" class="fplan ${userPlan === 'paid' ? 'paid' : ''}" id="__lc_plan_btn" title="Click to switch Free (max 2 sub-agents) / Pro (max 5 sub-agents)">${AGENT_SVG}<span>${esc(planLabel)}</span></button>
+        <label class="fauto" title="Run file edits and shell commands without asking each time">
+          <input type="checkbox" id="__lc_autorun" ${autoRun ? 'checked' : ''}> Auto-run
+        </label>
+      </div>
     `;
-    bar.querySelector('#__lc_psel').onclick = (e) => toggleProjectMenu(e.currentTarget);
-    bar.querySelector('#__lc_manage').onclick = () => openProjectManager();
+
+    bar.querySelector('#__lc_folder_btn').onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleFolderMenu(e.currentTarget);
+    };
+    bar.querySelector('#__lc_plan_btn').onclick = async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const nextPlan = userPlan === 'paid' ? 'free' : 'paid';
+      try {
+        const r = await localApi('/agent/plan', { method: 'POST', body: { plan: nextPlan } });
+        applyProjects(r);
+        lastComposerSig = '';
+        lastSubagentSig = '';
+        renderComposerFolderBar();
+      } catch {}
+    };
     bar.querySelector('#__lc_autorun').onchange = async (e) => {
       const v = Boolean(e.target.checked);
       autoRun = v;
@@ -543,21 +1143,304 @@
           await localApi('/settings', { method: 'PUT', body: { agent: { autoRun: v } } });
         }
       } catch {}
-      renderCodeBar();
+      lastComposerSig = '';
+      renderComposerFolderBar();
     };
-    bar.querySelector('#__lc_exit_code').onclick = () => setCodeMode(false);
   }
 
-  function setCodeMode(on) {
-    codeMode = Boolean(on);
-    renderCodeBar();
-    if (codeMode && !effectiveWorkspacePath()) openProjectManager();
+  // ---- Sidebar Expandable Folders Tree (all opened folders + star / rename / delete sessions) ----
+  let lastSidebarSig = '';
+  function startInlineRename(itemEl, sid, currentName) {
+    if (!itemEl || editingSessionId === sid) return;
+    editingSessionId = sid;
+    const titleSpan = itemEl.querySelector('.fst');
+    if (!titleSpan) { editingSessionId = null; return; }
+    const inp = document.createElement('input');
+    inp.className = 'fsinput';
+    inp.value = currentName || '';
+    inp.maxLength = 120;
+    titleSpan.replaceWith(inp);
+    const acts = itemEl.querySelector('.fsacts');
+    if (acts) acts.style.display = 'none';
+    inp.focus();
+    inp.select();
+
+    let finished = false;
+    const finish = async (save) => {
+      if (finished) return;
+      finished = true;
+      const nextName = inp.value.trim();
+      editingSessionId = null;
+      if (save && nextName && nextName !== currentName) {
+        try {
+          await localApi('/agent/sessions/' + encodeURIComponent(sid), { method: 'PATCH', body: { name: nextName } });
+          await refreshProjects();
+          return;
+        } catch {}
+      }
+      lastSidebarSig = '';
+      renderSidebarFolderSessions();
+    };
+    inp.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
+    inp.addEventListener('mousedown', (e) => e.stopPropagation());
+    inp.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+      else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    });
+    inp.addEventListener('blur', () => finish(true));
+  }
+
+  function renderSidebarFolderSessions() {
+    if (editingSessionId) return; // do not clobber active inline rename input
+    if (!codeMode) {
+      document.getElementById('__lc_folder_sessions')?.remove();
+      lastSidebarSig = '';
+      return;
+    }
+    const recents = document.querySelector('[data-testid="sidebar-recents"]');
+    if (!recents || !recents.parentElement) return;
+
+    const activeCid = currentChatId() || '';
+    const sig = JSON.stringify([
+      activeProjectId,
+      activeCid,
+      [...expandedFolders].sort(),
+      projects.map((p) => [
+        p.id,
+        p.name,
+        p.path,
+        (p.sessions || []).map((s) => [s.uuid, s.name, s.is_starred, s.updated_at]),
+      ]),
+    ]);
+
+    let host = document.getElementById('__lc_folder_sessions');
+    if (host && host.parentElement !== recents.parentElement) {
+      host.remove();
+      host = null;
+    }
+    if (host && lastSidebarSig === sig) return;
+    lastSidebarSig = sig;
+
+    if (!host) {
+      host = document.createElement('div');
+      host.id = '__lc_folder_sessions';
+      recents.parentElement.insertBefore(host, recents.nextSibling);
+    }
+
+    if (!projects.length) {
+      host.innerHTML = `
+        <div class="fsh">
+          <span>Folders</span>
+          <button type="button" class="fsh-new" id="__lc_fs_add" title="Choose folder…">${PLUS_SVG}</button>
+        </div>
+        <div class="fsempty">
+          Open a folder to record and organize sessions by workspace.
+          <div><button type="button" id="__lc_fs_pick">Choose folder…</button></div>
+        </div>
+      `;
+      host.querySelector('#__lc_fs_add').onclick = () => openFolderPicker();
+      host.querySelector('#__lc_fs_pick').onclick = () => openFolderPicker();
+      return;
+    }
+
+    const groupsHtml = projects.map((p) => {
+      const disp = folderDisplayName(p, p.path);
+      const isActiveFolder = p.id === activeProjectId;
+      const isOpen = expandedFolders.has(p.id);
+      const sessions = Array.isArray(p.sessions) ? p.sessions : [];
+      const sessionsHtml = isOpen
+        ? `<div class="fg-list">` +
+          (sessions.length
+            ? sessions.map((s) => `
+                <a class="fsitem ${s.uuid === activeCid ? 'active' : ''}" href="/chat/${encodeURIComponent(s.uuid)}" data-sid="${esc(s.uuid)}" data-pid="${esc(p.id)}" data-name="${esc(s.name)}" title="${esc(s.name)}">
+                  ${s.is_starred ? `<span class="fsstar-pin" title="Starred">${STAR_FILLED_SVG}</span>` : ''}
+                  <span class="fst">${esc(s.name)}</span>
+                  <span class="fsacts">
+                    <button type="button" class="fsbtn ${s.is_starred ? 'starred' : ''}" data-sact="star" data-star="${s.is_starred ? '1' : '0'}" title="${s.is_starred ? 'Unstar' : 'Star'}">${s.is_starred ? STAR_FILLED_SVG : STAR_OUTLINE_SVG}</button>
+                    <button type="button" class="fsbtn" data-sact="rename" title="Rename">${PENCIL_SVG}</button>
+                    <button type="button" class="fsbtn del" data-sact="delete" title="Delete">${TRASH_SVG}</button>
+                  </span>
+                </a>`).join('')
+            : `<div class="fg-empty">No sessions yet</div>`) +
+          `</div>`
+        : '';
+
+      return `
+        <div class="fg ${isOpen ? 'open' : ''} ${isActiveFolder ? 'active-folder' : ''}" data-pid="${esc(p.id)}">
+          <div class="fg-head" title="${esc(p.path)}">
+            <button type="button" class="fg-chev" data-fact="toggle" title="${isOpen ? 'Collapse' : 'Expand'}">${CHEV_RIGHT_SVG}</button>
+            ${FOLDER_SVG}
+            <span class="fg-nm">${esc(disp)}</span>
+            ${sessions.length ? `<span class="fg-cnt">${sessions.length}</span>` : ''}
+            <span class="fg-acts">
+              <button type="button" class="fg-act" data-fact="new" title="New session in ${esc(disp)}">${PLUS_SVG}</button>
+            </span>
+          </div>
+          ${sessionsHtml}
+        </div>
+      `;
+    }).join('');
+
+    host.innerHTML = `
+      <div class="fsh">
+        <span>Folders</span>
+        <button type="button" class="fsh-new" id="__lc_fs_add" title="Open another folder…">${PLUS_SVG}</button>
+      </div>
+      ${groupsHtml}
+    `;
+
+    host.querySelector('#__lc_fs_add').onclick = () => openFolderPicker();
+
+    host.ondblclick = (e) => {
+      const item = e.target.closest('a.fsitem[data-sid]');
+      if (!item || e.target.closest('button')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      startInlineRename(item, item.dataset.sid, item.dataset.name || '');
+    };
+
+    host.onclick = async (e) => {
+      // 1. Session action buttons (star, rename, delete)
+      const sbtn = e.target.closest('button[data-sact]');
+      if (sbtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const item = sbtn.closest('a.fsitem[data-sid]');
+        if (!item) return;
+        const sid = item.dataset.sid;
+        const act = sbtn.dataset.sact;
+        if (act === 'star') {
+          const nextStar = sbtn.dataset.star !== '1';
+          try {
+            await localApi('/agent/sessions/' + encodeURIComponent(sid), { method: 'PATCH', body: { is_starred: nextStar } });
+            await refreshProjects();
+          } catch {}
+          return;
+        }
+        if (act === 'rename') {
+          startInlineRename(item, sid, item.dataset.name || '');
+          return;
+        }
+        if (act === 'delete') {
+          try {
+            await localApi('/agent/sessions/' + encodeURIComponent(sid), { method: 'DELETE' });
+            if (currentChatId() === sid) {
+              checkedConvId = null;
+              spaNavigate('/new');
+            }
+            await refreshProjects();
+          } catch {}
+          return;
+        }
+      }
+
+      // 2. Session row click -> activate its folder & open session
+      const item = e.target.closest('a.fsitem[data-sid]');
+      if (item) {
+        e.preventDefault();
+        const sid = item.dataset.sid;
+        const pid = item.dataset.pid;
+        const proj = projects.find((x) => x.id === pid);
+        if (pid && pid !== activeProjectId) {
+          try {
+            const r = await localApi('/agent/projects/active', { method: 'POST', body: { id: pid } });
+            applyProjects(r);
+            renderComposerFolderBar();
+          } catch {}
+        }
+        checkedConvId = sid;
+        currentConvWorkspace = proj?.path || effectiveWorkspacePath();
+        spaNavigate('/chat/' + encodeURIComponent(sid));
+        lastSidebarSig = '';
+        renderSidebarFolderSessions();
+        return;
+      }
+
+      // 3. Folder header actions & expand/collapse/activate
+      const head = e.target.closest('.fg-head');
+      if (head) {
+        const fg = head.closest('.fg[data-pid]');
+        const pid = fg?.dataset.pid;
+        if (!pid) return;
+        const fact = e.target.closest('button[data-fact]')?.dataset.fact;
+        if (fact === 'toggle') {
+          e.stopPropagation();
+          if (expandedFolders.has(pid)) expandedFolders.delete(pid);
+          else expandedFolders.add(pid);
+          saveExpandedFolders();
+          lastSidebarSig = '';
+          renderSidebarFolderSessions();
+          return;
+        }
+        if (fact === 'new') {
+          e.stopPropagation();
+          ensureExpanded(pid);
+          if (pid !== activeProjectId) {
+            try {
+              const r = await localApi('/agent/projects/active', { method: 'POST', body: { id: pid } });
+              applyProjects(r);
+            } catch {}
+          }
+          checkedConvId = null;
+          currentConvWorkspace = effectiveWorkspacePath();
+          renderComposerFolderBar();
+          lastSidebarSig = '';
+          renderSidebarFolderSessions();
+          spaNavigate('/new');
+          return;
+        }
+        // Plain click on folder row: toggle expand if already active, otherwise activate & expand
+        if (pid === activeProjectId) {
+          if (expandedFolders.has(pid)) expandedFolders.delete(pid);
+          else expandedFolders.add(pid);
+          saveExpandedFolders();
+          lastSidebarSig = '';
+          renderSidebarFolderSessions();
+        } else {
+          const prevWs = effectiveWorkspacePath();
+          ensureExpanded(pid);
+          try {
+            const r = await localApi('/agent/projects/active', { method: 'POST', body: { id: pid } });
+            applyProjects(r);
+            onFolderSwitched(prevWs, { expand: true });
+          } catch {}
+        }
+      }
+    };
+  }
+
+  function setCodeMode(on, { navigate = true } = {}) {
+    const next = Boolean(on);
+    const changed = next !== codeMode;
+    codeMode = next;
+    try {
+      if (codeMode) sessionStorage.setItem('__lc_code_mode', '1');
+      else sessionStorage.removeItem('__lc_code_mode');
+    } catch {}
+    lastComposerSig = '';
+    lastSidebarSig = '';
+    renderComposerFolderBar();
+    renderSidebarFolderSessions();
+    if (codeMode) {
+      refreshProjects();
+      if (navigate && changed && currentChatId() && !currentConvWorkspace) {
+        checkedConvId = null;
+        spaNavigate('/new');
+      }
+    } else if (navigate && changed && currentChatId() && currentConvWorkspace) {
+      checkedConvId = null;
+      currentConvWorkspace = null;
+      spaNavigate('/new');
+    }
   }
 
   // ---- Overlays (Settings, Tutorial) ----
   const closeOv = () => {
     document.getElementById('__local_overlay')?.remove();
     document.getElementById('__lc_wspick')?.remove();
+    if (document.getElementById('__lc_ann_pop')) closeAnnPop();
+    if (document.getElementById('__lc_sa_modal')) closeSubagentModal();
     loadSettings();
   };
   const overlay = (src) => {
@@ -572,7 +1455,14 @@
     d.addEventListener('mousedown', (e) => { if (e.target === d) closeOv(); });
     document.body.appendChild(d);
   };
-  window.addEventListener('message', (e) => { if (e.data === 'close-overlay') closeOv(); });
+  window.addEventListener('message', (e) => {
+    if (e.data === 'close-overlay') closeOv();
+    else if (e.data && typeof e.data === 'object' && e.data.type === 'usage-updated') {
+      applyUsageBadge(e.data.payload);
+    } else if (e.data && typeof e.data === 'object' && e.data.type === 'announcements-updated') {
+      applyAnnouncements(e.data.payload);
+    }
+  });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.__synthetic) closeOv(); });
   const dismissMenu = () => {
     const ev = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
@@ -580,10 +1470,26 @@
     document.dispatchEvent(ev);
   };
 
-  // ---- Global click interceptor (Settings, Get help, Tutorials, Chat|Code pills, Design) ----
+  // ---- Global click interceptor (Settings, Usage, Get help, Tutorials, 公告栏, Top Announcement Bar, Chat|Work pills, Design) ----
   document.addEventListener('click', (e) => {
+    const annBar = e.target.closest && e.target.closest('#__lc_ann_bar');
+    if (annBar) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      if (e.target.closest('.ab-x')) {
+        const top = latestAnnouncements[0];
+        if (top) setDismissedAnnId(top.id);
+        closeAnnPop();
+        annBar.remove();
+        lastAnnSig = '';
+        return;
+      }
+      openAnnPop(annBar);
+      return;
+    }
     const el = e.target.closest && e.target.closest(
-      '[data-testid="user-menu-settings"],[data-testid="user-menu-help"],a[href*="resources/tutorials"],a[href="/_local/tutorial.html"],button[data-mode="code"],button[data-mode="chat"],a[href="/code"],a[href^="/code/"],a[href="/artifacts/design"],a[href="/customize"]'
+      '[data-testid="user-menu-settings"],[data-testid="user-menu-usage"],[data-testid="user-menu-help"],[data-lc-announcements="1"],a[href*="resources/tutorials"],a[href="/_local/tutorial.html"],button[data-mode="code"],button[data-mode="chat"],a[href="/code"],a[href^="/code/"],a[href="/artifacts/design"],a[href="/customize"]'
     );
     if (!el) return;
     const mode = el.getAttribute('data-mode');
@@ -595,12 +1501,20 @@
     const id = el.getAttribute('data-testid');
     const href = el.getAttribute('href') || '';
     if (mode === 'code' || /^\/code(\/|$)/.test(href)) {
-      setCodeMode(!codeMode || mode !== 'code' ? true : false);
+      setCodeMode(true);
       return;
     }
     if (href === '/artifacts/design') { location.href = '/design'; return; }
     if (href === '/customize') { location.href = '/customize'; return; }
     dismissMenu();
+    if (el.getAttribute('data-lc-announcements') === '1') {
+      overlay('/_local/announcements.html');
+      return;
+    }
+    if (id === 'user-menu-usage') {
+      overlay('/_local/usage.html');
+      return;
+    }
     if (id === 'user-menu-settings') overlay('/_local/settings.html');
     else if (id === 'user-menu-help') {
       if (authorEmail) location.href = 'mailto:' + authorEmail + '?subject=' + encodeURIComponent('Help request');
@@ -688,15 +1602,242 @@
     } catch {}
   }
 
-  new MutationObserver(() => { addDesign(); rebrandLogos(); }).observe(document.documentElement, { childList: true, subtree: true });
+  // ---- Sidebar Usage entry + live balance badge ----
+  let usageBadgeText = '';
+  function applyUsageBadge(r) {
+    if (!r || !r.ok || !r.data) return;
+    const d = r.data;
+    const cur = String(d.currency || 'USD').toUpperCase();
+    const sym = cur === 'CNY' ? '¥' : cur === 'EUR' ? '€' : '$';
+    if (d.billing_mode === 'unlimited') usageBadgeText = '∞';
+    else if (typeof d.balance_usd === 'number') usageBadgeText = sym + d.balance_usd.toFixed(2);
+    else if (typeof d.balance === 'number') usageBadgeText = sym + d.balance.toFixed(2);
+    syncUsageSidebarBadge();
+  }
+  function syncUsageSidebarBadge() {
+    const row = document.querySelector('[data-local-usage]');
+    if (!row) return;
+    const icon = row.querySelector('[data-cds="Icon"]');
+    if (icon && !icon.querySelector('svg')) icon.innerHTML = USAGE_SVG;
+    let badge = row.querySelector('.__lc_ubadge');
+    if (usageBadgeText) {
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = '__lc_ubadge';
+        badge.style.cssText = 'margin-left:auto;padding-right:8px;flex:none;font-size:11.5px;opacity:.65;font-weight:520;font-variant-numeric:tabular-nums';
+        (row.querySelector('a') || row).appendChild(badge);
+      }
+      badge.textContent = usageBadgeText;
+    } else badge?.remove();
+  }
+  function addUsage() {
+    const pin = document.querySelector('[data-testid="nav-pin-rows"]');
+    const cust = pin?.querySelector('a[href="/customize"]') || document.querySelector('a[href="/customize"]');
+    if (!cust || document.querySelector('[data-local-usage]')) return;
+    const row = cust.closest('[data-row]') !== cust ? cust.closest('[data-row]') : cust;
+    const c = row.cloneNode(true);
+    c.setAttribute('data-local-usage', '1');
+    const link = c.tagName === 'A' ? c : c.querySelector('a');
+    if (link) {
+      link.setAttribute('href', '#usage');
+      link.removeAttribute('aria-current');
+      link.removeAttribute('data-active');
+    }
+    const icon = c.querySelector('[data-cds="Icon"]');
+    if (icon) icon.innerHTML = USAGE_SVG;
+    const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeValue.trim() === 'Customize') n.nodeValue = 'Usage';
+    row.parentElement.insertBefore(c, row.nextSibling);
+    (link || c).addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      overlay('/_local/usage.html');
+    });
+    syncUsageSidebarBadge();
+  }
+  function refreshUsageBadge() {
+    localApi('/usage/balance').then(applyUsageBadge).catch(() => {});
+  }
+
+  // ---- Ultra-slim Top Announcement Banner (click to expand full panel) ----
+  let latestAnnouncements = [];
+  let lastAnnSig = '';
+  let annOutsideClose = null;
+  const getDismissedAnnId = () => { try { return localStorage.getItem('__lc_dismissed_ann') || ''; } catch { return ''; } };
+  const setDismissedAnnId = (id) => { try { localStorage.setItem('__lc_dismissed_ann', id || ''); } catch {} };
+
+  function closeAnnPop() {
+    document.getElementById('__lc_ann_pop')?.remove();
+    document.getElementById('__lc_ann_bar')?.classList.remove('open');
+    if (annOutsideClose) {
+      document.removeEventListener('mousedown', annOutsideClose, true);
+      annOutsideClose = null;
+    }
+  }
+
+  function openAnnPop(anchorBar) {
+    if (document.getElementById('__lc_ann_pop')) { closeAnnPop(); return; }
+    const pop = document.createElement('div');
+    pop.id = '__lc_ann_pop';
+
+    const fillPop = () => {
+      const cards = latestAnnouncements.length
+        ? latestAnnouncements.map((a) => `
+            <div class="ap-card">
+              <div class="ap-ctop">
+                <div class="ap-ctitle">${a.pinned ? '<span class="ap-tag pin">置顶</span>' : ''}<span class="ap-tag">${esc(a.tag || '公告')}</span>${esc(a.title)}</div>
+                ${a.date ? `<span class="ap-cdate">${esc(a.date)}</span>` : ''}
+              </div>
+              ${a.body ? `<div class="ap-cbody">${esc(a.body)}</div>` : ''}
+            </div>`).join('')
+        : '<div style="padding:12px;opacity:.6">暂无公告</div>';
+
+      pop.innerHTML = `
+        <div class="ap-head">
+          <b><img src="/_local/fish-icon.svg" width="16" height="16" alt=""> 公告栏</b>
+          <div class="ap-hacts">
+            <button type="button" class="ap-btn" id="__lc_ap_ref">刷新</button>
+            <button type="button" class="ap-x" id="__lc_ap_x" title="关闭">×</button>
+          </div>
+        </div>
+        <div class="ap-body">${cards}</div>
+      `;
+      pop.querySelector('#__lc_ap_x').onclick = closeAnnPop;
+      pop.querySelector('#__lc_ap_ref').onclick = async (e) => {
+        const b = e.currentTarget;
+        b.disabled = true; b.textContent = '刷新中…';
+        try {
+          const r = await localApi('/announcements?refresh=1');
+          if (Array.isArray(r.announcements)) {
+            latestAnnouncements = r.announcements;
+            lastAnnSig = '';
+            renderAnnouncementBar();
+            fillPop();
+          }
+        } catch {}
+        if (b.isConnected) { b.disabled = false; b.textContent = '刷新'; }
+      };
+    };
+
+    fillPop();
+    document.body.appendChild(pop);
+    anchorBar?.classList.add('open');
+
+    const rect = anchorBar.getBoundingClientRect();
+    const pw = pop.offsetWidth || 500;
+    const left = Math.max(12, Math.min(rect.left + rect.width / 2 - pw / 2, window.innerWidth - pw - 12));
+    pop.style.left = left + 'px';
+    pop.style.top = (rect.bottom + 8) + 'px';
+
+    annOutsideClose = (ev) => {
+      if (!pop.contains(ev.target) && !anchorBar.contains(ev.target)) closeAnnPop();
+    };
+    setTimeout(() => document.addEventListener('mousedown', annOutsideClose, true), 0);
+  }
+
+  function applyAnnouncements(r) {
+    if (r && Array.isArray(r.announcements)) {
+      latestAnnouncements = r.announcements;
+      lastAnnSig = '';
+      renderAnnouncementBar();
+    }
+  }
+
+  function renderAnnouncementBar() {
+    const top = latestAnnouncements[0];
+    if (!top || top.id === getDismissedAnnId()) {
+      document.getElementById('__lc_ann_bar')?.remove();
+      closeAnnPop();
+      lastAnnSig = '';
+      return;
+    }
+    const pane = document.querySelector('[data-testid="primary-pane"]');
+    if (!pane) return;
+    if (getComputedStyle(pane).position === 'static') pane.style.position = 'relative';
+
+    const sig = `${top.id}|${top.tag}|${top.title}`;
+    let bar = pane.querySelector('#__lc_ann_bar');
+    document.querySelectorAll('#__lc_ann_bar').forEach((el) => { if (el !== bar) el.remove(); });
+    if (bar && lastAnnSig === sig) return;
+    lastAnnSig = sig;
+
+    if (!bar) {
+      bar = document.createElement('div');
+      bar.id = '__lc_ann_bar';
+      pane.appendChild(bar);
+    }
+    bar.innerHTML = `
+      <span class="ab-tag">${esc(top.tag || '公告')}</span>
+      <span class="ab-clip"><span class="ab-txt">${esc(top.title)}</span></span>
+      <span class="ab-chev">${CHEV_SVG}</span>
+      <button type="button" class="ab-x" aria-label="Dismiss announcement" title="关闭此条公告">×</button>
+    `;
+    requestAnimationFrame(() => {
+      const clip = bar.querySelector('.ab-clip');
+      const txt = bar.querySelector('.ab-txt');
+      if (!clip || !txt) return;
+      const diff = txt.scrollWidth - clip.clientWidth;
+      if (diff > 2) {
+        bar.classList.add('overflowing');
+        bar.style.setProperty('--ann-shift', `-${diff + 4}px`);
+        bar.style.setProperty('--ann-dur', `${Math.max(5, Math.min(16, Math.round(diff / 22) + 4))}s`);
+      } else {
+        bar.classList.remove('overflowing');
+      }
+    });
+  }
+
+  function refreshAnnouncements() {
+    localApi('/announcements').then(applyAnnouncements).catch(() => {});
+  }
+
+  // ---- Model Selector green billing multiplier bubbles ----
+  function decorateModelSelectorBubbles() {
+    if (!modelBillingByName.size) return;
+    document.querySelectorAll('[data-cds-overlay] [role="menuitemradio"]').forEach((item) => {
+      if (item.querySelector('.__lc_mbubble')) return;
+      const row = item.querySelector('span.flex.min-w-0.items-center');
+      const nameEl = row?.querySelector('span.truncate');
+      if (!row || !nameEl) return;
+      const key = nameEl.textContent.trim().toLowerCase();
+      const bill = modelBillingByName.get(key);
+      if (!bill?.badge) return;
+      const pill = document.createElement('span');
+      pill.className = `__lc_mbubble ${bill.tier || ''}`;
+      pill.textContent = bill.badge;
+      pill.title = bill.discount_label
+        ? `计费倍率：${bill.multiplier != null ? bill.multiplier + 'x ' : ''}(${bill.discount_label})`
+        : `计费倍率：${bill.badge}`;
+      row.appendChild(pill);
+    });
+  }
+
+  new MutationObserver(() => {
+    addDesign();
+    addUsage();
+    rebrandLogos();
+    renderAnnouncementBar();
+    decorateModelSelectorBubbles();
+    if (codeMode) {
+      renderComposerFolderBar();
+      renderSidebarFolderSessions();
+    }
+  }).observe(document.documentElement, { childList: true, subtree: true });
+
   document.addEventListener('DOMContentLoaded', () => {
     addDesign();
+    addUsage();
     rebrandLogos();
     settingsHash();
-    if (codeMode) {
+    if (new URLSearchParams(location.search).get('mode') === 'code') {
       history.replaceState(null, '', location.pathname);
-      renderCodeBar();
     }
+    renderComposerFolderBar();
+    renderSidebarFolderSessions();
+    syncRouteConversation();
+    refreshUsageBadge();
+    refreshAnnouncements();
+    setInterval(refreshAnnouncements, 600000);
     pollDesignJobs();
     setInterval(pollDesignJobs, 3000);
   });
