@@ -849,12 +849,13 @@
   }
 
   // ---- Detailed Sub-agent Inspector Modal (click any chip in the strip above the composer) ----
-  function closeSubagentModal() {
+  function closeSubagentModal(skipStrip = false) {
+    const wasOpen = Boolean(openSubagentId || document.getElementById('__lc_sa_modal'));
     openSubagentId = null;
     openSubagentConvId = null;
     document.getElementById('__lc_sa_modal')?.remove();
     lastSubagentSig = '';
-    renderSubagentStrip();
+    if (!skipStrip && wasOpen) renderSubagentStrip();
   }
 
   function renderSubagentModal(agent) {
@@ -995,7 +996,7 @@
     if (!agents.length) {
       document.getElementById('__lc_subagent_strip')?.remove();
       lastSubagentSig = '';
-      if (openSubagentConvId === cid) closeSubagentModal();
+      if (openSubagentId && (!cid || openSubagentConvId === cid)) closeSubagentModal(true);
       return;
     }
     const card = document.querySelector('[data-testid="chat-input"]')?.closest('.rounded-composer');
@@ -1812,33 +1813,35 @@
     });
   }
 
+  const safeRun = (fn) => { try { fn(); } catch (e) { console.error('[Fish AI bridge]', e); } };
+
   new MutationObserver(() => {
-    addDesign();
-    addUsage();
-    rebrandLogos();
-    renderAnnouncementBar();
-    decorateModelSelectorBubbles();
+    safeRun(addDesign);
+    safeRun(addUsage);
+    safeRun(rebrandLogos);
+    safeRun(renderAnnouncementBar);
+    safeRun(decorateModelSelectorBubbles);
     if (codeMode) {
-      renderComposerFolderBar();
-      renderSidebarFolderSessions();
+      safeRun(renderComposerFolderBar);
+      safeRun(renderSidebarFolderSessions);
     }
   }).observe(document.documentElement, { childList: true, subtree: true });
 
   document.addEventListener('DOMContentLoaded', () => {
-    addDesign();
-    addUsage();
-    rebrandLogos();
-    settingsHash();
+    safeRun(addDesign);
+    safeRun(addUsage);
+    safeRun(rebrandLogos);
+    safeRun(settingsHash);
     if (new URLSearchParams(location.search).get('mode') === 'code') {
       history.replaceState(null, '', location.pathname);
     }
-    renderComposerFolderBar();
-    renderSidebarFolderSessions();
-    syncRouteConversation();
-    refreshUsageBadge();
-    refreshAnnouncements();
-    setInterval(refreshAnnouncements, 600000);
-    pollDesignJobs();
-    setInterval(pollDesignJobs, 3000);
+    safeRun(renderComposerFolderBar);
+    safeRun(renderSidebarFolderSessions);
+    safeRun(syncRouteConversation);
+    safeRun(refreshUsageBadge);
+    safeRun(refreshAnnouncements);
+    setInterval(() => safeRun(refreshAnnouncements), 600000);
+    safeRun(pollDesignJobs);
+    setInterval(() => safeRun(pollDesignJobs), 3000);
   });
 })();

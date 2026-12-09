@@ -5,7 +5,7 @@
 //   npm run build:mac   /   npm run build:win
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, shell } from 'electron';
+import { app, BrowserWindow, dialog, shell } from 'electron';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -16,9 +16,15 @@ process.env.APP_DATA_DIR = path.join(app.getPath('userData'), 'data');
 let serverHandle = null;
 let mainWindow = null;
 
-async function createWindow() {
+async function ensureServer() {
+  if (serverHandle) return serverHandle;
   const { startServer } = await import('../server.mjs');
   serverHandle = await startServer({ port: 0, sandboxPort: 0, host: '127.0.0.1' });
+  return serverHandle;
+}
+
+async function createWindow() {
+  await ensureServer();
 
   mainWindow = new BrowserWindow({
     width: 1360,
@@ -47,11 +53,40 @@ async function createWindow() {
     }
   });
 
-  await mainWindow.loadURL(`${serverHandle.origin}/new`);
+  try {
+    await mainWindow.loadURL(`${serverHandle.origin}/new`);
+  } catch (err) {
+    // Chromium fires ERR_ABORTED (-3) if the SPA triggers an in-flight redirect/reload during initial load.
+    if (err?.errno !== -3 && err?.code !== 'ERR_ABORTED') throw err;
+  }
   mainWindow.on('closed', () => { mainWindow = null; });
 }
 
-app.whenReady().then(createWindow);
-app.on('activate', () => { if (!mainWindow) createWindow(); });
-app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('before-quit', () => { serverHandle?.close(); });
+function handleStartupError(err) {
+  console.error('[Fish AI] Startup failed:', err);
+  try {
+    dialog.showErrorBox(
+      'Fish AI 启动失败',
+      String(err && (err.stack || err.message) || err)
+    );
+  } catch {}
+  app.quit();
+}
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    } else {
+      createWindow().catch(handleStartupError);
+    }
+  });
+  app.whenReady().then(() => createWindow().catch(handleStartupError));
+  app.on('activate', () => { if (!mainWindow) createWindow().catch(handleStartupError); });
+  app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+  app.on('before-quit', () => { serverHandle?.close(); });
+}

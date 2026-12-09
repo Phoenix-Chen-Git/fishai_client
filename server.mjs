@@ -180,6 +180,8 @@ export async function startServer({
   pageHtml = rewrite(rawPageHtml)
     .replace('lang="zh-Hans"', 'lang="en"')
     .replace(' data-cjk-order="zh-hans"', '')
+    .replace(/\sdata-ion-entry-cache="[^"]*"/i, '')
+    .replace(/\sdata-ion-served-at="[^"]*"/i, '')
     .replace(/<title[^>]*>[\s\S]*?<\/title>/i, '<title>Fish AI</title>')
     .replace(/<link[^>]*rel="icon"[^>]*>/i, '<link rel="icon" type="image/svg+xml" href="/_local/fish-icon.svg">')
     .replace(/<head[^>]*>/, (m) => m + GUARD);
