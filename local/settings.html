@@ -4,6 +4,11 @@
 section{margin-bottom:18px}.prof{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.prof:first-of-type{border-top:0}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.x{font-size:20px;line-height:1;padding:2px 9px}
 .active-pill{background:var(--accent);color:#fff;font-size:11px;padding:1px 7px;border-radius:99px}
+.lang-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.lang-seg{display:inline-flex;padding:3px;border-radius:10px;border:1px solid var(--line);background:rgba(128,128,128,.06);gap:2px}
+.lang-seg button{border:0;background:transparent;padding:6px 16px;border-radius:7px;font-size:13px;font-weight:550;cursor:pointer;color:inherit;opacity:.75;transition:background .15s,color .15s,opacity .15s}
+.lang-seg button:hover{opacity:1}
+.lang-seg button.on{background:#2563eb;color:#fff;opacity:1}
 .mrow{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:12.5px}
 .mrow:first-child{border-top:0}
 .mst{display:inline-flex;align-items:center;justify-content:center;min-width:56px;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;flex:none}
@@ -16,94 +21,167 @@ section{margin-bottom:18px}.prof{display:flex;gap:10px;align-items:center;paddin
 @media(prefers-color-scheme:dark){.mbubble{background:rgba(34,197,94,.16);color:#4ade80;border-color:rgba(74,222,128,.32)}.mbubble.free,.mbubble.discount{background:rgba(34,197,94,.24);color:#86efac;border-color:rgba(74,222,128,.48)}}
 .mreply{font-size:11.5px;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}
 .mtestbtn{padding:3px 9px;font-size:11.5px;flex:none}</style></head><body>
-<div class="top"><h1>Settings</h1><button class="x" onclick="closeOverlay()" aria-label="Close">×</button></div>
+<div class="top"><h1 id="pageTitle">Settings</h1><button class="x" onclick="closeOverlay()" aria-label="Close">×</button></div>
 
-<section class="card"><h2>API keys</h2>
-<p class="muted">Choose which API key the whole app uses (Chat, Design, and Work). Keys are stored locally on this computer only (<code>data/local-settings.json</code>).</p>
+<section class="card" id="langCard">
+  <div class="lang-row">
+    <div>
+      <h2 id="h-lang" style="margin:0 0 4px">Language / 语言</h2>
+      <div id="d-lang" class="muted" style="font-size:12.5px">Choose the display language for Fish AI.</div>
+    </div>
+    <div class="lang-seg" id="langSeg" role="radiogroup" aria-label="Language">
+      <button type="button" data-lang="zh">中文</button>
+      <button type="button" data-lang="en">English</button>
+    </div>
+  </div>
+</section>
+
+<section class="card"><h2 id="h-api">API keys</h2>
+<p id="d-api" class="muted">Choose which API key the whole app uses (Chat, Design, and Work). Keys are stored locally on this computer only (<code>data/local-settings.json</code>).</p>
 <div id="profiles"></div>
 <div class="row" style="margin-top:10px"><button id="add">+ Add API key</button><span id="effective" class="muted"></span></div>
 <form id="form" hidden style="margin-top:14px;border-top:1px solid var(--line);padding-top:6px">
-<div class="grid"><div><label class="f">Name</label><input id="f-name" placeholder="My relay or Anthropic" required></div>
-<div><label class="f">Type</label><select id="f-type"><option value="relay">Relay / unified API (Bearer token)</option><option value="anthropic">Anthropic API (x-api-key)</option></select></div></div>
-<label class="f">Base URL</label><input id="f-url" placeholder="https://fishapi.kdns.fr">
-<label class="f">API key <span id="f-hint" class="muted"></span></label><input id="f-token" type="password" autocomplete="off" placeholder="paste key">
-<label class="f">Default model (optional)</label><input id="f-model" placeholder="claude-sonnet-5-5-medium">
-<div class="row" style="margin-top:12px"><button class="primary" type="submit">Save</button><button type="button" id="cancel">Cancel</button><span id="msg" class="muted"></span></div></form></section>
+<div class="grid"><div><label class="f" id="l-name">Name</label><input id="f-name" placeholder="My relay or Anthropic" required></div>
+<div><label class="f" id="l-type">Type</label><select id="f-type"><option value="relay" id="opt-relay">Relay / unified API (Bearer token)</option><option value="anthropic" id="opt-anth">Anthropic API (x-api-key)</option></select></div></div>
+<label class="f" id="l-url">Base URL</label><input id="f-url" placeholder="https://fishapi.kdns.fr">
+<label class="f"><span id="l-key">API key</span> <span id="f-hint" class="muted"></span></label><input id="f-token" type="password" autocomplete="off" placeholder="paste key">
+<label class="f" id="l-model">Default model (optional)</label><input id="f-model" placeholder="claude-sonnet-5-5-medium">
+<div class="row" style="margin-top:12px"><button class="primary" type="submit" id="saveProfBtn">Save</button><button type="button" id="cancel">Cancel</button><span id="msg" class="muted"></span></div></form></section>
 
-<section class="card"><h2>Models</h2>
+<section class="card"><h2 id="h-models">Models</h2>
 <div class="row"><span id="mstat" class="muted grow">Detecting upstream models…</span><button id="mrefresh">Refresh &amp; test all</button></div>
 <div id="mlist" style="margin-top:10px;max-height:280px;overflow:auto"></div></section>
 
-<section class="card"><h2>Work agent</h2>
-<label class="f">Default workspace folder</label><input id="ws" placeholder="/Users/you/projects/my-app">
-<label class="f">Plan (Sub-agent limit)</label>
-<select id="plan"><option value="free">Free — up to 2 sub-agents</option><option value="paid">Paid (Pro) — up to 5 sub-agents</option></select>
-<label class="row" style="margin-top:10px;gap:8px"><input id="auto" type="checkbox" style="width:auto"> Run file edits and shell commands without asking (off = ask each time)</label>
+<section class="card"><h2 id="h-work">Work agent</h2>
+<label class="f" id="l-ws">Default workspace folder</label><input id="ws" placeholder="/Users/you/projects/my-app">
+<label class="f" id="l-plan">Plan (Sub-agent limit)</label>
+<select id="plan"><option value="free" id="opt-free">Free — up to 2 sub-agents</option><option value="paid" id="opt-paid">Paid (Pro) — up to 5 sub-agents</option></select>
+<label class="row" style="margin-top:10px;gap:8px"><input id="auto" type="checkbox" style="width:auto"> <span id="l-auto">Run file edits and shell commands without asking (off = ask each time)</span></label>
 <div class="row" style="margin-top:10px"><button id="saveAgent">Save</button></div></section>
 
-<section class="card" id="contact"><h2>Contact the author (Get help)</h2>
-<p class="muted">“Get help” in the account menu emails this address. Leave blank until you are ready to set the author's email.</p>
+<section class="card" id="contact"><h2 id="h-contact">Contact the author (Get help)</h2>
+<p id="d-contact" class="muted">“Get help” in the account menu emails this address. Leave blank until you are ready to set the author's email.</p>
 <div class="row"><input id="email" type="email" placeholder="author@example.com" class="grow"><button id="saveEmail">Save</button><button id="openMail" type="button">Email now</button></div></section>
 <script>
 let S=null,editing=null;const $=id=>document.getElementById(id);
-async function load(){S=await api('/settings');render()}
+function applyStaticI18n(){
+ const zh=getAppLang()==='zh';
+ document.title=zh?'设置 · Fish AI':'Settings · Fish AI';
+ $('pageTitle').textContent=zh?'设置':'Settings';
+ $('h-lang').textContent=zh?'语言设置 (Language)':'Language / 语言';
+ $('d-lang').textContent=zh?'选择 Fish AI 客户端的界面显示语言。':'Choose the display language for Fish AI.';
+ $('langSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.lang===getAppLang()));
+ $('h-api').textContent=zh?'API 密钥':'API keys';
+ $('d-api').innerHTML=zh
+  ?'选择整个客户端（对话、设计与工作模式）使用的 API 密钥。密钥仅保存在本地电脑（<code>data/local-settings.json</code>）。'
+  :'Choose which API key the whole app uses (Chat, Design, and Work). Keys are stored locally on this computer only (<code>data/local-settings.json</code>).';
+ $('add').textContent=zh?'+ 添加 API 密钥':'+ Add API key';
+ $('l-name').textContent=zh?'名称':'Name';
+ $('f-name').placeholder=zh?'我的中转站或 Anthropic':'My relay or Anthropic';
+ $('l-type').textContent=zh?'接口类型':'Type';
+ $('opt-relay').textContent=zh?'中转站 / 统一接口 (Bearer Token)':'Relay / unified API (Bearer token)';
+ $('opt-anth').textContent=zh?'Anthropic 官方接口 (x-api-key)':'Anthropic API (x-api-key)';
+ $('l-url').textContent=zh?'接口地址 (Base URL)':'Base URL';
+ $('l-key').textContent=zh?'API 密钥':'API key';
+ $('f-token').placeholder=zh?'粘贴密钥':'paste key';
+ $('l-model').textContent=zh?'默认模型（可选）':'Default model (optional)';
+ $('saveProfBtn').textContent=zh?'保存':'Save';
+ $('cancel').textContent=zh?'取消':'Cancel';
+ $('h-models').textContent=zh?'模型列表与检测':'Models';
+ if(!$('mrefresh').disabled)$('mrefresh').textContent=zh?'刷新并全部测试':'Refresh & test all';
+ $('h-work').textContent=zh?'工作模式代理 (Work Agent)':'Work agent';
+ $('l-ws').textContent=zh?'默认工作目录':'Default workspace folder';
+ $('l-plan').textContent=zh?'套餐等级（子代理上限）':'Plan (Sub-agent limit)';
+ $('opt-free').textContent=zh?'免费版 — 最多 2 个子代理':'Free — up to 2 sub-agents';
+ $('opt-paid').textContent=zh?'专业版 (Pro) — 最多 5 个子代理':'Paid (Pro) — up to 5 sub-agents';
+ $('l-auto').textContent=zh?'自动执行文件修改和终端命令（关闭则每次运行前询问确认）':'Run file edits and shell commands without asking (off = ask each time)';
+ $('saveAgent').textContent=zh?'保存':'Save';
+ $('h-contact').textContent=zh?'联系作者（获取帮助）':'Contact the author (Get help)';
+ $('d-contact').textContent=zh?'点击账号菜单中的“获取帮助”会向此邮箱发信；暂不配置可留空。':'“Get help” in the account menu emails this address. Leave blank until you are ready to set the author\'s email.';
+ $('saveEmail').textContent=zh?'保存':'Save';
+ $('openMail').textContent=zh?'立即发邮件':'Email now';
+}
+async function load(){
+ S=await api('/settings');
+ if(S.language==='zh'||S.language==='en')setAppLang(S.language,false);
+ applyStaticI18n();
+ render();
+}
 function render(){
+ const zh=getAppLang()==='zh';
  const envRow=`<div class="prof"><input type="radio" name="act" style="width:auto" ${!S.activeId?'checked':''} data-use="">
- <div class="grow"><b>Built-in .env default</b> <span class="badge">.env</span>${!S.activeId?' <span class="active-pill">Active</span>':''}
- <div class="muted">${esc(S.effective.baseUrl)} · key ${S.effective.hasToken?'configured':'missing'}${!S.activeId&&S.effective.model?' · '+esc(S.effective.model):''}</div></div>
- <button data-test="">Test</button></div>`;
+ <div class="grow"><b>${zh?'内置 .env 默认配置':'Built-in .env default'}</b> <span class="badge">.env</span>${!S.activeId?` <span class="active-pill">${zh?'当前使用':'Active'}</span>`:''}
+ <div class="muted">${esc(S.effective.baseUrl)} · ${zh?'密钥':'key'} ${S.effective.hasToken?(zh?'已配置':'configured'):(zh?'未配置':'missing')}${!S.activeId&&S.effective.model?' · '+esc(S.effective.model):''}</div></div>
+ <button data-test="">${zh?'测试':'Test'}</button></div>`;
  const rows=S.profiles.map(p=>`<div class="prof"><input type="radio" name="act" style="width:auto" ${p.id===S.activeId?'checked':''} data-use="${p.id}">
- <div class="grow"><b>${esc(p.name)}</b> <span class="badge">${p.type}</span>${p.id===S.activeId?' <span class="active-pill">Active</span>':''}
- <div class="muted">${esc(p.baseUrl||'default URL')} · key ${p.hasToken?esc(p.tokenHint):'missing'}${p.model?' · '+esc(p.model):''}</div></div>
- <button data-test="${p.id}">Test</button><button data-edit="${p.id}">Edit</button><button class="danger" data-del="${p.id}">Delete</button></div>`).join('');
+ <div class="grow"><b>${esc(p.name)}</b> <span class="badge">${p.type}</span>${p.id===S.activeId?` <span class="active-pill">${zh?'当前使用':'Active'}</span>`:''}
+ <div class="muted">${esc(p.baseUrl||(zh?'默认地址':'default URL'))} · ${zh?'密钥':'key'} ${p.hasToken?esc(p.tokenHint):(zh?'未配置':'missing')}${p.model?' · '+esc(p.model):''}</div></div>
+ <button data-test="${p.id}">${zh?'测试':'Test'}</button><button data-edit="${p.id}">${zh?'编辑':'Edit'}</button><button class="danger" data-del="${p.id}">${zh?'删除':'Delete'}</button></div>`).join('');
  $('profiles').innerHTML=envRow+rows;
  $('ws').value=S.agent.workspace||'';$('plan').value=S.plan==='paid'?'paid':'free';$('auto').checked=!!S.agent.autoRun;$('email').value=S.authorEmail||'';
  renderModels();
 }
 function renderModels(){
+ const zh=getAppLang()==='zh';
  const d=S.modelDiscovery||{};
- const src={listing:'upstream listing',probe:'live probe',cache:'cache',fallback:'built-in fallback'}[d.source]||d.source||'built-in fallback';
+ const src=(zh
+  ?{listing:'上游目录',probe:'实时探测',cache:'本地缓存',fallback:'内置兜底'}
+  :{listing:'upstream listing',probe:'live probe',cache:'cache',fallback:'built-in fallback'})[d.source]||d.source||(zh?'内置兜底':'built-in fallback');
  const ago=d.updatedAt?Math.max(0,Math.round((Date.now()-new Date(d.updatedAt).getTime())/60000)):null;
  const allList=Array.isArray(d.testList)?d.testList:[];
  const hasPassed=allList.some(m=>m.ok===true);
  const list=hasPassed?allList.filter(m=>m.ok!==false):allList;
- let line=d.probing?'Testing every model with "hi"…':`${list.length} active model${list.length===1?'':'s'}`;
- if(!d.probing)line+=` · source: ${src}`;
- if(ago!==null&&!d.probing)line+=` · updated ${ago<1?'just now':ago+' min ago'}`;
+ let line=d.probing
+  ?(zh?'正在向所有模型发送 "hi" 检测可用性…':'Testing every model with "hi"…')
+  :(zh?`${list.length} 个可用模型`:`${list.length} active model${list.length===1?'':'s'}`);
+ if(!d.probing)line+=zh?` · 来源：${src}`:` · source: ${src}`;
+ if(ago!==null&&!d.probing)line+=zh?` · 更新于 ${ago<1?'刚刚':ago+' 分钟前'}`:` · updated ${ago<1?'just now':ago+' min ago'}`;
  if(d.error)line+=` · ⚠ ${d.error}`;
  $('mstat').textContent=line;
- if(!list.length){$('mlist').innerHTML='<div class="muted" style="font-size:12px">No active models yet. Click “Refresh &amp; test all” to check.</div>';return}
+ if(!list.length){$('mlist').innerHTML=`<div class="muted" style="font-size:12px">${zh?'暂无可用模型，请点击“刷新并全部测试”进行检测。':'No active models yet. Click “Refresh &amp; test all” to check.'}</div>`;return}
  $('mlist').innerHTML=list.map(m=>{
   const cls=m.ok===true?'ok':m.ok===false?'fail':'idle';
-  const lbl=m.ok===true?'✓ OK':m.ok===false?'✗ Failed':'Untested';
+  const lbl=m.ok===true?(zh?'✓ 可用':'✓ OK'):m.ok===false?(zh?'✗ 失败':'✗ Failed'):(zh?'未测试':'Untested');
   const info=m.ok===true
    ?`${m.ms!=null?m.ms+'ms':''}${m.reply?' · “'+esc(m.reply)+'”':''}`
    :m.ok===false
-    ?`${m.httpStatus?m.httpStatus+' ':''}${esc(m.error||'Failed')}`
+    ?`${m.httpStatus?m.httpStatus+' ':''}${esc(m.error||(zh?'失败':'Failed'))}`
     :esc(m.wireId||'');
   const billHtml=m.billing?.badge?`<span class="mbubble ${esc(m.billing.tier||'')}">${esc(m.billing.badge)}</span>`:'';
   return `<div class="mrow">
    <span class="mst ${cls}">${lbl}</span>
    <div class="grow" style="min-width:0"><div style="display:flex;align-items:center;min-width:0"><span style="font-weight:540;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.name)}</span>${billHtml}</div><div class="muted" style="font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.wireId)}</div></div>
    <span class="mreply" title="${esc(info)}">${info}</span>
-   <button type="button" class="mtestbtn" data-mtest="${esc(m.id)}">Test</button>
+   <button type="button" class="mtestbtn" data-mtest="${esc(m.id)}">${zh?'测试':'Test'}</button>
   </div>`;
  }).join('');
 }
-$('profiles').addEventListener('click',async e=>{const t=e.target;
+$('langSeg').addEventListener('click',async e=>{
+ const b=e.target.closest('button[data-lang]');if(!b)return;
+ const lang=b.dataset.lang==='zh'?'zh':'en';
+ setAppLang(lang,true);
+ applyStaticI18n();
+ if(S)render();
  try{
- if('use' in t.dataset){S=await api('/settings/active',{method:'POST',body:{id:t.dataset.use||null}});render();toast('Switched API key')}
- if(t.dataset.del&&confirm('Delete this API key?')){S=await api('/settings/profiles/'+t.dataset.del,{method:'DELETE'});render()}
+  S=await api('/settings',{method:'PUT',body:{language:lang}});
+  toast(lang==='zh'?'已切换为中文':'Switched to English');
+ }catch(x){toast(x.message)}
+});
+$('profiles').addEventListener('click',async e=>{const t=e.target;const zh=getAppLang()==='zh';
+ try{
+ if('use' in t.dataset){S=await api('/settings/active',{method:'POST',body:{id:t.dataset.use||null}});render();toast(zh?'已切换 API 密钥':'Switched API key')}
+ if(t.dataset.del&&confirm(zh?'确定删除此 API 密钥？':'Delete this API key?')){S=await api('/settings/profiles/'+t.dataset.del,{method:'DELETE'});render()}
  if(t.dataset.edit)openForm(S.profiles.find(p=>p.id===t.dataset.edit));
- if('test' in t.dataset){t.textContent='Testing…';const r=await api('/settings/test',{method:'POST',body:{id:t.dataset.test||null}});t.textContent='Test';toast(r.ok?'Connection OK':'Failed: '+(r.message||r.status))}
+ if('test' in t.dataset){t.textContent=zh?'测试中…':'Testing…';const r=await api('/settings/test',{method:'POST',body:{id:t.dataset.test||null}});t.textContent=zh?'测试':'Test';toast(r.ok?(zh?'连接成功':'Connection OK'):(zh?'连接失败：':'Failed: ')+(r.message||r.status))}
  }catch(x){toast(x.message)}});
-function openForm(p){editing=p||null;$('form').hidden=false;$('f-name').value=p?p.name:'Fish API';$('f-type').value=p?p.type:'relay';$('f-url').value=p?p.baseUrl:'https://fishapi.kdns.fr';$('f-token').value='';$('f-model').value=p?p.model:'';$('f-hint').textContent=p&&p.hasToken?'(leave blank to keep '+p.tokenHint+')':'';$('msg').textContent='';$('f-token').focus()}
+function openForm(p){const zh=getAppLang()==='zh';editing=p||null;$('form').hidden=false;$('f-name').value=p?p.name:'Fish API';$('f-type').value=p?p.type:'relay';$('f-url').value=p?p.baseUrl:'https://fishapi.kdns.fr';$('f-token').value='';$('f-model').value=p?p.model:'';$('f-hint').textContent=p&&p.hasToken?(zh?'（留空则保留 '+p.tokenHint+'）':'(leave blank to keep '+p.tokenHint+')'):'';$('msg').textContent='';$('f-token').focus()}
 $('add').onclick=()=>openForm(null);$('cancel').onclick=()=>$('form').hidden=true;
-$('form').onsubmit=async e=>{e.preventDefault();try{S=await api('/settings/profiles',{method:'POST',body:{id:editing?.id,name:$('f-name').value,type:$('f-type').value,baseUrl:$('f-url').value,token:$('f-token').value,model:$('f-model').value}});$('form').hidden=true;render();toast('Saved')}catch(x){$('msg').textContent=x.message}};
-$('saveAgent').onclick=async()=>{try{S=await api('/settings',{method:'PUT',body:{plan:$('plan').value,agent:{workspace:$('ws').value,autoRun:$('auto').checked}}});toast('Saved')}catch(x){toast(x.message)}};
-$('mrefresh').onclick=async()=>{try{$('mrefresh').disabled=true;$('mrefresh').textContent='Testing…';$('mstat').textContent='Sending "hi" to every model to verify availability…';S=await api('/settings/models/refresh',{method:'POST'});render();const d=S.modelDiscovery||{};toast(`Model test complete: ${d.passedCount??0} OK, ${d.failedCount??0} failed`)}catch(x){toast(x.message)}finally{$('mrefresh').disabled=false;$('mrefresh').textContent='Refresh & test all'}};
-$('mlist').addEventListener('click',async e=>{const b=e.target.closest('button[data-mtest]');if(!b)return;const id=b.dataset.mtest;try{b.disabled=true;b.textContent='…';const r=await api('/settings/models/test',{method:'POST',body:{id}});S=r.settings;render();toast(r.result.ok?`${r.result.name}: OK (${r.result.ms}ms, “${r.result.reply}”)`:`${r.result.name}: Failed (${r.result.error})`)}catch(x){toast(x.message)}finally{b.disabled=false;b.textContent='Test'}});
-$('saveEmail').onclick=async()=>{try{S=await api('/settings',{method:'PUT',body:{authorEmail:$('email').value}});toast('Saved')}catch(x){toast(x.message)}};
-$('openMail').onclick=()=>{const addr=($('email').value||S?.authorEmail||'').trim();window.top.location.href='mailto:'+addr+'?subject='+encodeURIComponent('Help request')};
+$('form').onsubmit=async e=>{e.preventDefault();try{S=await api('/settings/profiles',{method:'POST',body:{id:editing?.id,name:$('f-name').value,type:$('f-type').value,baseUrl:$('f-url').value,token:$('f-token').value,model:$('f-model').value}});$('form').hidden=true;render();toast(t('Saved','已保存'))}catch(x){$('msg').textContent=x.message}};
+$('saveAgent').onclick=async()=>{try{S=await api('/settings',{method:'PUT',body:{plan:$('plan').value,agent:{workspace:$('ws').value,autoRun:$('auto').checked}}});toast(t('Saved','已保存'))}catch(x){toast(x.message)}};
+$('mrefresh').onclick=async()=>{const zh=getAppLang()==='zh';try{$('mrefresh').disabled=true;$('mrefresh').textContent=zh?'测试中…':'Testing…';$('mstat').textContent=zh?'正在向所有模型发送 "hi" 验证可用性…':'Sending "hi" to every model to verify availability…';S=await api('/settings/models/refresh',{method:'POST'});render();const d=S.modelDiscovery||{};toast(zh?`模型测试完成：${d.passedCount??0} 可用，${d.failedCount??0} 失败`:`Model test complete: ${d.passedCount??0} OK, ${d.failedCount??0} failed`)}catch(x){toast(x.message)}finally{$('mrefresh').disabled=false;$('mrefresh').textContent=zh?'刷新并全部测试':'Refresh & test all'}};
+$('mlist').addEventListener('click',async e=>{const b=e.target.closest('button[data-mtest]');if(!b)return;const id=b.dataset.mtest;const zh=getAppLang()==='zh';try{b.disabled=true;b.textContent='…';const r=await api('/settings/models/test',{method:'POST',body:{id}});S=r.settings;render();toast(r.result.ok?`${r.result.name}: ${zh?'可用':'OK'} (${r.result.ms}ms, “${r.result.reply}”)`:`${r.result.name}: ${zh?'失败':'Failed'} (${r.result.error})`)}catch(x){toast(x.message)}finally{b.disabled=false;b.textContent=zh?'测试':'Test'}});
+$('saveEmail').onclick=async()=>{try{S=await api('/settings',{method:'PUT',body:{authorEmail:$('email').value}});toast(t('Saved','已保存'))}catch(x){toast(x.message)}};
+$('openMail').onclick=()=>{const addr=($('email').value||S?.authorEmail||'').trim();window.top.location.href='mailto:'+addr+'?subject='+encodeURIComponent(t('Help request','求助反馈'))};
+applyStaticI18n();
 load().then(()=>{if(location.hash==='#contact'){$('contact').scrollIntoView();$('email').focus()}});
 </script></body></html>

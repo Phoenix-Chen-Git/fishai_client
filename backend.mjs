@@ -28,9 +28,10 @@ const SETTINGS_STORE = path.join(DATA_DIR, 'settings.json');
 const LOCAL_SETTINGS_STORE = path.join(DATA_DIR, 'local-settings.json');
 
 // ---- app settings: API key profiles, author contact, agent defaults, plan tier (data/local-settings.json, chmod 600) ----
-const localSettings = { profiles: [], activeId: null, authorEmail: '', plan: 'free', agent: { workspace: '', autoRun: false } };
+const localSettings = { profiles: [], activeId: null, authorEmail: '', plan: 'free', language: 'zh', agent: { workspace: '', autoRun: false } };
 try { Object.assign(localSettings, JSON.parse(fs.readFileSync(LOCAL_SETTINGS_STORE, 'utf8'))); } catch {}
 localSettings.plan = localSettings.plan === 'paid' ? 'paid' : 'free';
+localSettings.language = localSettings.language === 'en' ? 'en' : 'zh';
 // Normalize + migrate agent settings to Work Projects: a legacy single `workspace` string
 // seeds one "Default workspace" project so existing installs keep working unchanged.
 localSettings.agent = { workspace: '', autoRun: false, projects: [], activeProjectId: null, ...(localSettings.agent || {}) };
@@ -1207,8 +1208,45 @@ function extractOfficeZipText(buf, ext) {
   return '';
 }
 
+let unpdfModPromise = null;
+async function extractPdfText(buf, filename) {
+  try {
+    if (!unpdfModPromise) unpdfModPromise = import('unpdf');
+    const { getDocumentProxy, extractText } = await unpdfModPromise;
+    const pdf = await getDocumentProxy(new Uint8Array(buf));
+    try {
+      const { totalPages, text } = await extractText(pdf, { mergePages: false });
+      const pages = Array.isArray(text) ? text : [String(text || '')];
+      const joined = pages.length > 1
+        ? pages.map((p, i) => `--- Page ${i + 1} / ${totalPages || pages.length} ---\n${String(p || '').trim()}`).filter((s) => s.length > 0).join('\n\n')
+        : String(pages[0] || '').trim();
+      if (joined.trim()) return joined.slice(0, 200000);
+    } finally {
+      try { await pdf.destroy?.(); } catch {}
+    }
+  } catch (e) {
+    console.warn(`[extract] unpdf failed for ${filename}: ${e.message || e}`);
+  }
+  // Fallback: pdftotext CLI if installed on the system
+  const tmp = path.join(UPLOADS_DIR, `tmp-${crypto.randomUUID()}.pdf`);
+  try {
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+    fs.writeFileSync(tmp, buf);
+    const { stdout } = await execFileAsync('pdftotext', [tmp, '-'], { maxBuffer: 10 * 1024 * 1024, timeout: 15000 });
+    return String(stdout || '').trim().slice(0, 200000);
+  } catch {
+    return '';
+  } finally {
+    try { fs.unlinkSync(tmp); } catch {}
+  }
+}
+
 export async function extractTextFromBuffer(buf, mime, filename) {
   const ext = path.extname(filename || '').toLowerCase();
+  if (ext === '.pdf' || /^application\/pdf$/i.test(mime || '')) {
+    const extracted = await extractPdfText(buf, filename);
+    if (extracted) return extracted;
+  }
   // Pure-JS cross-platform extraction for OOXML / OpenDocument (.docx, .pptx, .xlsx, .odt, etc.)
   // Never throws: a malformed archive must degrade to the caller's placeholder text, not a 500.
   if (['.docx', '.pptx', '.xlsx', '.odt', '.ods', '.odp'].includes(ext) || /openxmlformats|opendocument/i.test(mime || '')) {
@@ -1611,7 +1649,7 @@ const sse = (res, event, data) => {
 };
 
 // Build multimodal Anthropic API content for a stored message (human or assistant)
-async function buildUpstreamMessage(msg) {
+async function buildUpstreamMessage(msg, { supportsNativePdf = false } = {}) {
   if (msg.sender === 'assistant') {
     // Summarize any artifacts created in previous turns so follow-up edits ("update the artifact") know its id & content.
     const parts = [];
@@ -1644,10 +1682,19 @@ async function buildUpstreamMessage(msg) {
           source: { type: 'base64', media_type: rec.mime_type, data: buf.toString('base64') },
         });
       } else if (rec.mime_type === 'application/pdf') {
-        blocks.push({
-          type: 'document',
-          source: { type: 'base64', media_type: 'application/pdf', data: buf.toString('base64') },
-        });
+        if (supportsNativePdf) {
+          blocks.push({
+            type: 'document',
+            source: { type: 'base64', media_type: 'application/pdf', data: buf.toString('base64') },
+          });
+        } else {
+          const extracted = await extractTextFromBuffer(buf, rec.mime_type, rec.file_name);
+          if (extracted) {
+            blocks.push({ type: 'text', text: `<uploaded_file name="${rec.file_name}" type="application/pdf">\n${extracted}\n</uploaded_file>` });
+          } else {
+            blocks.push({ type: 'text', text: `[Uploaded PDF: ${rec.file_name} (${rec.size_bytes} bytes) — no extractable text found (likely a scanned/image-only PDF). Please switch to a Claude model or upload page screenshots.]` });
+          }
+        }
       } else {
         const extracted = await extractTextFromBuffer(buf, rec.mime_type, rec.file_name);
         if (extracted) {
@@ -1867,8 +1914,11 @@ async function runCompletion(req, res, convId, isRetry = false) {
     historyMsgs = [...historyTo(c, parent), userMsg];
   }
 
+  // Only native Claude models in Chat mode reliably accept Anthropic `type: "document"` PDF blocks;
+  // GPT / SWE / Gemini / MiniMax (and Work mode SDK) need extracted PDF text instead.
+  const supportsNativePdf = /^claude-/i.test(resolved.wireModel) && !codeWorkspace;
   const upstreamMessages = [];
-  for (const m of historyMsgs) upstreamMessages.push(await buildUpstreamMessage(m));
+  for (const m of historyMsgs) upstreamMessages.push(await buildUpstreamMessage(m, { supportsNativePdf }));
 
   const tools = [];
   if (hasArtifacts) tools.push(ARTIFACTS_TOOL);

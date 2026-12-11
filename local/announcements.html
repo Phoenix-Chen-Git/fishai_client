@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>公告栏 · Fish AI</title>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Announcements · Fish AI</title>
 <link rel="stylesheet" href="/_local/common.css"><script src="/_local/common.js"></script>
 <style>
   body{padding:22px 26px;overflow:auto}
@@ -17,37 +17,46 @@
   .item-body{margin:6px 0 0;font-size:13.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word;opacity:.88}
 </style></head><body>
 <div class="top">
-  <h1><img src="/_local/fish-icon.svg" width="22" height="22" alt=""> 公告栏</h1>
+  <h1><img src="/_local/fish-icon.svg" width="22" height="22" alt=""> <span id="titleTxt">Announcements</span></h1>
   <div class="top-r">
     <span id="srcBadge" class="muted" style="font-size:12px"></span>
-    <button type="button" id="refreshBtn">刷新</button>
+    <button type="button" id="refreshBtn">Refresh</button>
     <button type="button" class="x" onclick="closeOverlay()" aria-label="Close">×</button>
   </div>
 </div>
 
-<div id="list" class="muted">加载公告中…</div>
+<div id="list" class="muted">Loading announcements…</div>
 
 <script>
 const $ = (id) => document.getElementById(id);
+function applyI18n() {
+  const zh = getAppLang() === 'zh';
+  document.title = zh ? '公告栏 · Fish AI' : 'Announcements · Fish AI';
+  $('titleTxt').textContent = zh ? '公告栏' : 'Announcements';
+  if (!$('refreshBtn').disabled) $('refreshBtn').textContent = zh ? '刷新' : 'Refresh';
+}
 async function load(force = false) {
+  const zh = getAppLang() === 'zh';
   const btn = $('refreshBtn');
   btn.disabled = true;
-  btn.textContent = '刷新中…';
+  btn.textContent = zh ? '刷新中…' : 'Refreshing…';
   try {
     const r = await api('/announcements' + (force ? '?refresh=1' : ''));
     const items = Array.isArray(r.announcements) ? r.announcements : [];
-    const srcLabel = { remote: '云端实时', cache: '本地缓存', builtin: '默认公告' }[r.source] || '';
+    const srcLabel = (zh
+      ? { remote: '云端实时', cache: '本地缓存', builtin: '默认公告' }
+      : { remote: 'Live', cache: 'Cached', builtin: 'Built-in' })[r.source] || '';
     $('srcBadge').textContent = srcLabel;
     if (!items.length) {
-      $('list').innerHTML = '<section class="card item"><div class="muted">暂无公告</div></section>';
+      $('list').innerHTML = `<section class="card item"><div class="muted">${zh ? '暂无公告' : 'No announcements yet.'}</div></section>`;
       return;
     }
     $('list').innerHTML = items.map((a) => `
       <section class="card item">
         <div class="item-head">
           <div class="item-title">
-            ${a.pinned ? '<span class="tag pin">置顶</span>' : ''}
-            <span class="tag">${esc(a.tag || '公告')}</span>${esc(a.title)}
+            ${a.pinned ? `<span class="tag pin">${zh ? '置顶' : 'Pinned'}</span>` : ''}
+            <span class="tag">${esc(a.tag || (zh ? '公告' : 'Notice'))}</span>${esc(a.title)}
           </div>
           ${a.date ? `<div class="item-meta">${esc(a.date)}</div>` : ''}
         </div>
@@ -56,12 +65,13 @@ async function load(force = false) {
     `).join('');
     try { window.parent?.postMessage({ type: 'announcements-updated', payload: r }, '*'); } catch {}
   } catch (e) {
-    $('list').innerHTML = `<section class="card item"><div class="muted">加载失败：${esc(e.message)}</div></section>`;
+    $('list').innerHTML = `<section class="card item"><div class="muted">${zh ? '加载失败：' : 'Failed to load: '}${esc(e.message)}</div></section>`;
   } finally {
     btn.disabled = false;
-    btn.textContent = '刷新';
+    btn.textContent = zh ? '刷新' : 'Refresh';
   }
 }
+applyI18n();
 $('refreshBtn').onclick = () => load(true);
 load(false);
 </script>

@@ -145,6 +145,7 @@ function settingsOut() {
     authorEmail: ls.authorEmail || '',
     plan: planInfo.plan,
     maxSubagents: planInfo.maxSubagents,
+    language: ls.language === 'en' ? 'en' : 'zh',
     agent: ls.agent,
     effective: { baseUrl: cfg.baseUrl, hasToken: Boolean(cfg.token), model: cfg.model, source: ls.activeId ? 'profile' : '.env' },
     models: catalog.map((m) => ({ id: m.id, name: m.name })),
@@ -182,6 +183,9 @@ async function handleSettings(req, res, p, m, url) {
     }
     if (b.plan === 'free' || b.plan === 'paid') {
       ls.plan = b.plan;
+    }
+    if (b.language === 'zh' || b.language === 'en') {
+      ls.language = b.language;
     }
     if (b.agent && typeof b.agent === 'object') {
       if (typeof b.agent.workspace === 'string') ls.agent.workspace = b.agent.workspace.trim();
@@ -965,7 +969,7 @@ async function runWorkspaceTool(name, input, ws, signal) {
       const f = resolveIn(ws, input.path);
       const st = fs.statSync(f);
       const ext = path.extname(f).toLowerCase();
-      if (['.docx', '.pptx', '.xlsx', '.odt', '.ods', '.odp', '.doc', '.rtf'].includes(ext)) {
+      if (['.pdf', '.docx', '.pptx', '.xlsx', '.odt', '.ods', '.odp', '.doc', '.rtf'].includes(ext)) {
         if (st.size > 20 * 1024 * 1024) throw new Error('Document is larger than 20MB');
         const extracted = await extractTextFromBuffer(fs.readFileSync(f), '', path.basename(f));
         if (!extracted) throw new Error(`Could not extract text from ${path.basename(f)}`);

@@ -58,7 +58,7 @@
 <div class="top">
   <h1>
     <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
-    Usage &amp; Balance
+    <span id="pageTitle">Usage &amp; Balance</span>
   </h1>
   <div class="top-r">
     <div class="seg" id="daySeg">
@@ -80,8 +80,8 @@
   <div class="sec-head">
     <h2 id="usageTitle">Usage (Last 7 days)</h2>
     <div class="seg" id="metricSeg">
-      <button type="button" data-metric="cost" class="on">Cost</button>
-      <button type="button" data-metric="tokens">Tokens</button>
+      <button type="button" data-metric="cost" class="on" id="mCostBtn">Cost</button>
+      <button type="button" data-metric="tokens" id="mTokBtn">Tokens</button>
     </div>
   </div>
   <div id="usageContent" class="muted">Loading usage…</div>
@@ -89,7 +89,7 @@
 
 <section class="card" id="modelsCard">
   <div class="sec-head">
-    <h2>By Model</h2>
+    <h2 id="byModelTitle">By Model</h2>
     <span id="modelsMeta" class="muted" style="font-size:12px"></span>
   </div>
   <div id="modelsContent" class="muted">Loading model breakdown…</div>
@@ -132,14 +132,15 @@ function fmtInt(val) {
 }
 
 function renderBalance(r) {
+  const zh = getAppLang() === 'zh';
   const updated = r.fetchedAt ? new Date(r.fetchedAt).toLocaleTimeString() : '';
   if (!r.ok) {
     $('balanceContent').innerHTML = `
       <div class="hero">
-        <div><div class="muted" style="font-size:12px;margin-bottom:4px">Balance status</div><div class="big">Unavailable</div></div>
-        <span class="pill warn">${r.status ? 'HTTP ' + esc(r.status) : 'Error'}</span>
+        <div><div class="muted" style="font-size:12px;margin-bottom:4px">${zh ? '余额状态' : 'Balance status'}</div><div class="big">${zh ? '暂不可用' : 'Unavailable'}</div></div>
+        <span class="pill warn">${r.status ? 'HTTP ' + esc(r.status) : (zh ? '错误' : 'Error')}</span>
       </div>
-      <div class="errbox">${esc(r.error || 'Could not retrieve balance.')}</div>`;
+      <div class="errbox">${esc(r.error || (zh ? '无法获取余额信息。' : 'Could not retrieve balance.'))}</div>`;
     return;
   }
   const d = r.data || {};
@@ -157,34 +158,37 @@ function renderBalance(r) {
     pct = Math.max(0, Math.min(100, ((limit - balance) / limit) * 100));
   }
 
-  const headline = isUnlimited ? '∞ Unlimited' : (balance !== null ? fmtMoney(balance, currency) : 'Active');
-  const badgeText = mode ? mode.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'Active';
+  const headline = isUnlimited ? (zh ? '∞ 无限额度' : '∞ Unlimited') : (balance !== null ? fmtMoney(balance, currency) : (zh ? '正常' : 'Active'));
+  const badgeText = mode
+    ? (zh ? ({ prepaid: '预付费', postpaid: '后付费', unlimited: '无限额度' }[mode] || mode) : mode.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()))
+    : (zh ? '正常' : 'Active');
   const barHtml = pct !== null
-    ? `<div class="bar-wrap"><div class="bar-bg"><div class="bar-fill" style="width:${pct.toFixed(1)}%"></div></div><div class="bar-meta"><span>Used ${pct.toFixed(1)}%</span><span>Remaining ${(100 - pct).toFixed(1)}%</span></div></div>`
+    ? `<div class="bar-wrap"><div class="bar-bg"><div class="bar-fill" style="width:${pct.toFixed(1)}%"></div></div><div class="bar-meta"><span>${zh ? '已用 ' : 'Used '}${pct.toFixed(1)}%</span><span>${zh ? '剩余 ' : 'Remaining '}${(100 - pct).toFixed(1)}%</span></div></div>`
     : '';
 
   $('balanceContent').innerHTML = `
     <div class="hero">
-      <div><div class="muted" style="font-size:12px;margin-bottom:4px">${isUnlimited ? 'Billing mode' : 'Remaining balance (' + esc(currency) + ')'}</div><div class="big">${esc(headline)}</div></div>
+      <div><div class="muted" style="font-size:12px;margin-bottom:4px">${isUnlimited ? (zh ? '计费模式' : 'Billing mode') : (zh ? '剩余余额 (' + esc(currency) + ')' : 'Remaining balance (' + esc(currency) + ')')}</div><div class="big">${esc(headline)}</div></div>
       <span class="pill">${esc(badgeText)} · ${esc(currency)}</span>
     </div>
     ${barHtml}
     <div class="stats3">
-      <div class="stat"><div class="k">Remaining Balance</div><div class="v">${isUnlimited ? 'Unlimited' : esc(fmtMoney(balance, currency))}</div></div>
-      <div class="stat"><div class="k">Credit Limit</div><div class="v">${isUnlimited ? 'No limit' : esc(fmtMoney(limit, currency))}</div></div>
-      <div class="stat"><div class="k">Total Spent</div><div class="v">${spent !== null ? esc(fmtMoney(spent, currency)) : (isUnlimited ? 'N/A' : '—')}</div></div>
+      <div class="stat"><div class="k">${zh ? '剩余余额' : 'Remaining Balance'}</div><div class="v">${isUnlimited ? (zh ? '无限' : 'Unlimited') : esc(fmtMoney(balance, currency))}</div></div>
+      <div class="stat"><div class="k">${zh ? '总额度' : 'Credit Limit'}</div><div class="v">${isUnlimited ? (zh ? '无限制' : 'No limit') : esc(fmtMoney(limit, currency))}</div></div>
+      <div class="stat"><div class="k">${zh ? '累计消耗' : 'Total Spent'}</div><div class="v">${spent !== null ? esc(fmtMoney(spent, currency)) : (isUnlimited ? 'N/A' : '—')}</div></div>
     </div>
     <div class="meta-row">
-      <span class="muted">${esc(r.baseUrl || '')}${updated ? ' · updated ' + esc(updated) : ''}</span>
+      <span class="muted">${esc(r.baseUrl || '')}${updated ? (zh ? ' · 更新于 ' : ' · updated ') + esc(updated) : ''}</span>
     </div>`;
 }
 
 function renderUsage(r) {
+  const zh = getAppLang() === 'zh';
   lastUsageResp = r;
-  $('usageTitle').textContent = `Usage (Last ${currentDays} day${currentDays === 1 ? '' : 's'})`;
+  $('usageTitle').textContent = zh ? `用量统计（最近 ${currentDays} 天）` : `Usage (Last ${currentDays} day${currentDays === 1 ? '' : 's'})`;
   if (!r || !r.ok) {
-    $('usageContent').innerHTML = `<div class="errbox">${esc(r?.error || 'Could not retrieve usage data.')}</div>`;
-    $('modelsContent').innerHTML = '<div class="muted" style="font-size:12.5px">No data available.</div>';
+    $('usageContent').innerHTML = `<div class="errbox">${esc(r?.error || (zh ? '无法获取用量数据。' : 'Could not retrieve usage data.'))}</div>`;
+    $('modelsContent').innerHTML = `<div class="muted" style="font-size:12.5px">${zh ? '暂无数据。' : 'No data available.'}</div>`;
     $('modelsMeta').textContent = '';
     return;
   }
@@ -197,7 +201,7 @@ function renderUsage(r) {
   const totalTokens = Number(t.input_tokens || 0) + Number(t.output_tokens || 0) + Number(t.cache_read_tokens || 0) + Number(t.cache_write_tokens || 0);
 
   // Daily bar chart
-  let chartHtml = '<div class="muted" style="font-size:12.5px;padding:12px 0">No daily activity in this window.</div>';
+  let chartHtml = `<div class="muted" style="font-size:12.5px;padding:12px 0">${zh ? '该时间段内暂无每日记录。' : 'No daily activity in this window.'}</div>`;
   if (daily.length) {
     const vals = daily.map((x) => chartMetric === 'cost'
       ? Number(x.cost_usd || 0)
@@ -207,7 +211,9 @@ function renderUsage(r) {
       const v = vals[idx];
       const hPct = Math.max(2, (v / maxV) * 100);
       const valTxt = chartMetric === 'cost' ? fmtMoney(v, cur) : fmtNum(v);
-      const tip = `${x.day}\nCost: ${fmtMoneyPrecise(x.cost_usd, cur)}\nInput: ${fmtNum(x.input_tokens)} · Output: ${fmtNum(x.output_tokens)}\nCache read: ${fmtNum(x.cache_read_tokens)}`;
+      const tip = zh
+        ? `${x.day}\n费用：${fmtMoneyPrecise(x.cost_usd, cur)}\n输入：${fmtNum(x.input_tokens)} · 输出：${fmtNum(x.output_tokens)}\n缓存读取：${fmtNum(x.cache_read_tokens)}`
+        : `${x.day}\nCost: ${fmtMoneyPrecise(x.cost_usd, cur)}\nInput: ${fmtNum(x.input_tokens)} · Output: ${fmtNum(x.output_tokens)}\nCache read: ${fmtNum(x.cache_read_tokens)}`;
       return `<div class="col" title="${esc(tip)}"><span class="val">${esc(valTxt)}</span><div class="bar-track"><div class="bar" style="height:${hPct.toFixed(1)}%"></div></div></div>`;
     }).join('');
     const labels = daily.map((x) => `<span>${esc(String(x.day || '').slice(5))}</span>`).join('');
@@ -217,32 +223,32 @@ function renderUsage(r) {
   $('usageContent').innerHTML = `
     <div class="stats4">
       <div class="stat">
-        <div class="k">Period Cost</div>
+        <div class="k">${zh ? '区间费用' : 'Period Cost'}</div>
         <div class="v">${esc(fmtMoney(t.cost_usd, cur))}</div>
-        <div class="sub">${t.unpriced_rows ? esc(fmtInt(t.unpriced_rows)) + ' unpriced' : esc(cur)}</div>
+        <div class="sub">${t.unpriced_rows ? esc(fmtInt(t.unpriced_rows)) + (zh ? ' 条未定价' : ' unpriced') : esc(cur)}</div>
       </div>
       <div class="stat">
-        <div class="k">Requests</div>
+        <div class="k">${zh ? '请求次数' : 'Requests'}</div>
         <div class="v">${esc(fmtInt(t.requests))}</div>
-        <div class="sub">${esc(fmtInt(t.completed_requests))} completed${t.pending_requests ? ' · ' + esc(fmtInt(t.pending_requests)) + ' pending' : ''}</div>
+        <div class="sub">${esc(fmtInt(t.completed_requests))} ${zh ? '已完成' : 'completed'}${t.pending_requests ? ' · ' + esc(fmtInt(t.pending_requests)) + (zh ? ' 进行中' : ' pending') : ''}</div>
       </div>
       <div class="stat">
-        <div class="k">Input / Output</div>
+        <div class="k">${zh ? '输入 / 输出' : 'Input / Output'}</div>
         <div class="v">${esc(fmtNum(t.input_tokens))}</div>
-        <div class="sub">Out: ${esc(fmtNum(t.output_tokens))} · Total: ${esc(fmtNum(totalTokens))}</div>
+        <div class="sub">${zh ? '输出：' : 'Out: '}${esc(fmtNum(t.output_tokens))} · ${zh ? '总计：' : 'Total: '}${esc(fmtNum(totalTokens))}</div>
       </div>
       <div class="stat">
-        <div class="k">Cache Read</div>
+        <div class="k">${zh ? '缓存读取' : 'Cache Read'}</div>
         <div class="v">${esc(fmtNum(t.cache_read_tokens))}</div>
-        <div class="sub">Write: ${esc(fmtNum(t.cache_write_tokens))}</div>
+        <div class="sub">${zh ? '写入：' : 'Write: '}${esc(fmtNum(t.cache_write_tokens))}</div>
       </div>
     </div>
     ${chartHtml}
   `;
 
-  $('modelsMeta').textContent = `${models.length} model${models.length === 1 ? '' : 's'}`;
+  $('modelsMeta').textContent = zh ? `${models.length} 个模型` : `${models.length} model${models.length === 1 ? '' : 's'}`;
   if (!models.length) {
-    $('modelsContent').innerHTML = '<div class="muted" style="font-size:12.5px">No model usage in this window.</div>';
+    $('modelsContent').innerHTML = `<div class="muted" style="font-size:12.5px">${zh ? '该时间段内暂无模型使用记录。' : 'No model usage in this window.'}</div>`;
     return;
   }
   const maxCost = Math.max(...models.map((m) => Number(m.cost_usd || 0)), 1e-9);
@@ -267,12 +273,12 @@ function renderUsage(r) {
       <table>
         <thead>
           <tr>
-            <th>Model</th>
-            <th class="num">Requests</th>
-            <th class="num">Input</th>
-            <th class="num">Output</th>
-            <th class="num">Cache Read</th>
-            <th class="num">Cost</th>
+            <th>${zh ? '模型' : 'Model'}</th>
+            <th class="num">${zh ? '请求数' : 'Requests'}</th>
+            <th class="num">${zh ? '输入' : 'Input'}</th>
+            <th class="num">${zh ? '输出' : 'Output'}</th>
+            <th class="num">${zh ? '缓存读取' : 'Cache Read'}</th>
+            <th class="num">${zh ? '费用' : 'Cost'}</th>
           </tr>
         </thead>
         <tbody>${rows}</tbody>
@@ -280,10 +286,26 @@ function renderUsage(r) {
     </div>`;
 }
 
+function applyStaticI18n() {
+  const zh = getAppLang() === 'zh';
+  document.title = zh ? '用量与余额 · Fish AI' : 'Usage & Balance · Fish AI';
+  $('pageTitle').textContent = zh ? '用量与余额' : 'Usage & Balance';
+  $('openSettings').textContent = zh ? 'API 密钥' : 'API keys';
+  if (!$('refreshBtn').disabled) $('refreshBtn').textContent = zh ? '刷新' : 'Refresh';
+  $('mCostBtn').textContent = zh ? '费用' : 'Cost';
+  $('mTokBtn').textContent = zh ? 'Tokens' : 'Tokens';
+  $('byModelTitle').textContent = zh ? '按模型分布' : 'By Model';
+  $('daySeg').querySelectorAll('button').forEach((b) => {
+    const d = Number(b.dataset.days);
+    b.textContent = zh ? (d + '天') : (d + 'D');
+  });
+}
+
 async function loadAll() {
+  const zh = getAppLang() === 'zh';
   const btn = $('refreshBtn');
   btn.disabled = true;
-  btn.textContent = 'Refreshing…';
+  btn.textContent = zh ? '刷新中…' : 'Refreshing…';
   try {
     const [bal, use] = await Promise.all([
       api('/usage/balance'),
@@ -293,12 +315,14 @@ async function loadAll() {
     renderUsage(use);
     try { window.parent?.postMessage({ type: 'usage-updated', payload: bal }, '*'); } catch {}
   } catch (e) {
-    toast(e.message || 'Refresh failed');
+    toast(e.message || (zh ? '刷新失败' : 'Refresh failed'));
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Refresh';
+    btn.textContent = zh ? '刷新' : 'Refresh';
   }
 }
+
+applyStaticI18n();
 
 $('refreshBtn').onclick = loadAll;
 $('openSettings').onclick = () => { location.href = '/_local/settings.html'; };

@@ -15,6 +15,20 @@ window.sse = async (path, body, onEvent, signal) => {
   }
 };
 window.esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+window.getAppLang = () => {
+  try { return localStorage.getItem('__lc_lang') === 'en' ? 'en' : 'zh'; } catch { return 'zh'; }
+};
+window.setAppLang = (lang, notifyParent = true) => {
+  const norm = lang === 'en' ? 'en' : 'zh';
+  try { localStorage.setItem('__lc_lang', norm); } catch {}
+  try { document.documentElement.lang = norm === 'zh' ? 'zh-CN' : 'en'; } catch {}
+  if (notifyParent && parent !== window) {
+    try { parent.postMessage({ type: 'lang-changed', lang: norm }, '*'); } catch {}
+  }
+  return norm;
+};
+window.t = (en, zh) => (window.getAppLang() === 'zh' ? zh : en);
+try { document.documentElement.lang = window.getAppLang() === 'zh' ? 'zh-CN' : 'en'; } catch {}
 window.toast = (t) => { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); };
 window.closeOverlay = () => { if (parent !== window) parent.postMessage('close-overlay', '*'); else location.href = '/new'; };
 // Swimming Blue Fish animated sprite strip (loaded from /_local/fish-sprite.js)

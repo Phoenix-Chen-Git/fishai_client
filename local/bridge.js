@@ -9,6 +9,7 @@
 (() => {
   const PALETTE_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block"><circle cx="13.5" cy="6.5" r=".9" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".9" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".9" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".9" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6 0-5-4.5-8.6-10-8.6Z"/></svg>';
   const USAGE_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>';
+  const GLOBE_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10Z"/></svg>';
   const FOLDER_SVG = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex:none"><path d="M1.75 4.25A1.5 1.5 0 0 1 3.25 2.75h2.7a1.5 1.5 0 0 1 1.12.5l.86.98a.75.75 0 0 0 .56.25h4.26a1.5 1.5 0 0 1 1.5 1.5v5.77a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5V4.25Z"/></svg>';
   const CHEV_SVG = '<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex:none;opacity:.65"><path d="M3 4.5 6 7.5 9 4.5"/></svg>';
   const CHEV_RIGHT_SVG = '<svg viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex:none"><path d="M4.5 2.75 7.75 6 4.5 9.25"/></svg>';
@@ -52,6 +53,182 @@
     });
   }
 
+  // ---- Bilingual UI Language (中文 / English) ----
+  let appLang = (() => {
+    try { return localStorage.getItem('__lc_lang') === 'en' ? 'en' : 'zh'; } catch { return 'zh'; }
+  })();
+  try { document.documentElement.lang = appLang === 'zh' ? 'zh-CN' : 'en'; } catch {}
+  const L = (en, zh) => (appLang === 'zh' ? zh : en);
+
+  const UI_ZH = {
+    'Chat': '对话',
+    'Work': '工作',
+    'Code': '工作',
+    'New': '新对话',
+    'New chat': '新对话',
+    'Search': '搜索',
+    'Projects': '项目',
+    'Design': '设计',
+    'Artifacts': '作品',
+    'Customize': '自定义',
+    'Usage': '用量',
+    'Chats': '对话',
+    'Recents': '最近',
+    'Starred': '收藏',
+    'Settings': '设置',
+    'Get help': '获取帮助',
+    'Learn more': '了解更多',
+    'Language': '语言',
+    'Announcements': '公告栏',
+    'Tutorials': '使用教程',
+    'Effort': '思考深度',
+    'More models': '更多模型',
+    'Low': '低',
+    'Medium': '中',
+    'High': '高',
+    'Max': '最高',
+    'Balanced for everyday tasks': '日常任务均衡之选',
+    'Most capable for complex work': '复杂任务最强能力',
+    'Fastest for quick answers': '快速响应轻量任务',
+    'Latest Fable model': '最新 Fable 模型',
+    'Extended thinking': '深度思考',
+    'Web search': '联网搜索',
+    'Add files or photos': '上传文件或图片',
+    'Upload a file': '上传文件',
+    'Add from Google Drive': '从 Google Drive 添加',
+    'Add from GitHub': '从 GitHub 添加',
+    'Use a style': '切换风格',
+    'Incognito': '无痕模式',
+    "You're here!": '你好！',
+    'You’re here!': '你好！',
+    'How can I help you today?': '今天有什么可以帮你？',
+    'Type / for skills': '输入 / 调用技能，或直接提问…',
+    'Reply...': '输入消息…',
+    'Reply to Claude...': '输入消息…',
+    'Message Claude...': '输入消息…',
+    'Unified Relay': '统一中转',
+    'Rename': '重命名',
+    'Delete': '删除',
+    'Star': '收藏',
+    'Unstar': '取消收藏',
+    'Archive': '归档',
+    'Copy': '复制',
+    'Retry': '重试',
+    'Edit': '编辑',
+    'Cancel': '取消',
+    'Save': '保存',
+    'Close': '关闭',
+    'Hide sidebar': '收起侧边栏',
+    'Open sidebar': '展开侧边栏',
+  };
+  const origTextMap = new WeakMap();
+  const origAttrMap = new WeakMap();
+
+  function translateTextNode(node) {
+    if (!node || !node.nodeValue) return;
+    let orig = origTextMap.get(node);
+    const cur = node.nodeValue;
+    const trimmed = cur.trim();
+    if (!trimmed) return;
+    if (orig === undefined) {
+      if (Object.prototype.hasOwnProperty.call(UI_ZH, trimmed)) {
+        orig = cur;
+        origTextMap.set(node, orig);
+      } else {
+        return;
+      }
+    }
+    const oTrim = orig.trim();
+    const target = appLang === 'zh' ? (UI_ZH[oTrim] || oTrim) : oTrim;
+    const lead = orig.slice(0, orig.indexOf(oTrim));
+    const trail = orig.slice(orig.indexOf(oTrim) + oTrim.length);
+    const next = lead + target + trail;
+    if (node.nodeValue !== next) node.nodeValue = next;
+  }
+
+  function translateAttr(el, attr) {
+    if (!el || !el.hasAttribute(attr)) return;
+    let rec = origAttrMap.get(el);
+    if (!rec) { rec = {}; origAttrMap.set(el, rec); }
+    if (rec[attr] === undefined) {
+      const val = el.getAttribute(attr) || '';
+      if (Object.prototype.hasOwnProperty.call(UI_ZH, val.trim())) rec[attr] = val;
+      else return;
+    }
+    const oVal = rec[attr];
+    const next = appLang === 'zh' ? (UI_ZH[oVal.trim()] || oVal) : oVal;
+    if (el.getAttribute(attr) !== next) el.setAttribute(attr, next);
+  }
+
+  function translateSubtree(root) {
+    if (!root) return;
+    const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(n) {
+        const p = n.parentElement;
+        if (!p) return NodeFilter.FILTER_REJECT;
+        if (p.closest('pre,code,textarea,input,[contenteditable="true"],[data-testid="user-message"],.font-claude-response,.font-claude-message,#__lc_ann_pop,#__lc_sa_modal,#__lc_folder_sessions')) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) translateTextNode(n);
+    root.querySelectorAll?.('[data-placeholder],[placeholder]').forEach((el) => {
+      translateAttr(el, 'data-placeholder');
+      translateAttr(el, 'placeholder');
+    });
+  }
+
+  function translateNativeUi() {
+    // Only translate UI chrome regions — never touch conversation messages
+    document.querySelectorAll('nav, aside, [data-cds-overlay], .rounded-composer, header').forEach(translateSubtree);
+    // Greeting heading on /new (could be h1 or div inside primary-pane)
+    document.querySelectorAll('[data-testid="primary-pane"] h1, [data-testid="primary-pane"] .font-claude-serif, [data-testid="primary-pane"] [class*="heading"], [data-testid="primary-pane"] [class*="greeting"]').forEach((h) => {
+      if (!h.closest('[data-testid="user-message"],.font-claude-response')) translateSubtree(h);
+    });
+    // Sync our custom menu language label if open
+    const langMenu = document.querySelector('[data-lc-lang-menu]');
+    if (langMenu) {
+      const lbl = langMenu.querySelector('.__lc_lang_lbl');
+      const pill = langMenu.querySelector('.__lc_lang_pill');
+      const wantLbl = L('Language', '语言');
+      const wantPill = appLang === 'zh' ? '中文' : 'English';
+      if (lbl && lbl.textContent !== wantLbl) lbl.textContent = wantLbl;
+      if (pill && pill.textContent !== wantPill) pill.textContent = wantPill;
+    }
+    // Sync 公告栏 / Announcements menu item
+    const wantAnn = L('Announcements', '公告栏');
+    document.querySelectorAll('[data-lc-announcements="1"]').forEach((item) => {
+      const tw = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        const t = n.nodeValue.trim();
+        if ((t === '公告栏' || t === 'Announcements') && t !== wantAnn) n.nodeValue = wantAnn;
+      }
+    });
+  }
+
+  function applyAppLang(lang, { persist = false } = {}) {
+    const norm = lang === 'en' ? 'en' : 'zh';
+    const changed = norm !== appLang;
+    appLang = norm;
+    try { localStorage.setItem('__lc_lang', norm); } catch {}
+    try { document.documentElement.lang = norm === 'zh' ? 'zh-CN' : 'en'; } catch {}
+    lastComposerSig = '';
+    lastSidebarSig = '';
+    lastSubagentSig = '';
+    lastAnnSig = '';
+    safeRun(rebrandLogos);
+    safeRun(renderAnnouncementBar);
+    safeRun(renderComposerFolderBar);
+    safeRun(renderSidebarFolderSessions);
+    safeRun(renderSubagentStrip);
+    safeRun(syncDesignSidebarBadge);
+    safeRun(translateNativeUi);
+    if (persist && changed) {
+      localApi('/settings', { method: 'PUT', body: { language: norm } }).catch(() => {});
+    }
+  }
+
   // Replace static Spark icons & ClaudeLogo lockup with our Blue Fish brand cleanly
   let cachedStaticFishPath = null;
   loadFishMod().then((mod) => {
@@ -85,23 +262,36 @@
       a.setAttribute('data-lc-tut', '1');
       a.setAttribute('href', '/_local/tutorial.html');
     });
-    // Rename the sidebar "Code" mode pill to "Work"
+    // Rename the sidebar "Code" mode pill to "Work" / "工作" (only mutate when text actually differs!)
+    const wantWork = L('Work', '工作');
     document.querySelectorAll('button[data-mode="code"]').forEach((btn) => {
-      if (btn.getAttribute('aria-label') === 'Code') btn.setAttribute('aria-label', 'Work');
+      const al = btn.getAttribute('aria-label');
+      if ((al === 'Code' || al === 'Work' || al === '工作') && al !== wantWork) {
+        btn.setAttribute('aria-label', wantWork);
+      }
       const lbl = btn.querySelector('.df-pill-label');
-      if (lbl && lbl.textContent.trim() === 'Code') lbl.textContent = 'Work';
+      if (lbl && ['Code', 'Work', '工作'].includes(lbl.textContent.trim()) && lbl.textContent.trim() !== wantWork) {
+        lbl.textContent = wantWork;
+      }
     });
-    // Replace "Your privacy choices" menu item with "公告栏"
+    const wantChat = L('Chat', '对话');
+    document.querySelectorAll('button[data-mode="chat"]').forEach((btn) => {
+      const lbl = btn.querySelector('.df-pill-label');
+      if (lbl && ['Chat', '对话'].includes(lbl.textContent.trim()) && lbl.textContent.trim() !== wantChat) {
+        lbl.textContent = wantChat;
+      }
+    });
+    // Replace "Your privacy choices" menu item with Announcements / 公告栏
     document.querySelectorAll('[data-cds-overlay] [role="menuitem"]:not([data-lc-announcements])').forEach((item) => {
       if (item.textContent.trim() === 'Your privacy choices') {
         item.setAttribute('data-lc-announcements', '1');
         const tw = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
         for (let n = tw.nextNode(); n; n = tw.nextNode()) {
-          if (n.nodeValue.trim() === 'Your privacy choices') n.nodeValue = '公告栏';
+          if (n.nodeValue.trim() === 'Your privacy choices') n.nodeValue = L('Announcements', '公告栏');
         }
       }
     });
-    // Add "Usage" item right below Settings inside the User Menu overlay
+    // Add "Usage" and "Language" items right below Settings inside the User Menu overlay
     const settingsItem = document.querySelector('[data-cds-overlay] [data-testid="user-menu-settings"]');
     if (settingsItem && !settingsItem.parentElement?.querySelector('[data-lc-usage-menu]')) {
       const uItem = settingsItem.cloneNode(true);
@@ -111,15 +301,41 @@
       if (icon) icon.innerHTML = USAGE_SVG;
       // Strip the cloned Settings keyboard shortcut (⇧⌘,) cleanly
       uItem.querySelectorAll('kbd, [aria-hidden="true"], span, div').forEach((el) => {
-        if (el !== icon && !el.contains(icon) && /Shift|Command|⇧|⌘|,/.test(el.textContent || '') && !/Settings|Usage/.test(el.textContent || '')) {
+        if (el !== icon && !el.contains(icon) && /Shift|Command|⇧|⌘|,/.test(el.textContent || '') && !/Settings|设置|Usage|用量/.test(el.textContent || '')) {
           el.remove();
         }
       });
       const tw = document.createTreeWalker(uItem, NodeFilter.SHOW_TEXT);
       for (let n = tw.nextNode(); n; n = tw.nextNode()) {
-        if (n.nodeValue.trim() === 'Settings') n.nodeValue = 'Usage';
+        if (n.nodeValue.trim() === 'Settings' || n.nodeValue.trim() === '设置') n.nodeValue = L('Usage', '用量');
       }
       settingsItem.parentElement.insertBefore(uItem, settingsItem.nextSibling);
+    }
+    const usageMenu = settingsItem?.parentElement?.querySelector('[data-lc-usage-menu]');
+    if (usageMenu && !settingsItem.parentElement?.querySelector('[data-lc-lang-menu]')) {
+      const lItem = usageMenu.cloneNode(true);
+      lItem.setAttribute('data-testid', 'user-menu-lang');
+      lItem.removeAttribute('data-lc-usage-menu');
+      lItem.setAttribute('data-lc-lang-menu', '1');
+      const icon = lItem.querySelector('[data-cds="Icon"]');
+      if (icon) icon.innerHTML = GLOBE_SVG;
+      const tw = document.createTreeWalker(lItem, NodeFilter.SHOW_TEXT);
+      let replaced = false;
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        if (!replaced && n.nodeValue.trim()) {
+          const sp = document.createElement('span');
+          sp.className = '__lc_lang_lbl';
+          sp.textContent = L('Language', '语言');
+          n.parentNode.replaceChild(sp, n);
+          replaced = true;
+        }
+      }
+      const pill = document.createElement('span');
+      pill.className = '__lc_lang_pill';
+      pill.style.cssText = 'margin-left:auto;font-size:11.5px;padding:1px 7px;border-radius:999px;background:rgba(37,99,235,.12);color:#2563eb;font-weight:560';
+      pill.textContent = appLang === 'zh' ? '中文' : 'English';
+      lItem.appendChild(pill);
+      settingsItem.parentElement.insertBefore(lItem, usageMenu.nextSibling);
     }
   }
 
@@ -542,6 +758,7 @@
     localApi('/settings')
       .then((s) => {
         authorEmail = s.authorEmail || '';
+        if (s.language === 'zh' || s.language === 'en') applyAppLang(s.language, { persist: false });
         if (s.agent?.workspace) legacyWorkspace = s.agent.workspace;
         const tlist = s.modelDiscovery?.testList;
         if (Array.isArray(tlist)) {
@@ -1078,9 +1295,9 @@
 
     const proj = activeProject();
     const wsPath = effectiveWorkspacePath();
-    const label = folderDisplayName(proj, wsPath) || 'Select folder';
+    const label = folderDisplayName(proj, wsPath) || L('Select folder', '选择文件夹');
     const shortWs = shortenPath(wsPath);
-    const sig = `${label}|${wsPath}|${autoRun}|${userPlan}|${maxSubagents}`;
+    const sig = `${appLang}|${label}|${wsPath}|${autoRun}|${userPlan}|${maxSubagents}`;
 
     let bar = card.querySelector('#__lc_composer_codebar');
     // Remove any orphaned bar left in an old detached/other composer
@@ -1098,10 +1315,12 @@
       card.appendChild(bar);
     }
 
-    const planLabel = userPlan === 'paid' ? `Pro · max ${maxSubagents} sub-agents` : `Free · max ${maxSubagents} sub-agents`;
+    const planLabel = userPlan === 'paid'
+      ? L(`Pro · max ${maxSubagents} sub-agents`, `专业版 · 最多 ${maxSubagents} 个子代理`)
+      : L(`Free · max ${maxSubagents} sub-agents`, `免费版 · 最多 ${maxSubagents} 个子代理`);
     bar.innerHTML = `
       <div class="fleft">
-        <button type="button" class="fbtn ${wsPath ? '' : 'empty'}" id="__lc_folder_btn" title="${esc(wsPath || 'Choose a folder for Work mode')}">
+        <button type="button" class="fbtn ${wsPath ? '' : 'empty'}" id="__lc_folder_btn" title="${esc(wsPath || L('Choose a folder for Work mode', '选择工作模式文件夹'))}">
           ${FOLDER_SVG}
           <span class="fnm">${esc(label)}</span>
           ${CHEV_SVG}
@@ -1109,9 +1328,9 @@
         ${shortWs ? `<span class="fpath" title="${esc(wsPath)}">${esc(shortWs)}</span>` : ''}
       </div>
       <div class="fright">
-        <button type="button" class="fplan ${userPlan === 'paid' ? 'paid' : ''}" id="__lc_plan_btn" title="Click to switch Free (max 2 sub-agents) / Pro (max 5 sub-agents)">${AGENT_SVG}<span>${esc(planLabel)}</span></button>
-        <label class="fauto" title="Run file edits and shell commands without asking each time">
-          <input type="checkbox" id="__lc_autorun" ${autoRun ? 'checked' : ''}> Auto-run
+        <button type="button" class="fplan ${userPlan === 'paid' ? 'paid' : ''}" id="__lc_plan_btn" title="${esc(L('Click to switch Free (max 2 sub-agents) / Pro (max 5 sub-agents)', '点击切换免费版（最多 2 个子代理）/ 专业版（最多 5 个子代理）'))}">${AGENT_SVG}<span>${esc(planLabel)}</span></button>
+        <label class="fauto" title="${esc(L('Run file edits and shell commands without asking each time', '自动执行文件修改与终端命令，不每次弹窗询问'))}">
+          <input type="checkbox" id="__lc_autorun" ${autoRun ? 'checked' : ''}> ${L('Auto-run', '自动执行')}
         </label>
       </div>
     `;
@@ -1204,6 +1423,7 @@
 
     const activeCid = currentChatId() || '';
     const sig = JSON.stringify([
+      appLang,
       activeProjectId,
       activeCid,
       [...expandedFolders].sort(),
@@ -1232,12 +1452,12 @@
     if (!projects.length) {
       host.innerHTML = `
         <div class="fsh">
-          <span>Folders</span>
-          <button type="button" class="fsh-new" id="__lc_fs_add" title="Choose folder…">${PLUS_SVG}</button>
+          <span>${L('Folders', '文件夹')}</span>
+          <button type="button" class="fsh-new" id="__lc_fs_add" title="${esc(L('Choose folder…', '选择文件夹…'))}">${PLUS_SVG}</button>
         </div>
         <div class="fsempty">
-          Open a folder to record and organize sessions by workspace.
-          <div><button type="button" id="__lc_fs_pick">Choose folder…</button></div>
+          ${L('Open a folder to record and organize sessions by workspace.', '打开一个文件夹以按工作区记录和管理会话。')}
+          <div><button type="button" id="__lc_fs_pick">${L('Choose folder…', '选择文件夹…')}</button></div>
         </div>
       `;
       host.querySelector('#__lc_fs_add').onclick = () => openFolderPicker();
@@ -1255,27 +1475,27 @@
           (sessions.length
             ? sessions.map((s) => `
                 <a class="fsitem ${s.uuid === activeCid ? 'active' : ''}" href="/chat/${encodeURIComponent(s.uuid)}" data-sid="${esc(s.uuid)}" data-pid="${esc(p.id)}" data-name="${esc(s.name)}" title="${esc(s.name)}">
-                  ${s.is_starred ? `<span class="fsstar-pin" title="Starred">${STAR_FILLED_SVG}</span>` : ''}
+                  ${s.is_starred ? `<span class="fsstar-pin" title="${esc(L('Starred', '已收藏'))}">${STAR_FILLED_SVG}</span>` : ''}
                   <span class="fst">${esc(s.name)}</span>
                   <span class="fsacts">
-                    <button type="button" class="fsbtn ${s.is_starred ? 'starred' : ''}" data-sact="star" data-star="${s.is_starred ? '1' : '0'}" title="${s.is_starred ? 'Unstar' : 'Star'}">${s.is_starred ? STAR_FILLED_SVG : STAR_OUTLINE_SVG}</button>
-                    <button type="button" class="fsbtn" data-sact="rename" title="Rename">${PENCIL_SVG}</button>
-                    <button type="button" class="fsbtn del" data-sact="delete" title="Delete">${TRASH_SVG}</button>
+                    <button type="button" class="fsbtn ${s.is_starred ? 'starred' : ''}" data-sact="star" data-star="${s.is_starred ? '1' : '0'}" title="${esc(s.is_starred ? L('Unstar', '取消收藏') : L('Star', '收藏'))}">${s.is_starred ? STAR_FILLED_SVG : STAR_OUTLINE_SVG}</button>
+                    <button type="button" class="fsbtn" data-sact="rename" title="${esc(L('Rename', '重命名'))}">${PENCIL_SVG}</button>
+                    <button type="button" class="fsbtn del" data-sact="delete" title="${esc(L('Delete', '删除'))}">${TRASH_SVG}</button>
                   </span>
                 </a>`).join('')
-            : `<div class="fg-empty">No sessions yet</div>`) +
+            : `<div class="fg-empty">${L('No sessions yet', '暂无会话')}</div>`) +
           `</div>`
         : '';
 
       return `
         <div class="fg ${isOpen ? 'open' : ''} ${isActiveFolder ? 'active-folder' : ''}" data-pid="${esc(p.id)}">
           <div class="fg-head" title="${esc(p.path)}">
-            <button type="button" class="fg-chev" data-fact="toggle" title="${isOpen ? 'Collapse' : 'Expand'}">${CHEV_RIGHT_SVG}</button>
+            <button type="button" class="fg-chev" data-fact="toggle" title="${esc(isOpen ? L('Collapse', '收起') : L('Expand', '展开'))}">${CHEV_RIGHT_SVG}</button>
             ${FOLDER_SVG}
             <span class="fg-nm">${esc(disp)}</span>
             ${sessions.length ? `<span class="fg-cnt">${sessions.length}</span>` : ''}
             <span class="fg-acts">
-              <button type="button" class="fg-act" data-fact="new" title="New session in ${esc(disp)}">${PLUS_SVG}</button>
+              <button type="button" class="fg-act" data-fact="new" title="${esc(L('New session in ' + disp, '在 ' + disp + ' 新建会话'))}">${PLUS_SVG}</button>
             </span>
           </div>
           ${sessionsHtml}
@@ -1285,8 +1505,8 @@
 
     host.innerHTML = `
       <div class="fsh">
-        <span>Folders</span>
-        <button type="button" class="fsh-new" id="__lc_fs_add" title="Open another folder…">${PLUS_SVG}</button>
+        <span>${L('Folders', '文件夹')}</span>
+        <button type="button" class="fsh-new" id="__lc_fs_add" title="${esc(L('Open another folder…', '打开其他文件夹…'))}">${PLUS_SVG}</button>
       </div>
       ${groupsHtml}
     `;
@@ -1462,6 +1682,8 @@
       applyUsageBadge(e.data.payload);
     } else if (e.data && typeof e.data === 'object' && e.data.type === 'announcements-updated') {
       applyAnnouncements(e.data.payload);
+    } else if (e.data && typeof e.data === 'object' && e.data.type === 'lang-changed') {
+      applyAppLang(e.data.lang, { persist: false });
     }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.__synthetic) closeOv(); });
@@ -1490,7 +1712,7 @@
       return;
     }
     const el = e.target.closest && e.target.closest(
-      '[data-testid="user-menu-settings"],[data-testid="user-menu-usage"],[data-testid="user-menu-help"],[data-lc-announcements="1"],a[href*="resources/tutorials"],a[href="/_local/tutorial.html"],button[data-mode="code"],button[data-mode="chat"],a[href="/code"],a[href^="/code/"],a[href="/artifacts/design"],a[href="/customize"]'
+      '[data-testid="user-menu-settings"],[data-testid="user-menu-usage"],[data-testid="user-menu-lang"],[data-testid="user-menu-help"],[data-lc-announcements="1"],a[href*="resources/tutorials"],a[href="/_local/tutorial.html"],button[data-mode="code"],button[data-mode="chat"],a[href="/code"],a[href^="/code/"],a[href="/artifacts/design"],a[href="/customize"]'
     );
     if (!el) return;
     const mode = el.getAttribute('data-mode');
@@ -1507,6 +1729,10 @@
     }
     if (href === '/artifacts/design') { location.href = '/design'; return; }
     if (href === '/customize') { location.href = '/customize'; return; }
+    if (id === 'user-menu-lang') {
+      applyAppLang(appLang === 'zh' ? 'en' : 'zh', { persist: true });
+      return;
+    }
     dismissMenu();
     if (el.getAttribute('data-lc-announcements') === '1') {
       overlay('/_local/announcements.html');
@@ -1554,8 +1780,10 @@
         badge = document.createElement('span');
         badge.className = '__lc_dbadge';
         badge.style.cssText = 'margin-left:auto;font-size:11px;color:#2563eb;font-weight:500';
-        badge.textContent = 'Designing…';
+        badge.textContent = L('Designing…', '设计中…');
         (row.querySelector('a') || row).appendChild(badge);
+      } else {
+        badge.textContent = L('Designing…', '设计中…');
       }
     } else badge?.remove();
   }
@@ -1573,7 +1801,7 @@
       link.removeAttribute('data-active');
     }
     const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
-    for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeValue.trim() === 'Artifacts') n.nodeValue = 'Design';
+    for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeValue.trim() === 'Artifacts' || n.nodeValue.trim() === '作品') n.nodeValue = 'Design';
     row.parentElement.insertBefore(c, row.nextSibling);
     (link || c).addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); location.href = '/design'; });
     syncDesignSidebarBadge();
@@ -1647,7 +1875,7 @@
     const icon = c.querySelector('[data-cds="Icon"]');
     if (icon) icon.innerHTML = USAGE_SVG;
     const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
-    for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeValue.trim() === 'Customize') n.nodeValue = 'Usage';
+    for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeValue.trim() === 'Customize' || n.nodeValue.trim() === '自定义') n.nodeValue = 'Usage';
     row.parentElement.insertBefore(c, row.nextSibling);
     (link || c).addEventListener('click', (e) => {
       e.preventDefault();
@@ -1686,19 +1914,19 @@
         ? latestAnnouncements.map((a) => `
             <div class="ap-card">
               <div class="ap-ctop">
-                <div class="ap-ctitle">${a.pinned ? '<span class="ap-tag pin">置顶</span>' : ''}<span class="ap-tag">${esc(a.tag || '公告')}</span>${esc(a.title)}</div>
+                <div class="ap-ctitle">${a.pinned ? `<span class="ap-tag pin">${L('Pinned', '置顶')}</span>` : ''}<span class="ap-tag">${esc(a.tag || L('Notice', '公告'))}</span>${esc(a.title)}</div>
                 ${a.date ? `<span class="ap-cdate">${esc(a.date)}</span>` : ''}
               </div>
               ${a.body ? `<div class="ap-cbody">${esc(a.body)}</div>` : ''}
             </div>`).join('')
-        : '<div style="padding:12px;opacity:.6">暂无公告</div>';
+        : `<div style="padding:12px;opacity:.6">${L('No announcements yet.', '暂无公告')}</div>`;
 
       pop.innerHTML = `
         <div class="ap-head">
-          <b><img src="/_local/fish-icon.svg" width="16" height="16" alt=""> 公告栏</b>
+          <b><img src="/_local/fish-icon.svg" width="16" height="16" alt=""> ${L('Announcements', '公告栏')}</b>
           <div class="ap-hacts">
-            <button type="button" class="ap-btn" id="__lc_ap_ref">刷新</button>
-            <button type="button" class="ap-x" id="__lc_ap_x" title="关闭">×</button>
+            <button type="button" class="ap-btn" id="__lc_ap_ref">${L('Refresh', '刷新')}</button>
+            <button type="button" class="ap-x" id="__lc_ap_x" title="${esc(L('Close', '关闭'))}">×</button>
           </div>
         </div>
         <div class="ap-body">${cards}</div>
@@ -1706,7 +1934,7 @@
       pop.querySelector('#__lc_ap_x').onclick = closeAnnPop;
       pop.querySelector('#__lc_ap_ref').onclick = async (e) => {
         const b = e.currentTarget;
-        b.disabled = true; b.textContent = '刷新中…';
+        b.disabled = true; b.textContent = L('Refreshing…', '刷新中…');
         try {
           const r = await localApi('/announcements?refresh=1');
           if (Array.isArray(r.announcements)) {
@@ -1716,7 +1944,7 @@
             fillPop();
           }
         } catch {}
-        if (b.isConnected) { b.disabled = false; b.textContent = '刷新'; }
+        if (b.isConnected) { b.disabled = false; b.textContent = L('Refresh', '刷新'); }
       };
     };
 
@@ -1756,7 +1984,7 @@
     if (!pane) return;
     if (getComputedStyle(pane).position === 'static') pane.style.position = 'relative';
 
-    const sig = `${top.id}|${top.tag}|${top.title}`;
+    const sig = `${appLang}|${top.id}|${top.tag}|${top.title}`;
     let bar = pane.querySelector('#__lc_ann_bar');
     document.querySelectorAll('#__lc_ann_bar').forEach((el) => { if (el !== bar) el.remove(); });
     if (bar && lastAnnSig === sig) return;
@@ -1768,10 +1996,10 @@
       pane.appendChild(bar);
     }
     bar.innerHTML = `
-      <span class="ab-tag">${esc(top.tag || '公告')}</span>
+      <span class="ab-tag">${esc(top.tag || L('Notice', '公告'))}</span>
       <span class="ab-clip"><span class="ab-txt">${esc(top.title)}</span></span>
       <span class="ab-chev">${CHEV_SVG}</span>
-      <button type="button" class="ab-x" aria-label="Dismiss announcement" title="关闭此条公告">×</button>
+      <button type="button" class="ab-x" aria-label="Dismiss announcement" title="${esc(L('Dismiss', '关闭此条公告'))}">×</button>
     `;
     requestAnimationFrame(() => {
       const clip = bar.querySelector('.ab-clip');
@@ -1815,7 +2043,9 @@
 
   const safeRun = (fn) => { try { fn(); } catch (e) { console.error('[Fish AI bridge]', e); } };
 
-  new MutationObserver(() => {
+  let rafQueued = false;
+  const runPatches = () => {
+    rafQueued = false;
     safeRun(addDesign);
     safeRun(addUsage);
     safeRun(rebrandLogos);
@@ -1825,6 +2055,12 @@
       safeRun(renderComposerFolderBar);
       safeRun(renderSidebarFolderSessions);
     }
+    safeRun(translateNativeUi);
+  };
+  new MutationObserver(() => {
+    if (rafQueued) return;
+    rafQueued = true;
+    requestAnimationFrame(runPatches);
   }).observe(document.documentElement, { childList: true, subtree: true });
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -1840,6 +2076,7 @@
     safeRun(syncRouteConversation);
     safeRun(refreshUsageBadge);
     safeRun(refreshAnnouncements);
+    safeRun(translateNativeUi);
     setInterval(() => safeRun(refreshAnnouncements), 600000);
     safeRun(pollDesignJobs);
     setInterval(() => safeRun(pollDesignJobs), 3000);
