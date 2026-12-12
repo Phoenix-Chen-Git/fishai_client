@@ -2,6 +2,11 @@ name: Build Desktop App
 
 on:
   workflow_dispatch:
+    inputs:
+      sync_release_tag:
+        description: 'Optional existing GitHub Release tag (e.g. v0.5.8) to sync directly to Tencent Cloud COS without rebuilding'
+        required: false
+        default: ''
   push:
     branches:
       - main
@@ -13,7 +18,7 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/v') || !startsWith(github.event.head_commit.message, 'Bump version')
+    if: inputs.sync_release_tag == '' && (github.event_name != 'push' || startsWith(github.ref, 'refs/tags/v') || !startsWith(github.event.head_commit.message, 'Bump version'))
     strategy:
       fail-fast: false
       matrix:
@@ -58,30 +63,41 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: always() && (startsWith(github.ref, 'refs/tags/v') || inputs.sync_release_tag != '') && (needs.build.result == 'success' || needs.build.result == 'skipped')
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - name: Download all artifacts
+      - name: Download build artifacts
+        if: inputs.sync_release_tag == ''
         uses: actions/download-artifact@v4
         with:
           path: release-files
           merge-multiple: true
 
       - name: Publish GitHub Release
+        if: inputs.sync_release_tag == ''
         uses: softprops/action-gh-release@v2
         with:
           files: release-files/*
           generate_release_notes: true
 
-      - name: Upload release installers to Tencent Cloud COS
+      - name: Download existing GitHub Release assets
+        if: inputs.sync_release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SYNC_TAG: ${{ inputs.sync_release_tag }}
+        run: |
+          mkdir -p release-files
+          gh release download "$SYNC_TAG" --repo "${{ github.repository }}" --dir release-files
+
+      - name: Upload release installers to Tencent Cloud COS (Global Accelerate)
         env:
           COS_SECRET_ID: ${{ secrets.COS_SECRET_ID }}
           COS_SECRET_KEY: ${{ secrets.COS_SECRET_KEY }}
           COS_BUCKET: ${{ secrets.COS_BUCKET }}
           COS_REGION: ${{ secrets.COS_REGION }}
           COS_PREFIX: ${{ secrets.COS_PREFIX }}
-          RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ inputs.sync_release_tag != '' && inputs.sync_release_tag || github.ref_name }}
         run: |
           if [ -z "$COS_SECRET_ID" ] || [ -z "$COS_SECRET_KEY" ] || [ -z "$COS_BUCKET" ] || [ -z "$COS_REGION" ]; then
             echo "COS secrets not configured; skipping Tencent Cloud COS upload."
@@ -89,7 +105,7 @@ jobs:
           fi
 
           python3 -m pip install --quiet --upgrade coscmd
-          coscmd config -a "$COS_SECRET_ID" -s "$COS_SECRET_KEY" -b "$COS_BUCKET" -r "$COS_REGION" -m 10 -p 10
+          coscmd config -a "$COS_SECRET_ID" -s "$COS_SECRET_KEY" -b "$COS_BUCKET" -e cos.accelerate.myqcloud.com -m 10 -p 5 -t 180
 
           PREFIX="${COS_PREFIX#/}"
           PREFIX="${PREFIX%/}"
@@ -100,25 +116,30 @@ jobs:
           fi
 
           shopt -s nullglob
-          DMG_FILE=""
-          EXE_FILE=""
+          DMG_KEY=""
+          EXE_KEY=""
+          DMG_NAME=""
+          EXE_NAME=""
           for f in release-files/*; do
-            fname="$(basename "$f")"
-            echo "Uploading ${fname} -> ${BASE_KEY}releases/${RELEASE_TAG}/${fname}"
-            coscmd upload "$f" "${BASE_KEY}releases/${RELEASE_TAG}/${fname}"
-            case "$fname" in
-              *.dmg) DMG_FILE="$fname" ;;
-              *.exe) EXE_FILE="$fname" ;;
+            raw_name="$(basename "$f")"
+            clean_name="${raw_name// /.}"
+            remote_key="${BASE_KEY}releases/${RELEASE_TAG}/${clean_name}"
+            echo "Uploading ${raw_name} -> ${remote_key}"
+            coscmd upload "$f" "$remote_key"
+            case "$clean_name" in
+              *.dmg) DMG_KEY="$remote_key"; DMG_NAME="$clean_name" ;;
+              *.exe) EXE_KEY="$remote_key"; EXE_NAME="$clean_name" ;;
             esac
           done
 
-          if [ -n "$DMG_FILE" ]; then
-            echo "Updating ${BASE_KEY}latest/Fish-AI-macOS-arm64.dmg"
-            coscmd upload "release-files/${DMG_FILE}" "${BASE_KEY}latest/Fish-AI-macOS-arm64.dmg"
+          # Fast server-side copy inside COS for permanent latest/ URLs (zero re-upload!)
+          if [ -n "$DMG_KEY" ]; then
+            echo "Server-side copying ${DMG_KEY} -> ${BASE_KEY}latest/Fish-AI-macOS-arm64.dmg"
+            coscmd copy "${COS_BUCKET}.cos.accelerate.myqcloud.com/${DMG_KEY}" "${BASE_KEY}latest/Fish-AI-macOS-arm64.dmg"
           fi
-          if [ -n "$EXE_FILE" ]; then
-            echo "Updating ${BASE_KEY}latest/Fish-AI-Windows-Setup.exe"
-            coscmd upload "release-files/${EXE_FILE}" "${BASE_KEY}latest/Fish-AI-Windows-Setup.exe"
+          if [ -n "$EXE_KEY" ]; then
+            echo "Server-side copying ${EXE_KEY} -> ${BASE_KEY}latest/Fish-AI-Windows-Setup.exe"
+            coscmd copy "${COS_BUCKET}.cos.accelerate.myqcloud.com/${EXE_KEY}" "${BASE_KEY}latest/Fish-AI-Windows-Setup.exe"
           fi
 
           COS_HOST="https://${COS_BUCKET}.cos.${COS_REGION}.myqcloud.com"
@@ -127,10 +148,10 @@ jobs:
             "tag": "${RELEASE_TAG}",
             "version": "${RELEASE_TAG#v}",
             "published_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-            "mac_file": "${DMG_FILE}",
-            "win_file": "${EXE_FILE}",
-            "mac_url": "${COS_HOST}/${BASE_KEY}releases/${RELEASE_TAG}/${DMG_FILE}",
-            "win_url": "${COS_HOST}/${BASE_KEY}releases/${RELEASE_TAG}/${EXE_FILE}",
+            "mac_file": "${DMG_NAME}",
+            "win_file": "${EXE_NAME}",
+            "mac_url": "${COS_HOST}/${DMG_KEY}",
+            "win_url": "${COS_HOST}/${EXE_KEY}",
             "latest_mac_url": "${COS_HOST}/${BASE_KEY}latest/Fish-AI-macOS-arm64.dmg",
             "latest_win_url": "${COS_HOST}/${BASE_KEY}latest/Fish-AI-Windows-Setup.exe"
           }
@@ -139,8 +160,8 @@ jobs:
 
           {
             echo "### Tencent Cloud COS Release Links (${RELEASE_TAG})"
-            [ -n "$DMG_FILE" ] && echo "- **macOS (.dmg)**: ${COS_HOST}/${BASE_KEY}releases/${RELEASE_TAG}/${DMG_FILE}"
-            [ -n "$EXE_FILE" ] && echo "- **Windows (.exe)**: ${COS_HOST}/${BASE_KEY}releases/${RELEASE_TAG}/${EXE_FILE}"
+            [ -n "$DMG_KEY" ] && echo "- **macOS (.dmg)**: ${COS_HOST}/${DMG_KEY}"
+            [ -n "$EXE_KEY" ] && echo "- **Windows (.exe)**: ${COS_HOST}/${EXE_KEY}"
             echo "- **Latest macOS**: ${COS_HOST}/${BASE_KEY}latest/Fish-AI-macOS-arm64.dmg"
             echo "- **Latest Windows**: ${COS_HOST}/${BASE_KEY}latest/Fish-AI-Windows-Setup.exe"
             echo "- **Version JSON**: ${COS_HOST}/${BASE_KEY}latest/version.json"
