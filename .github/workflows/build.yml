@@ -132,14 +132,14 @@ jobs:
             esac
           done
 
-          # Fast server-side copy inside COS for permanent latest/ URLs (zero re-upload!)
+          # Fast server-side copy inside COS for permanent latest/ URLs (x-cos-copy-source requires the regional domain!)
           if [ -n "$DMG_KEY" ]; then
             echo "Server-side copying ${DMG_KEY} -> ${BASE_KEY}latest/Fish-AI-macOS-arm64.dmg"
-            coscmd copy "${COS_BUCKET}.cos.accelerate.myqcloud.com/${DMG_KEY}" "${BASE_KEY}latest/Fish-AI-macOS-arm64.dmg"
+            coscmd copy "${COS_BUCKET}.cos.${COS_REGION}.myqcloud.com/${DMG_KEY}" "${BASE_KEY}latest/Fish-AI-macOS-arm64.dmg"
           fi
           if [ -n "$EXE_KEY" ]; then
             echo "Server-side copying ${EXE_KEY} -> ${BASE_KEY}latest/Fish-AI-Windows-Setup.exe"
-            coscmd copy "${COS_BUCKET}.cos.accelerate.myqcloud.com/${EXE_KEY}" "${BASE_KEY}latest/Fish-AI-Windows-Setup.exe"
+            coscmd copy "${COS_BUCKET}.cos.${COS_REGION}.myqcloud.com/${EXE_KEY}" "${BASE_KEY}latest/Fish-AI-Windows-Setup.exe"
           fi
 
           COS_HOST="https://${COS_BUCKET}.cos.${COS_REGION}.myqcloud.com"
