@@ -166,10 +166,21 @@ function renderBalance(r) {
     ? `<div class="bar-wrap"><div class="bar-bg"><div class="bar-fill" style="width:${pct.toFixed(1)}%"></div></div><div class="bar-meta"><span>${zh ? '已用 ' : 'Used '}${pct.toFixed(1)}%</span><span>${zh ? '剩余 ' : 'Remaining '}${(100 - pct).toFixed(1)}%</span></div></div>`
     : '';
 
+  const plan = r.plan || {};
+  const isPro = plan.plan === 'paid';
+  const maxSa = Number(plan.maxSubagents || (isPro ? 5 : 2));
+  const rmbStr = typeof plan.totalRechargedRmb === 'number' ? `¥${plan.totalRechargedRmb.toFixed(0)}` : '';
+  const tierHtml = isPro
+    ? `<span class="pill" style="background:rgba(37,99,235,.13);color:#2563eb;border-color:rgba(37,99,235,.32)">${zh ? `Pro 会员 · 最多 ${maxSa} 个子代理` : `Pro Tier · max ${maxSa} sub-agents`}</span>`
+    : `<span class="pill" style="opacity:.85" title="${zh ? '累计充值超过 ¥100（约 $13.9）自动解锁 Pro 5 个子代理' : 'Cumulative recharge over ¥100 RMB (~$13.9) automatically unlocks Pro (5 sub-agents)'}">${zh ? `普通版 · 最多 ${maxSa} 个子代理（满 ¥100 解锁 Pro）` : `Standard · max ${maxSa} sub-agents (Pro at >¥100)`}</span>`;
+
   $('balanceContent').innerHTML = `
     <div class="hero">
       <div><div class="muted" style="font-size:12px;margin-bottom:4px">${isUnlimited ? (zh ? '计费模式' : 'Billing mode') : (zh ? '剩余余额 (' + esc(currency) + ')' : 'Remaining balance (' + esc(currency) + ')')}</div><div class="big">${esc(headline)}</div></div>
-      <span class="pill">${esc(badgeText)} · ${esc(currency)}</span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+        ${tierHtml}
+        <span class="pill">${esc(badgeText)} · ${esc(currency)}</span>
+      </div>
     </div>
     ${barHtml}
     <div class="stats3">
@@ -178,7 +189,7 @@ function renderBalance(r) {
       <div class="stat"><div class="k">${zh ? '累计消耗' : 'Total Spent'}</div><div class="v">${spent !== null ? esc(fmtMoney(spent, currency)) : (isUnlimited ? 'N/A' : '—')}</div></div>
     </div>
     <div class="meta-row">
-      <span class="muted">${esc(r.baseUrl || '')}${updated ? (zh ? ' · 更新于 ' : ' · updated ') + esc(updated) : ''}</span>
+      <span class="muted">${esc(r.baseUrl || '')}${rmbStr ? (zh ? ` · 折合累计充值约 ${rmbStr}` : ` · Est. cumulative recharge ~${rmbStr}`) : ''}${updated ? (zh ? ' · 更新于 ' : ' · updated ') + esc(updated) : ''}</span>
     </div>`;
 }
 

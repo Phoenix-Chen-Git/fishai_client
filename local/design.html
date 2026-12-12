@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Design - Fish AI</title>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Design - Fish AI</title>
 <link rel="icon" type="image/svg+xml" href="/_local/fish-icon.svg">
 <link rel="stylesheet" href="/_local/common.css"><script src="/_local/common.js"></script>
 <style>
@@ -17,10 +17,16 @@ body{display:flex;height:100vh;overflow:hidden}
 .ditem .dt>.dname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
 .ditem small{display:block;color:var(--muted);font-size:11.5px;margin-top:2px}
 
-.chat{width:400px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column;min-width:0;background:var(--bg)}
+.chat{width:410px;flex:none;border-right:1px solid var(--line);display:flex;flex-direction:column;min-width:0;background:var(--bg);position:relative}
+.chat.drag-over::after{content:attr(data-drop-hint);position:absolute;inset:8px;border:2px dashed #2563eb;border-radius:14px;background:rgba(37,99,235,.08);backdrop-filter:blur(2px);display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:600;color:#2563eb;z-index:20;pointer-events:none}
 .chat-head{display:flex;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
 .chat-log{flex:1;overflow:auto;padding:14px 12px;display:flex;flex-direction:column;gap:12px}
-.umsg{align-self:flex-end;max-width:88%;background:var(--panel);border:1px solid var(--line);border-radius:14px 14px 4px 14px;padding:9px 13px;white-space:pre-wrap;word-break:break-word}
+.umsg{align-self:flex-end;max-width:90%;background:var(--panel);border:1px solid var(--line);border-radius:14px 14px 4px 14px;padding:9px 13px;white-space:pre-wrap;word-break:break-word;display:flex;flex-direction:column;gap:7px}
+.umsg-files{display:flex;flex-wrap:wrap;gap:6px}
+.uimg-thumb{width:76px;height:76px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:zoom-in;display:block;background:var(--code)}
+.udoc-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:11.5px;max-width:230px}
+.udoc-ext{font-size:10px;font-weight:700;padding:1px 5px;border-radius:5px;background:rgba(37,99,235,.12);color:#2563eb;text-transform:uppercase;flex:none}
+.udoc-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .amsg{display:flex;flex-direction:column;gap:8px}
 .amsg-text{white-space:pre-wrap;word-break:break-word;line-height:1.6}
 .think-box{border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
@@ -36,6 +42,24 @@ body{display:flex;height:100vh;overflow:hidden}
 .chat-foot{border-top:1px solid var(--line);padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:var(--bg)}
 .chat-foot textarea{min-height:60px;max-height:160px;resize:none}
 
+/* Pending attachments strip */
+.att-strip{display:flex;flex-wrap:wrap;gap:6px;max-height:110px;overflow:auto}
+.att-strip:empty{display:none}
+.att-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 5px;border-radius:9px;border:1px solid var(--line);background:var(--panel);font-size:12px;max-width:220px}
+.att-chip.uploading{opacity:.65}
+.att-thumb{width:28px;height:28px;object-fit:cover;border-radius:6px;flex:none;background:var(--code)}
+.att-badge{display:inline-flex;align-items:center;justify-content:center;height:24px;min-width:30px;padding:0 5px;border-radius:6px;background:rgba(37,99,235,.12);color:#2563eb;font-size:10px;font-weight:700;text-transform:uppercase;flex:none}
+.att-meta{min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.att-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;font-weight:500}
+.att-sz{font-size:10.5px;color:var(--muted)}
+.att-rm{border:0;background:transparent;color:var(--muted);cursor:pointer;padding:0 4px;font-size:15px;line-height:1;flex:none}
+.att-rm:hover{color:var(--bad)}
+.attach-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 9px;font-size:12px;white-space:nowrap}
+
+/* Image zoom lightbox */
+#imgLightbox{position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.78);display:flex;align-items:center;justify-content:center;padding:24px;cursor:zoom-out}
+#imgLightbox img{max-width:92vw;max-height:90vh;border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.45)}
+
 .preview{flex:1;display:flex;flex-direction:column;min-width:0;position:relative;background:var(--code)}
 .bar{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--bg);flex-wrap:wrap}
 .stage-wrap{flex:1;display:flex;flex-direction:column;position:relative;min-height:0;overflow:auto}
@@ -50,23 +74,32 @@ a.back{color:var(--muted);text-decoration:none;font-size:13px}a.back:hover{color
 </style></head><body>
 
 <aside class="rail">
-  <div class="row"><a class="back" href="/new">← Home</a><span class="grow"></span><button id="newBtn" class="primary" style="padding:5px 10px;font-size:12.5px">+ New</button></div>
-  <div class="muted" style="font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;margin-top:4px">Designs</div>
+  <div class="row"><a class="back" id="backLink" href="/new">← Home</a><span class="grow"></span><button id="newBtn" class="primary" style="padding:5px 10px;font-size:12.5px">+ New</button></div>
+  <div id="railHead" class="muted" style="font-size:11.5px;letter-spacing:.04em;text-transform:uppercase;margin-top:4px">Designs</div>
   <div class="rail-list" id="list"></div>
 </aside>
 
-<section class="chat">
+<section class="chat" id="chatPane" data-drop-hint="Drop images or reference documents here">
   <div class="chat-head">
     <select id="kind" style="width:auto;padding:5px 8px;font-size:12.5px" title="Design type">
-      <option value="web">Web page</option><option value="app">App UI</option><option value="slides">Slide deck</option><option value="poster">Poster</option>
+      <option value="web" id="opt-web">Web page</option>
+      <option value="app" id="opt-app">App UI</option>
+      <option value="slides" id="opt-slides">Slide deck</option>
+      <option value="poster" id="opt-poster">Poster</option>
     </select>
     <select id="model" class="grow" style="padding:5px 8px;font-size:12.5px" title="Model"></select>
   </div>
   <div class="chat-log" id="log"></div>
   <div class="chat-foot">
-    <textarea id="prompt" placeholder="Describe what to design, ask questions about the design, or request changes… (Enter to send, Shift+Enter for newline)"></textarea>
+    <div id="pendingFiles" class="att-strip"></div>
+    <input type="file" id="fileInput" multiple hidden accept="image/*,.pdf,.docx,.doc,.pptx,.xlsx,.odt,.ods,.odp,.txt,.md,.csv,.json,.html,.htm,.xml,.rtf">
+    <textarea id="prompt" placeholder="Describe what to design, attach reference images or papers (paste / drag-drop), or request changes…"></textarea>
     <div class="row">
-      <span id="hint" class="muted grow" style="font-size:11.5px">Runs in background — safe to switch tabs</span>
+      <button type="button" id="attachBtn" class="attach-btn" title="Attach images or reference documents (PDF, DOCX, PPTX, MD, TXT...)">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+        <span id="attachLbl">Image / Ref</span>
+      </button>
+      <span id="hint" class="muted grow" style="font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Runs in background</span>
       <button id="stop" hidden class="danger">Stop</button>
       <button id="send" class="primary">Send</button>
     </div>
@@ -78,18 +111,20 @@ a.back{color:var(--muted);text-decoration:none;font-size:13px}a.back:hover{color
     <b id="title" class="grow" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">New design</b>
     <select id="verSel" style="width:auto;padding:5px 8px;font-size:12.5px" hidden title="Version"></select>
     <select id="vp" style="width:auto;padding:5px 8px;font-size:12.5px" title="Viewport">
-      <option value="100%">Desktop</option><option value="768px">Tablet</option><option value="390px">Phone</option>
+      <option value="100%" id="vp-desk">Desktop</option>
+      <option value="768px" id="vp-tab">Tablet</option>
+      <option value="390px" id="vp-mob">Phone</option>
     </select>
     <button id="viewCode" disabled>HTML</button>
     <button id="copy" disabled>Copy</button>
     <button id="dl" disabled>Download</button>
     <button id="del" class="danger" disabled>Delete</button>
-    <button onclick="openSettingsModal()">Settings</button>
+    <button id="settingsBtn" onclick="openSettingsModal()">Settings</button>
   </div>
   <div class="stage-wrap" id="stageWrap">
     <div id="stage" class="empty">
       <img src="/_local/fish-icon.svg" width="44" height="44" alt="" style="display:block">
-      <div><b>Design Studio</b><div style="margin-top:4px;max-width:340px">Describe what to create, watch thinking &amp; tokens live, switch tabs freely while it builds in the background, then discuss and refine together.</div></div>
+      <div><b>Design Studio</b><div style="margin-top:4px;max-width:340px">Describe what to create, attach reference images or academic papers (PDF/DOCX/MD), watch thinking live, then refine together.</div></div>
     </div>
     <div id="bgBanner" class="bg-banner" hidden></div>
   </div>
@@ -106,21 +141,162 @@ function hydrateSparks(root=document){
 }
 
 let cur=null, es=null, showCode=false, liveTimer=null, liveState=null;
+let pendingFiles=[]; // [{ tempId, uploading, file_uuid, file_kind, file_name, mime_type, size_bytes, preview_url }]
 
+function fmtSize(b){
+  const n=Number(b||0);
+  if(n>=1048576)return (n/1048576).toFixed(1)+' MB';
+  if(n>=1024)return Math.round(n/1024)+' KB';
+  return n+' B';
+}
+function fileExt(name){
+  const m=String(name||'').match(/\.([a-z0-9]{1,6})$/i);
+  return m?m[1].toUpperCase():'FILE';
+}
 function fmtSec(ms){return (Math.max(0,ms||0)/1000).toFixed(1)+'s'}
 function fmtTok(u){
   if(!u)return '';
   const parts=[];
-  if(u.thinking_tokens)parts.push(`Thinking ~${u.thinking_tokens} tok`);
-  if(u.output_tokens)parts.push(`Output ${u.output_tokens} tok`);
-  if(u.input_tokens)parts.push(`Input ${u.input_tokens} tok`);
+  if(u.thinking_tokens)parts.push(`${t('Thinking','思考')} ~${u.thinking_tokens} tok`);
+  if(u.output_tokens)parts.push(`${t('Output','输出')} ${u.output_tokens} tok`);
+  if(u.input_tokens)parts.push(`${t('Input','输入')} ${u.input_tokens} tok`);
   return parts.join(' · ');
+}
+
+function applyStaticI18n(){
+  const zh=getAppLang()==='zh';
+  document.title=zh?'设计工作台 - Fish AI':'Design - Fish AI';
+  $('backLink').textContent=zh?'← 返回对话':'← Home';
+  $('newBtn').textContent=zh?'+ 新建':'+ New';
+  $('railHead').textContent=zh?'我的设计':'Designs';
+  $('opt-web').textContent=zh?'网页':'Web page';
+  $('opt-app').textContent=zh?'应用界面':'App UI';
+  $('opt-slides').textContent=zh?'演示文稿 (PPT)':'Slide deck';
+  $('opt-poster').textContent=zh?'海报 / 学术图表':'Poster';
+  $('vp-desk').textContent=zh?'桌面端':'Desktop';
+  $('vp-tab').textContent=zh?'平板':'Tablet';
+  $('vp-mob').textContent=zh?'手机':'Phone';
+  $('attachLbl').textContent=zh?'图片 / 文献':'Image / Ref';
+  $('attachBtn').title=zh?'上传参考图片或参考文献（支持 PNG/JPG/PDF/DOCX/PPTX/MD/TXT 等）':'Attach images or reference documents (PDF, DOCX, PPTX, MD, TXT...)';
+  $('chatPane').setAttribute('data-drop-hint',zh?'松开即可添加参考图片或文献':'Drop images or reference documents here');
+  $('prompt').placeholder=zh
+    ?'描述想要的设计，可粘贴截图、拖拽参考图或上传 PDF/Word 文献，也可以直接讨论修改意见…（Enter 发送，Shift+Enter 换行）'
+    :'Describe what to design, paste/drop reference images or papers (PDF/DOCX/MD), or request changes… (Enter to send, Shift+Enter for newline)';
+  $('hint').textContent=zh?'后台运行 · 支持贴图与传文献':'Runs in background · paste or drop files';
+  $('stop').textContent=zh?'停止':'Stop';
+  $('send').textContent=zh?'发送':'Send';
+  $('viewCode').textContent=showCode?(zh?'预览':'Preview'):'HTML';
+  $('copy').textContent=zh?'复制':'Copy';
+  $('dl').textContent=zh?'下载':'Download';
+  $('del').textContent=zh?'删除':'Delete';
+  $('settingsBtn').textContent=zh?'设置':'Settings';
+  if(!cur?.title)$('title').textContent=zh?'新建设计':'New design';
+}
+
+function renderPendingFiles(){
+  const host=$('pendingFiles');
+  host.innerHTML=pendingFiles.map((f,idx)=>{
+    const icon=f.file_kind==='image'&&f.preview_url
+      ?`<img class="att-thumb" src="${esc(f.preview_url)}" alt="">`
+      :`<span class="att-badge">${esc(fileExt(f.file_name))}</span>`;
+    return `<div class="att-chip ${f.uploading?'uploading':''}" title="${esc(f.file_name)}">
+      ${icon}
+      <div class="att-meta">
+        <span class="att-name">${esc(f.file_name)}</span>
+        <span class="att-sz">${f.uploading?t('Uploading…','上传中…'):fmtSize(f.size_bytes)}</span>
+      </div>
+      <button type="button" class="att-rm" data-rm="${idx}" title="${esc(t('Remove','移除'))}">×</button>
+    </div>`;
+  }).join('');
+}
+
+$('pendingFiles').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-rm]');
+  if(!b)return;
+  pendingFiles.splice(Number(b.dataset.rm),1);
+  renderPendingFiles();
+});
+
+async function uploadDesignFiles(fileList){
+  const files=[...(fileList||[])].filter(Boolean);
+  if(!files.length)return;
+  for(const file of files){
+    if(file.size>20*1024*1024){
+      toast(t(`${file.name} exceeds 20MB limit`,`${file.name} 超过 20MB 限制`));
+      continue;
+    }
+    const entry={tempId:Math.random().toString(36).slice(2),uploading:true,file_name:file.name||'image.png',size_bytes:file.size,file_kind:file.type?.startsWith('image/')?'image':'blob',preview_url:''};
+    pendingFiles.push(entry);
+    renderPendingFiles();
+    try{
+      const fd=new FormData();
+      fd.append('file',file,entry.file_name);
+      const r=await fetch('/_local/api/design/upload',{
+        method:'POST',
+        headers:{'x-local-app':'1'},
+        body:fd,
+      });
+      const j=await r.json().catch(()=>({}));
+      if(!r.ok)throw new Error(j.error||r.statusText);
+      Object.assign(entry,{...j,uploading:false});
+      renderPendingFiles();
+    }catch(err){
+      pendingFiles=pendingFiles.filter(x=>x!==entry);
+      renderPendingFiles();
+      toast(t('Upload failed: ','上传失败：')+err.message);
+    }
+  }
+}
+
+$('attachBtn').onclick=()=>$('fileInput').click();
+$('fileInput').onchange=e=>{
+  uploadDesignFiles(e.target.files);
+  e.target.value='';
+};
+$('prompt').addEventListener('paste',e=>{
+  const items=[...(e.clipboardData?.items||[])];
+  const files=items.filter(it=>it.kind==='file').map(it=>it.getAsFile()).filter(Boolean);
+  if(files.length){
+    e.preventDefault();
+    uploadDesignFiles(files);
+  }
+});
+let dragDepth=0;
+const chatPane=$('chatPane');
+chatPane.addEventListener('dragenter',e=>{
+  if([...(e.dataTransfer?.types||[])].includes('Files')){
+    e.preventDefault();
+    dragDepth++;
+    chatPane.classList.add('drag-over');
+  }
+});
+chatPane.addEventListener('dragover',e=>{
+  if([...(e.dataTransfer?.types||[])].includes('Files'))e.preventDefault();
+});
+chatPane.addEventListener('dragleave',()=>{
+  dragDepth=Math.max(0,dragDepth-1);
+  if(!dragDepth)chatPane.classList.remove('drag-over');
+});
+chatPane.addEventListener('drop',e=>{
+  e.preventDefault();
+  dragDepth=0;
+  chatPane.classList.remove('drag-over');
+  if(e.dataTransfer?.files?.length)uploadDesignFiles(e.dataTransfer.files);
+});
+
+function openLightbox(src){
+  document.getElementById('imgLightbox')?.remove();
+  const d=document.createElement('div');
+  d.id='imgLightbox';
+  d.innerHTML=`<img src="${esc(src)}" alt="">`;
+  d.onclick=()=>d.remove();
+  document.body.appendChild(d);
 }
 
 function renderStage(){
   const html=cur?.html||'';
   for(const b of ['viewCode','copy','dl','del'])$(b).disabled=!html&&b!=='del'?!true:(b==='del'?!cur?.id:!html);
-  $('title').textContent=cur?.title||'New design';
+  $('title').textContent=cur?.title||t('New design','新建设计');
   const vs=cur?.versions||[];
   if(vs.length){
     $('verSel').hidden=false;
@@ -130,10 +306,10 @@ function renderStage(){
   const wrap=$('stageWrap');
   const existing=wrap.querySelector('#stage');
   if(!html){
-    const wantMode=liveState?'designing':'idle';
+    const wantMode=(liveState?'designing':'idle')+':'+getAppLang();
     if(!existing||!existing.classList.contains('empty')||existing.dataset.mode!==wantMode){
       const d=document.createElement('div');d.id='stage';d.className='empty';d.dataset.mode=wantMode;
-      d.innerHTML=`${liveState?animSparkHtml(48,'thinking'):sparkSvg(44)}<div><b>${liveState?'Designing…':'Design Studio'}</b><div style="margin-top:4px;max-width:340px">${liveState?'Crafting your design in the background. You can watch thinking tokens on the left or switch back to Chat anytime.':'Describe what to create, watch thinking &amp; tokens live, switch tabs freely while it builds in the background, then discuss and refine together.'}</div></div>`;
+      d.innerHTML=`${liveState?animSparkHtml(48,'thinking'):sparkSvg(44)}<div><b>${liveState?t('Designing…','正在设计…'):t('Design Studio','设计工作台')}</b><div style="margin-top:4px;max-width:360px">${liveState?t('Crafting your design in the background. You can watch thinking tokens on the left or switch back to Chat anytime.','正在后台为你生成设计，可在左侧查看实时思考进度，随时切回对话也不影响。'):t('Describe what to create, attach reference images or academic papers (PDF/DOCX/MD), watch thinking live, then discuss and refine together.','描述你想做的网页、应用界面、PPT 或科研海报；支持上传参考图片和参考文献（PDF/Word/PPT/Markdown），后台实时生成并支持多轮讨论修改。')}</div></div>`;
       existing?existing.replaceWith(d):wrap.prepend(d);
       hydrateSparks(d);
     }
@@ -154,17 +330,32 @@ function renderStage(){
   }
 }
 
+function renderUserFilesHtml(files){
+  if(!Array.isArray(files)||!files.length)return '';
+  const items=files.map(f=>{
+    if(f.file_kind==='image'&&f.preview_url){
+      return `<img class="uimg-thumb" src="${esc(f.preview_url)}" data-zoom="${esc(f.preview_url)}" title="${esc(f.file_name)}" alt="${esc(f.file_name)}">`;
+    }
+    return `<span class="udoc-pill" title="${esc(f.file_name)} (${fmtSize(f.size_bytes)})"><span class="udoc-ext">${esc(fileExt(f.file_name))}</span><span class="udoc-name">${esc(f.file_name)}</span></span>`;
+  }).join('');
+  return `<div class="umsg-files">${items}</div>`;
+}
+
 function renderChat(){
   const log=$('log');
   const msgs=cur?.messages||[];
   if(!msgs.length&&!liveState){
-    log.innerHTML=`<div class="muted" style="text-align:center;margin:auto;padding:20px">Start by describing a page, UI, slide deck, or poster. After it renders, chat right here to critique, explore ideas, or request edits.</div>`;
+    log.innerHTML=`<div class="muted" style="text-align:center;margin:auto;padding:20px">${t('Start by describing a page, UI, slide deck, or poster — you can also attach reference screenshots or PDF/Word papers below.','开始描述你想做的页面、界面、PPT 或海报吧；也可以点击下方“图片 / 文献”或直接粘贴/拖拽参考图和 PDF/Word 文献。')}</div>`;
     return;
   }
   log.innerHTML=msgs.map(m=>{
-    if(m.role==='user')return `<div class="umsg">${esc(m.text)}</div>`;
-    const thinkHtml=m.thinking?`<details class="think-box"><summary>${sparkSvg(14,false)}<b>Thinking</b><span>${m.usage?.thinking_tokens?`~${m.usage.thinking_tokens} tok`:''}</span></summary><pre class="think-body">${esc(m.thinking)}</pre></details>`:'';
-    const verHtml=m.designVersion?`<button class="ver-pill" data-ver="${m.designVersion}">${sparkSvg(14,false)}<b>Design v${m.designVersion}</b><span class="muted">${esc(m.designSummary||m.designTitle||'Preview')}</span></button>`:'';
+    if(m.role==='user'){
+      const fHtml=renderUserFilesHtml(m.files);
+      const tHtml=m.text?`<div>${esc(m.text)}</div>`:'';
+      return `<div class="umsg">${fHtml}${tHtml}</div>`;
+    }
+    const thinkHtml=m.thinking?`<details class="think-box"><summary>${sparkSvg(14,false)}<b>${t('Thinking','思考过程')}</b><span>${m.usage?.thinking_tokens?`~${m.usage.thinking_tokens} tok`:''}</span></summary><pre class="think-body">${esc(m.thinking)}</pre></details>`:'';
+    const verHtml=m.designVersion?`<button class="ver-pill" data-ver="${m.designVersion}">${sparkSvg(14,false)}<b>${t('Design','设计')} v${m.designVersion}</b><span class="muted">${esc(m.designSummary||m.designTitle||t('Preview','预览'))}</span></button>`:'';
     const meta=[fmtTok(m.usage),m.elapsedMs?fmtSec(m.elapsedMs):''].filter(Boolean).join(' · ');
     return `<div class="amsg">${thinkHtml}${verHtml}<div class="amsg-text">${esc(m.text)}</div>${meta?`<div class="tok-meta">${esc(meta)}</div>`:''}</div>`;
   }).join('');
@@ -178,8 +369,8 @@ function appendLiveCard(){
   if(!card){
     card=document.createElement('div');card.id='liveCard';card.className='live-card';
     card.innerHTML=`
-      <div class="live-top"><span id="liveSpark" class="spark-slot" style="width:24px;height:24px">${sparkSvg(24)}</span><div class="grow"><b id="livePhase">Designing…</b><div class="live-sub" id="liveSub"></div></div></div>
-      <details id="liveThinkBox" class="think-box" open hidden><summary><b>Thinking stream</b><span class="muted" id="liveThinkTok"></span></summary><pre class="think-body" id="liveThink"></pre></details>
+      <div class="live-top"><span id="liveSpark" class="spark-slot" style="width:24px;height:24px">${sparkSvg(24)}</span><div class="grow"><b id="livePhase">${t('Designing…','正在设计…')}</b><div class="live-sub" id="liveSub"></div></div></div>
+      <details id="liveThinkBox" class="think-box" open hidden><summary><b>${t('Thinking stream','实时思考')}</b><span class="muted" id="liveThinkTok"></span></summary><pre class="think-body" id="liveThink"></pre></details>
       <div id="liveText" class="amsg-text" hidden></div>
     `;
     log.appendChild(card);
@@ -188,12 +379,12 @@ function appendLiveCard(){
   const s=liveState;
   const elapsed=Date.now()-s.startedAt;
   const phase=s.toolActive==='render_design'
-    ?(s.chars?`Building HTML (${(s.chars/1024).toFixed(1)} KB)…`:'Rendering design…')
-    :(s.thinking?'Thinking…':'Designing…');
+    ?(s.chars?`${t('Building HTML','正在生成 HTML')} (${(s.chars/1024).toFixed(1)} KB)…`:t('Rendering design…','正在渲染设计…'))
+    :(s.thinking?t('Thinking…','思考中…'):t('Designing…','正在设计…'));
   const tokLine=[
-    s.usage.thinking_tokens?`Thinking ~${s.usage.thinking_tokens} tok`:'',
-    s.usage.output_tokens?`Output ~${s.usage.output_tokens} tok`:'',
-    s.usage.input_tokens?`Input ${s.usage.input_tokens} tok`:'',
+    s.usage.thinking_tokens?`${t('Thinking','思考')} ~${s.usage.thinking_tokens} tok`:'',
+    s.usage.output_tokens?`${t('Output','输出')} ~${s.usage.output_tokens} tok`:'',
+    s.usage.input_tokens?`${t('Input','输入')} ${s.usage.input_tokens} tok`:'',
     fmtSec(elapsed),
   ].filter(Boolean).join(' · ');
 
@@ -218,7 +409,7 @@ function appendLiveCard(){
     mountClaudeSpark($('banSpark'),{size:22,state:'thinking'});
   }
   $('banPhase').textContent=phase;
-  $('banSub').textContent=`${tokLine} · Background safe`;
+  $('banSub').textContent=`${tokLine} · ${t('Background safe','后台运行中')}`;
 }
 
 function stopStream(){
@@ -287,11 +478,11 @@ function attachStream(designId){
       renderStage();renderChat();refreshList();
     }else if(ev.type==='stopped'){
       stopStream();
-      toast('Design stopped');
+      toast(t('Design stopped','已停止生成'));
       renderChat();renderStage();refreshList();
     }else if(ev.type==='error'){
       stopStream();
-      const errDiv=document.createElement('div');errDiv.className='err-t';errDiv.textContent='Error: '+ev.message;
+      const errDiv=document.createElement('div');errDiv.className='err-t';errDiv.textContent=t('Error: ','错误：')+ev.message;
       $('log').appendChild(errDiv);
       renderStage();refreshList();
     }
@@ -302,9 +493,9 @@ function attachStream(designId){
 async function refreshList(){
   const {designs}=await api('/designs').catch(()=>({designs:[]}));
   $('list').innerHTML=designs.map(d=>`<div class="ditem ${cur?.id===d.id?'on':''}" data-id="${d.id}">
-    <div class="dt">${d.running?animSparkHtml(18,'thinking'):''}<span class="dname">${esc(d.title||'Untitled')}</span></div>
-    <small>${esc(d.kind||'web')} · ${d.running?'Designing…':(d.versionCount?`v${d.versionCount}`:'Draft')}</small>
-  </div>`).join('')||'<p class="muted" style="font-size:12px">No designs yet.</p>';
+    <div class="dt">${d.running?animSparkHtml(18,'thinking'):''}<span class="dname">${esc(d.title||t('Untitled','未命名'))}</span></div>
+    <small>${esc(d.kind||'web')} · ${d.running?t('Designing…','生成中…'):(d.versionCount?`v${d.versionCount}`:t('Draft','草稿'))}</small>
+  </div>`).join('')||`<p class="muted" style="font-size:12px">${t('No designs yet.','暂无设计记录。')}</p>`;
   hydrateSparks($('list'));
 }
 
@@ -319,16 +510,19 @@ async function openDesign(id){
 
 $('list').onclick=e=>{const el=e.target.closest('.ditem');if(el)openDesign(el.dataset.id)};
 $('newBtn').onclick=()=>{
-  stopStream();cur=null;showCode=false;$('viewCode').textContent='HTML';
+  stopStream();cur=null;showCode=false;pendingFiles=[];renderPendingFiles();
+  $('viewCode').textContent='HTML';
   history.replaceState(null,'','/design');
   renderStage();renderChat();refreshList();$('prompt').focus();
 };
 
 $('log').onclick=async e=>{
+  const img=e.target.closest('img[data-zoom]');
+  if(img){openLightbox(img.dataset.zoom);return}
   const btn=e.target.closest('.ver-pill');
   if(!btn||!cur?.id)return;
   cur=await api('/designs/'+cur.id+'/version',{method:'POST',body:{version:Number(btn.dataset.ver)}});
-  renderStage();toast('Viewing v'+cur.activeVersion);
+  renderStage();toast(t('Viewing v','已切换到 v')+cur.activeVersion);
 };
 
 $('verSel').onchange=async()=>{
@@ -338,34 +532,52 @@ $('verSel').onchange=async()=>{
 };
 
 $('vp').onchange=()=>{if(!showCode&&$('stage')?.tagName==='IFRAME')$('stage').style.maxWidth=$('vp').value};
-$('viewCode').onclick=()=>{showCode=!showCode;$('viewCode').textContent=showCode?'Preview':'HTML';renderStage()};
-$('copy').onclick=()=>navigator.clipboard.writeText(cur?.html||'').then(()=>toast('HTML copied'));
+$('viewCode').onclick=()=>{showCode=!showCode;$('viewCode').textContent=showCode?t('Preview','预览'):'HTML';renderStage()};
+$('copy').onclick=()=>navigator.clipboard.writeText(cur?.html||'').then(()=>toast(t('HTML copied','已复制 HTML')));
 $('dl').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([cur?.html||''],{type:'text/html'}));a.download=(cur?.title||'design').replace(/[^\w\-]+/g,'-')+'.html';a.click()};
-$('del').onclick=async()=>{if(cur?.id&&confirm('Delete this design?')){await api('/designs/'+cur.id,{method:'DELETE'});$('newBtn').click()}};
+$('del').onclick=async()=>{if(cur?.id&&confirm(t('Delete this design?','确定删除此设计？'))){await api('/designs/'+cur.id,{method:'DELETE'});$('newBtn').click()}};
 
 async function sendPrompt(){
   const prompt=$('prompt').value.trim();
-  if(!prompt||liveState)return;
+  if(liveState)return;
+  if(pendingFiles.some(f=>f.uploading)){
+    toast(t('Please wait for uploads to finish…','请等待附件上传完成…'));
+    return;
+  }
+  const fileUuids=pendingFiles.map(f=>f.file_uuid).filter(Boolean);
+  if(!prompt&&!fileUuids.length)return;
   $('prompt').value='';
+  pendingFiles=[];
+  renderPendingFiles();
   try{
-    const res=await api('/design/chat',{method:'POST',body:{designId:cur?.id||undefined,prompt,kind:$('kind').value,model:$('model').value||undefined}});
+    const res=await api('/design/chat',{method:'POST',body:{designId:cur?.id||undefined,prompt,files:fileUuids,kind:$('kind').value,model:$('model').value||undefined}});
     cur=res.design;
     history.replaceState(null,'','/design?id='+encodeURIComponent(cur.id));
     attachStream(cur.id);
     refreshList();
-  }catch(e){toast('Error: '+e.message)}
+  }catch(e){toast(t('Error: ','错误：')+e.message)}
 }
 $('send').onclick=sendPrompt;
 $('stop').onclick=()=>{if(liveState)api('/design/jobs/'+encodeURIComponent(liveState.designId)+'/stop',{method:'POST'}).catch(()=>{})};
 $('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();sendPrompt()}});
+
+window.addEventListener('message',e=>{
+  if(e.data&&typeof e.data==='object'&&e.data.type==='lang-changed'){
+    setAppLang(e.data.lang,false);
+    applyStaticI18n();
+    renderStage();renderChat();renderPendingFiles();refreshList();
+  }
+});
 
 // Background status poll for other running designs in the rail
 setInterval(()=>{if(!document.hidden)refreshList()},3500);
 
 (async()=>{
   const s=await api('/settings');
+  if(s.language==='en'||s.language==='zh')setAppLang(s.language,false);
+  applyStaticI18n();
   const opts=(s.models||[]).map(m=>`<option value="${esc(m.id)}" ${m.id===s.activeModel?'selected':''}>${esc(m.name)}</option>`).join('');
-  $('model').innerHTML=`<option value="">Default (${esc(s.activeModel||s.effective.model)})</option>`+opts;
+  $('model').innerHTML=`<option value="">${t('Default','默认')} (${esc(s.activeModel||s.effective.model)})</option>`+opts;
   await refreshList();
   const qid=new URLSearchParams(location.search).get('id');
   if(qid){try{await openDesign(qid);return}catch{}}

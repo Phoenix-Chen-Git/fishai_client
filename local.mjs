@@ -9,11 +9,12 @@ import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  getLocalSettings, saveLocalSettings, getConfig, getPlanInfo, upstreamStream, readBody,
+  getLocalSettings, saveLocalSettings, getConfig, getPlanInfo, updateVerifiedPlanFromBalance, refreshVerifiedPlan, upstreamStream, readBody,
   runWebSearch, runWebFetch, getModelSelectorConfig, getModelSelectorState,
   registerCodeAgentBridge, extractTextFromBuffer, getModelDiscovery, refreshModelCatalog, testSingleModel,
   getCustomize, saveCustomize,
   listFolderSessions, listAllFolderSessions, getConversationInfo, updateFolderSession, deleteFolderSession,
+  getUploadInfo, handleLocalFileUpload, buildUploadedBlocks, resolveWireModel,
 } from './backend.mjs';
 import {
   runClaudeSdkTurn,
@@ -145,6 +146,7 @@ function settingsOut() {
     authorEmail: ls.authorEmail || '',
     plan: planInfo.plan,
     maxSubagents: planInfo.maxSubagents,
+    planInfo,
     language: ls.language === 'en' ? 'en' : 'zh',
     agent: ls.agent,
     effective: { baseUrl: cfg.baseUrl, hasToken: Boolean(cfg.token), model: cfg.model, source: ls.activeId ? 'profile' : '.env' },
@@ -181,9 +183,6 @@ async function handleSettings(req, res, p, m, url) {
       if (e && !/^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(e)) return err(res, 400, 'Invalid email address');
       ls.authorEmail = e;
     }
-    if (b.plan === 'free' || b.plan === 'paid') {
-      ls.plan = b.plan;
-    }
     if (b.language === 'zh' || b.language === 'en') {
       ls.language = b.language;
     }
@@ -208,6 +207,7 @@ async function handleSettings(req, res, p, m, url) {
     if (typeof b.token === 'string' && b.token.trim()) prof.token = b.token.trim();
     if (!ls.activeId) ls.activeId = prof.id;
     saveLocalSettings();
+    await refreshVerifiedPlan(getConfig(), { force: true }).catch(() => {});
     return json(res, 200, settingsOut());
   }
   const del = p.match(/^\/settings\/profiles\/([^/]+)$/);
@@ -215,6 +215,7 @@ async function handleSettings(req, res, p, m, url) {
     ls.profiles = ls.profiles.filter((x) => x.id !== del[1]);
     if (ls.activeId === del[1]) ls.activeId = ls.profiles[0]?.id || null;
     saveLocalSettings();
+    await refreshVerifiedPlan(getConfig(), { force: true }).catch(() => {});
     return json(res, 200, settingsOut());
   }
   if (p === '/settings/active' && m === 'POST') {
@@ -222,6 +223,7 @@ async function handleSettings(req, res, p, m, url) {
     if (b.id && !ls.profiles.some((x) => x.id === b.id)) return err(res, 404, 'Profile not found');
     ls.activeId = b.id || null;
     saveLocalSettings();
+    await refreshVerifiedPlan(getConfig(), { force: true }).catch(() => {});
     return json(res, 200, settingsOut());
   }
   if (p === '/settings/test' && m === 'POST') {
@@ -264,12 +266,15 @@ async function handleSettings(req, res, p, m, url) {
         const msg = parsed?.error?.message || parsed?.message || raw.slice(0, 200) || `HTTP ${r.status}`;
         return json(res, 200, { ok: false, status: r.status, baseUrl: cfg.baseUrl, error: String(msg), fetchedAt: nowIso() });
       }
+      const data = parsed && typeof parsed === 'object' ? parsed : {};
+      const planInfo = updateVerifiedPlanFromBalance(cfg, data);
       return json(res, 200, {
         ok: true,
         status: r.status,
         baseUrl: cfg.baseUrl,
         fetchedAt: nowIso(),
-        data: parsed && typeof parsed === 'object' ? parsed : {},
+        data,
+        plan: planInfo,
       });
     } catch (e) {
       const msg = e?.name === 'TimeoutError' ? 'Request timed out (10s)' : String(e?.message || e);
@@ -332,7 +337,7 @@ async function readUpstreamRich(r, { onThinking, onText, onToolStart, onToolJson
   const dec = new TextDecoder();
   for await (const chunk of r.body) {
     if (signal?.aborted) break;
-    buf += dec.decode(chunk, { stream: true });
+    buf += dec.decode(chunk, { stream: true }).replace(/\r\n/g, '\n');
     let i;
     while ((i = buf.indexOf('\n\n')) >= 0) {
       const raw = buf.slice(0, i); buf = buf.slice(i + 2);
@@ -427,6 +432,7 @@ const designSystemPrompt = (kind, currentHtml) =>
   `You are Claude Design, an expert product designer and front-end engineer collaborating interactively with the user on ${DESIGN_KINDS[kind] || DESIGN_KINDS.web}.\n` +
   'Workflow:\n' +
   '- You can both **create/modify** the design via the `render_design` tool AND **discuss** design choices, critique, color systems, typography, layout tradeoffs, or ideas conversationally in plain text.\n' +
+  '- The user may attach **reference images** (UI screenshots, moodboards, logos, diagrams, paper figures) and **reference documents** (PDF papers, DOCX/PPTX/XLSX, Markdown/text specs, data tables). Carefully study attached visuals and documents — extract accurate facts, numbers, citations, structure, color palettes, and layout cues when designing. If the user wants an attached image embedded directly in the page/poster/slides, use the provided preview `<img src="...">` URL.\n' +
   '- When the user asks to create or update a design, call `render_design` with one complete, self-contained HTML document (`<!doctype html>...</html>`). Inline all CSS and JS; use clean system font stacks and inline SVG icons/illustrations (no broken external dependencies). Strong visual hierarchy, generous spacing, cohesive palette, accessible contrast, responsive down to 360px, realistic copy (never lorem ipsum).\n' +
   '- After `render_design` succeeds, briefly summarize what you built/changed and invite feedback or next iterations (do NOT paste the HTML into chat).\n' +
   '- When the user asks a question or wants to brainstorm without editing yet, reply directly in concise prose without calling `render_design`.\n' +
@@ -512,11 +518,19 @@ function extractPartialHtmlLength(raw) {
   return Math.max(0, raw.length - idx - 8);
 }
 
-function buildDesignApiMessages(design) {
+async function buildDesignApiMessages(design, { supportsNativePdf = false, origin = '' } = {}) {
   const out = [];
   for (const m of design.messages || []) {
     if (m.role === 'user') {
-      out.push({ role: 'user', content: m.text || '' });
+      const fileBlocks = Array.isArray(m.files) && m.files.length
+        ? await buildUploadedBlocks(m.files, { supportsNativePdf, origin })
+        : [];
+      if (fileBlocks.length) {
+        const txt = m.text || 'Please design based on the attached image(s) and/or reference document(s).';
+        out.push({ role: 'user', content: [...fileBlocks, { type: 'text', text: txt }] });
+      } else {
+        out.push({ role: 'user', content: m.text || '' });
+      }
     } else if (m.role === 'assistant') {
       const parts = [];
       if (m.designVersion) parts.push(`[Rendered Design v${m.designVersion}: ${m.designSummary || design.title}]`);
@@ -527,7 +541,7 @@ function buildDesignApiMessages(design) {
   return out;
 }
 
-async function runDesignJob(design, { model }) {
+async function runDesignJob(design, { model, origin = '' }) {
   const ac = new AbortController();
   const job = {
     designId: design.id,
@@ -547,7 +561,9 @@ async function runDesignJob(design, { model }) {
 
   const elapsedMs = () => Date.now() - job.startedAt;
   const estTokens = (chars) => Math.ceil(chars / 4);
-  const apiMessages = buildDesignApiMessages(design);
+  const wireModel = resolveWireModel(model || null);
+  const supportsNativePdf = /^claude-/i.test(wireModel);
+  const apiMessages = await buildDesignApiMessages(design, { supportsNativePdf, origin });
   let lastProgressEmit = 0;
   let newVersionObj = null;
 
@@ -775,20 +791,36 @@ async function handleDesign(req, res, p, m) {
     return json(res, 200, { stopped: Boolean(job) });
   }
 
+  if (p === '/design/upload' && m === 'POST') {
+    try {
+      const info = await handleLocalFileUpload(req);
+      return json(res, 200, info);
+    } catch (e) {
+      return err(res, 400, String(e.message || e));
+    }
+  }
+
   if (p === '/design/chat' && m === 'POST') {
     const b = (await readBody(req)) || {};
     const prompt = String(b.prompt || '').trim();
-    if (!prompt) return err(res, 400, 'Prompt is required');
+    const rawFiles = Array.isArray(b.files) ? b.files : [];
+    const attachedFiles = rawFiles
+      .map((f) => getUploadInfo(typeof f === 'string' ? f : f?.file_uuid))
+      .filter(Boolean);
+    if (!prompt && !attachedFiles.length) return err(res, 400, 'Prompt or attachment is required');
     const all = readDesigns();
     let design = b.designId ? all.find((x) => x.id === b.designId) : null;
     if (design && designJobs.get(design.id)?.status === 'running') {
       return err(res, 409, 'This design is already generating in the background');
     }
+    const defaultTitle = prompt
+      ? prompt.slice(0, 60)
+      : (attachedFiles[0]?.file_name ? `Design: ${attachedFiles[0].file_name}`.slice(0, 60) : 'Untitled design');
     if (!design) {
       const now = nowIso();
       design = {
         id: uid(),
-        title: prompt.slice(0, 60),
+        title: defaultTitle,
         kind: DESIGN_KINDS[b.kind] ? b.kind : 'web',
         html: '',
         activeVersion: 0,
@@ -800,12 +832,19 @@ async function handleDesign(req, res, p, m) {
     } else if (b.kind && DESIGN_KINDS[b.kind] && !design.versions.length) {
       design.kind = b.kind;
     }
-    design.messages.push({ id: uid(), role: 'user', text: prompt, created_at: nowIso() });
+    design.messages.push({
+      id: uid(),
+      role: 'user',
+      text: prompt,
+      ...(attachedFiles.length ? { files: attachedFiles } : {}),
+      created_at: nowIso(),
+    });
     design.updated_at = nowIso();
     saveOneDesign(design);
 
+    const reqOrigin = req.headers.origin || (req.headers.host ? `http://${req.headers.host}` : '');
     // Fire and forget in background!
-    runDesignJob(design, { model: b.model || null });
+    runDesignJob(design, { model: b.model || null, origin: reqOrigin });
     return json(res, 200, { designId: design.id, status: 'running', design });
   }
 
@@ -889,6 +928,7 @@ function projectsPayload() {
     effectiveAutoRun: active ? (typeof active.autoRun === 'boolean' ? active.autoRun : globalAutoRun) : globalAutoRun,
     plan: planInfo.plan,
     maxSubagents: planInfo.maxSubagents,
+    planInfo,
     legacy: { workspace: agent.workspace || '', autoRun: globalAutoRun },
   };
 }
@@ -1070,6 +1110,27 @@ function broadcastSubagents(convId) {
   broadcastApproval({ type: 'subagents', convId, agents });
 }
 
+const CHAT_SUBAGENT_TOOLS = [
+  {
+    name: 'web_search',
+    description: 'Search the live web for up-to-date facts, news, documentation, or research. Returns titles, URLs, and snippets.',
+    input_schema: {
+      type: 'object',
+      properties: { query: { type: 'string', description: 'Concise search query.' } },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'web_fetch',
+    description: 'Fetch and read the text content of a specific webpage URL.',
+    input_schema: {
+      type: 'object',
+      properties: { url: { type: 'string', description: 'Full http:// or https:// URL to fetch.' } },
+      required: ['url'],
+    },
+  },
+];
+
 function shortToolDetail(name, input) {
   if (name === 'read') return `read ${path.basename(String(input?.path || ''))}`;
   if (name === 'list_dir') return `list ${String(input?.path || '.')}`;
@@ -1078,10 +1139,43 @@ function shortToolDetail(name, input) {
   if (name === 'create_file') return `write ${path.basename(String(input?.path || ''))}`;
   if (name === 'str_replace') return `edit ${path.basename(String(input?.path || ''))}`;
   if (name === 'bash') return `bash ${String(input?.command || '').slice(0, 24)}`;
+  if (name === 'web_search') return `search ${String(input?.query || '').slice(0, 28)}`;
+  if (name === 'web_fetch') return `fetch ${String(input?.url || '').slice(0, 30)}`;
   return name;
 }
 
-async function runSubagent({ convId, turnRunId, name, task, readOnly = true, workspace, model = null, autoRun = false, signal }) {
+function getMergedSubagents(convId) {
+  const sdkList = getSubagentsForConv(convId);
+  const localEntry = subagentsByConv.get(convId);
+  const localList = localEntry ? localEntry.agents.map(publicSubagent) : [];
+  return [...sdkList, ...localList];
+}
+
+function getMergedSubagentDetail(convId, sid) {
+  const sdkDet = getSubagentDetail(convId, sid);
+  if (sdkDet) return sdkDet;
+  const localEntry = subagentsByConv.get(convId);
+  const a = localEntry?.agents?.find((x) => x.id === sid);
+  if (!a) return null;
+  return {
+    ...publicSubagent(a),
+    readOnly: Boolean(a.readOnly),
+    events: Array.isArray(a.events) ? a.events : [],
+    liveText: a.liveText || '',
+    report: a.report || a.summary || '',
+  };
+}
+
+function stopMergedSubagent(convId, sid) {
+  if (stopSubagent(convId, sid)) return true;
+  const localEntry = subagentsByConv.get(convId);
+  const a = localEntry?.agents?.find((x) => x.id === sid);
+  if (!a || !a._ac) return false;
+  try { a._ac.abort(); } catch {}
+  return true;
+}
+
+async function runSubagent({ convId, turnRunId, name, task, readOnly = true, workspace = null, model = null, autoRun = false, signal }) {
   const taskStr = String(task || '').trim();
   if (!taskStr) throw new Error('Sub-agent task is required');
   const displayName = String(name || 'Sub-agent').trim().slice(0, 48) || 'Sub-agent';
@@ -1091,26 +1185,36 @@ async function runSubagent({ convId, turnRunId, name, task, readOnly = true, wor
     bucket = { turnRunId, agents: [] };
     subagentsByConv.set(convId, bucket);
   }
+  const subAc = new AbortController();
+  const combinedSignal = signal ? AbortSignal.any([signal, subAc.signal]) : subAc.signal;
   const agent = {
     id: uid(),
     convId,
     name: displayName,
     task: taskStr.slice(0, 600),
+    readOnly: Boolean(readOnly),
     status: 'running',
     detail: 'Thinking…',
     toolCount: 0,
     startedAt: Date.now(),
     finishedAt: null,
     summary: '',
+    liveText: '',
+    report: '',
+    events: [],
+    _ac: subAc,
   };
   bucket.agents.push(agent);
   broadcastSubagents(convId);
 
-  const tools = readOnly ? SUBAGENT_READ_TOOLS : SUBAGENT_WRITE_TOOLS;
-  const sys =
-    `You are "${displayName}", a focused sub-agent working inside local workspace: ${workspace} (platform: ${process.platform}).\n` +
-    `Mode: ${readOnly ? 'read-only research/analysis' : 'workspace read/write & bash'}.\n` +
-    'Complete the assigned subtask thoroughly using your tools and return a concise, structured report with exact file paths and key findings for the main agent.';
+  const isChatMode = !workspace;
+  const tools = isChatMode ? CHAT_SUBAGENT_TOOLS : (readOnly ? SUBAGENT_READ_TOOLS : SUBAGENT_WRITE_TOOLS);
+  const sys = isChatMode
+    ? `You are "${displayName}", a focused research & analysis sub-agent helping the main Chat agent (no local workspace directory required).\n` +
+      'You have `web_search` and `web_fetch` tools for live internet research. Complete the assigned subtask thoroughly and return a concise, well-structured report with key facts, reasoning, and source URLs.'
+    : `You are "${displayName}", a focused sub-agent working inside local workspace: ${workspace} (platform: ${process.platform}).\n` +
+      `Mode: ${readOnly ? 'read-only research/analysis' : 'workspace read/write & bash'}.\n` +
+      'Complete the assigned subtask thoroughly using your tools and return a concise, structured report with exact file paths and key findings for the main agent.';
 
   const apiMessages = [{ role: 'user', content: taskStr }];
   let allowAllSub = Boolean(autoRun);
@@ -1118,12 +1222,12 @@ async function runSubagent({ convId, turnRunId, name, task, readOnly = true, wor
 
   try {
     for (let step = 0; step < 6; step++) {
-      if (signal?.aborted) throw new Error('Aborted');
+      if (combinedSignal.aborted) throw new Error('Aborted');
       const r = await upstreamStream({
         system: sys,
         messages: apiMessages,
         tools,
-        signal,
+        signal: combinedSignal,
         maxTokens: 6000,
         sessionId: `subagent-${agent.id}`,
         model: model || null,
@@ -1131,7 +1235,10 @@ async function runSubagent({ convId, turnRunId, name, task, readOnly = true, wor
       });
       if (!r.ok) throw new Error(await upstreamError(r));
 
-      const { content, stop } = await readUpstreamRich(r, { signal });
+      const { content, stop } = await readUpstreamRich(r, {
+        signal: combinedSignal,
+        onText: (delta) => { agent.liveText += delta; },
+      });
       const textPart = content.filter((b) => b.type === 'text' && b.text).map((b) => b.text).join('\n').trim();
       if (textPart) lastText = textPart;
 
@@ -1143,9 +1250,19 @@ async function runSubagent({ convId, turnRunId, name, task, readOnly = true, wor
 
       const toolResults = [];
       for (const tc of toolCalls) {
-        if (signal?.aborted) throw new Error('Aborted');
+        if (combinedSignal.aborted) throw new Error('Aborted');
         agent.toolCount += 1;
         agent.detail = shortToolDetail(tc.name, tc.input);
+        const evObj = {
+          type: 'tool',
+          id: tc.id,
+          name: tc.name,
+          input: JSON.stringify(tc.input || {}).slice(0, 600),
+          output: '',
+          status: 'running',
+          isError: false,
+        };
+        agent.events.push(evObj);
         broadcastSubagents(convId);
 
         let resText = '';
@@ -1154,6 +1271,14 @@ async function runSubagent({ convId, turnRunId, name, task, readOnly = true, wor
           if (!tools.some((t) => t.name === tc.name)) {
             isErr = true;
             resText = `Tool "${tc.name}" is not available in this sub-agent.`;
+          } else if (tc.name === 'web_search') {
+            const items = await runWebSearch(tc.input?.query || '', combinedSignal);
+            resText = items.length
+              ? items.map((it, idx) => `${idx + 1}. ${it.title}\n   URL: ${it.url}\n   ${it.snippet}`).join('\n\n')
+              : 'No search results found.';
+          } else if (tc.name === 'web_fetch') {
+            const fetched = await runWebFetch(tc.input?.url || '', combinedSignal);
+            resText = `Title: ${fetched.title}\nURL: ${fetched.url}\n\n${fetched.text}`;
           } else {
             let allowed = true;
             if (NEEDS_APPROVAL.has(tc.name) && !allowAllSub) {
@@ -1164,7 +1289,7 @@ async function runSubagent({ convId, turnRunId, name, task, readOnly = true, wor
                 name: tc.name,
                 input: tc.input || {},
                 workspace: `${workspace} · Sub-agent: ${displayName}`,
-                signal,
+                signal: combinedSignal,
               });
               allowed = Boolean(dec?.allow);
               if (dec?.allowAll) allowAllSub = true;
@@ -1173,13 +1298,16 @@ async function runSubagent({ convId, turnRunId, name, task, readOnly = true, wor
               isErr = true;
               resText = 'The user declined this action.';
             } else {
-              resText = await runWorkspaceTool(tc.name, tc.input || {}, workspace, signal);
+              resText = await runWorkspaceTool(tc.name, tc.input || {}, workspace, combinedSignal);
             }
           }
         } catch (e) {
           isErr = true;
           resText = `Error: ${String(e?.message || e)}`;
         }
+        evObj.status = isErr ? 'error' : 'done';
+        evObj.isError = isErr;
+        evObj.output = String(resText || '').slice(0, 4000);
         toolResults.push({
           type: 'tool_result',
           tool_use_id: tc.id,
@@ -1196,11 +1324,12 @@ async function runSubagent({ convId, turnRunId, name, task, readOnly = true, wor
     agent.status = 'done';
     agent.detail = 'Done';
     agent.finishedAt = Date.now();
+    agent.report = finalOut;
     agent.summary = finalOut.slice(0, 1200);
     broadcastSubagents(convId);
     return `[Sub-agent: ${displayName}]\n${clip(finalOut, 20000)}`;
   } catch (e) {
-    const aborted = Boolean(signal?.aborted) || String(e?.message) === 'Aborted';
+    const aborted = Boolean(combinedSignal.aborted) || String(e?.message) === 'Aborted';
     agent.status = aborted ? 'aborted' : 'error';
     agent.detail = aborted ? 'Stopped' : String(e?.message || e).slice(0, 80);
     agent.finishedAt = Date.now();
@@ -1250,6 +1379,11 @@ async function handleAgent(req, res, p, m, url) {
     for (const snap of getAllSubagentSnapshots()) {
       res.write(`data: ${JSON.stringify({ type: 'subagents', convId: snap.convId, agents: snap.agents })}\n\n`);
     }
+    for (const [cid, entry] of subagentsByConv.entries()) {
+      if (entry?.agents?.length) {
+        res.write(`data: ${JSON.stringify({ type: 'subagents', convId: cid, agents: entry.agents.map(publicSubagent) })}\n\n`);
+      }
+    }
     approvalStreams.add(res);
     const keepalive = setInterval(() => { if (!res.writableEnded) res.write(': ping\n\n'); }, 20000);
     res.on('close', () => { clearInterval(keepalive); approvalStreams.delete(res); });
@@ -1258,30 +1392,32 @@ async function handleAgent(req, res, p, m, url) {
   if (p === '/agent/subagents' && m === 'GET') {
     const cid = url?.searchParams?.get('convId') || '';
     const planInfo = getPlanInfo();
-    return json(res, 200, { convId: cid, agents: cid ? getSubagentsForConv(cid) : [], plan: planInfo.plan, maxSubagents: planInfo.maxSubagents });
+    return json(res, 200, { convId: cid, agents: cid ? getMergedSubagents(cid) : [], plan: planInfo.plan, maxSubagents: planInfo.maxSubagents });
   }
   if (p === '/agent/subagents' && m === 'DELETE') {
     const cid = url?.searchParams?.get('convId') || '';
-    if (cid) clearSubagentsForConv(cid);
+    if (cid) {
+      clearSubagentsForConv(cid);
+      subagentsByConv.delete(cid);
+      broadcastApproval({ type: 'subagents', convId: cid, agents: [] });
+    }
     return json(res, 200, { ok: true });
   }
   const saStop = p.match(/^\/agent\/subagents\/([^/]+)\/stop$/);
   if (saStop && m === 'POST') {
     const b = (await readBody(req)) || {};
     const cid = b.convId || url?.searchParams?.get('convId') || '';
-    return stopSubagent(cid, decodeURIComponent(saStop[1])) ? json(res, 200, { ok: true }) : err(res, 404, 'Sub-agent not found');
+    return stopMergedSubagent(cid, decodeURIComponent(saStop[1])) ? json(res, 200, { ok: true }) : err(res, 404, 'Sub-agent not found');
   }
   const saOne = p.match(/^\/agent\/subagents\/([^/]+)$/);
   if (saOne && m === 'GET') {
     const cid = url?.searchParams?.get('convId') || '';
-    const detail = cid ? getSubagentDetail(cid, decodeURIComponent(saOne[1])) : null;
+    const detail = cid ? getMergedSubagentDetail(cid, decodeURIComponent(saOne[1])) : null;
     return detail ? json(res, 200, detail) : err(res, 404, 'Sub-agent not found');
   }
   if (p === '/agent/plan' && m === 'POST') {
-    const b = (await readBody(req)) || {};
-    if (b.plan !== 'free' && b.plan !== 'paid') return err(res, 400, 'Plan must be "free" or "paid"');
-    getLocalSettings().plan = b.plan;
-    saveLocalSettings();
+    // Pro tier (> ¥100 RMB cumulative recharge) is strictly verified via /v1/balance; manual override is disabled.
+    await refreshVerifiedPlan(getConfig(), { force: true }).catch(() => {});
     return json(res, 200, projectsPayload());
   }
   if (p === '/agent/approve' && m === 'POST') {
@@ -1294,6 +1430,7 @@ async function handleAgent(req, res, p, m, url) {
     return json(res, 200, { ok: true });
   }
   if (p === '/agent/projects' && m === 'GET') {
+    await refreshVerifiedPlan(getConfig()).catch(() => {});
     return json(res, 200, projectsPayload());
   }
   if (p === '/agent/projects' && m === 'POST') {

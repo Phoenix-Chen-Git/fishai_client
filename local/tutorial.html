@@ -1,32 +1,121 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tutorial</title>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>使用教程 · Fish AI</title>
 <link rel="stylesheet" href="/_local/common.css"><script src="/_local/common.js"></script>
-<style>body{padding:22px 28px;overflow:auto}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
-.x{font-size:20px;line-height:1;padding:2px 9px}.step{display:flex;gap:12px;margin:0 0 12px}.n{flex:none;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:600;font-size:13px}
+<style>
+body{padding:22px 28px;overflow:auto}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.x{font-size:20px;line-height:1;padding:2px 9px}
+.step{display:flex;gap:12px;margin:0 0 11px}
+.n{flex:none;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:600;font-size:12.5px;margin-top:1px}
 .card{margin-bottom:14px}
-[data-l]{display:none}body[data-lang=en] [data-l=en],body[data-lang=zh] [data-l=zh]{display:block}body[data-lang=en] span[data-l=en],body[data-lang=zh] span[data-l=zh]{display:inline}</style></head>
-<body data-lang="en">
-<div class="top"><h1><span data-l="en">How to use this app</span><span data-l="zh">使用教程</span></h1>
-<div class="row"><button id="lang">中文</button><button class="x" onclick="closeOverlay()" aria-label="Close">×</button></div></div>
+.card h2{margin-bottom:10px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:8px}
+.mcard{padding:11px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg2,rgba(0,0,0,.02))}
+.mcard h3{margin:0 0 5px;font-size:13.5px;display:flex;align-items:center;gap:6px}
+.mcard p{margin:0;font-size:12.5px;line-height:1.55;opacity:.85}
+.pill-tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;background:rgba(37,99,235,.12);color:#2563eb}
+.pill-green{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;background:rgba(22,163,74,.14);color:#15803d}
+ul.clean{margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.65}
+ul.clean li{margin-bottom:4px}
+[data-l]{display:none}
+body[data-lang=en] [data-l=en],body[data-lang=zh] [data-l=zh]{display:block}
+body[data-lang=en] span[data-l=en],body[data-lang=zh] span[data-l=zh]{display:inline}
+</style></head>
+<body data-lang="zh">
+<div class="top">
+  <h1><span data-l="zh">Fish AI 使用教程</span><span data-l="en">Fish AI User Guide</span></h1>
+  <div class="row"><button id="lang">English</button><button class="x" onclick="closeOverlay()" aria-label="Close">×</button></div>
+</div>
 
-<div class="card"><h2><span data-l="en">1. Get started in 2 minutes</span><span data-l="zh">1. 两分钟上手</span></h2>
-<div class="step"><div class="n">1</div><div><div data-l="en">Open <b>Account menu → Settings</b> and add your API key (name, base URL, key). Press <b>Test</b> to confirm it works, then select it.</div><div data-l="zh">打开左下角<b>账号菜单 → Settings</b>，添加你的 API Key（名称、接口地址、密钥），点 <b>Test</b> 测试连接，然后选中它。</div></div></div>
-<div class="step"><div class="n">2</div><div><div data-l="en">Go to <b>New chat</b>, pick a model and thinking level at the bottom of the box, and start typing.</div><div data-l="zh">回到 <b>New chat</b>，在输入框底部选择模型和思考强度，直接开始对话。</div></div></div>
-<div class="step"><div class="n">3</div><div><div data-l="en">Switching keys later? Open Settings → API keys and choose another key. It applies to Chat, Work Mode, and Design immediately.</div><div data-l="zh">想换 Key？在 Settings → API keys 里切换即可，对话、Work 模式、Design 立即生效。</div></div></div></div>
+<div class="card">
+  <h2><span data-l="zh">1. 两分钟快速上手</span><span data-l="en">1. Get started in 2 minutes</span></h2>
+  <div class="step"><div class="n">1</div><div>
+    <div data-l="zh">打开左下角 <b>账号菜单 → 设置</b>，添加你的统一中转 API Key（名称、接口地址、密钥），点击 <b>测试</b> 确认可用后选中它。</div>
+    <div data-l="en">Open the bottom-left <b>Account menu → Settings</b>, add your API key (name, base URL, key), click <b>Test</b> to verify, and select it.</div>
+  </div></div>
+  <div class="step"><div class="n">2</div><div>
+    <div data-l="zh">在设置中点击 <b>刷新并测试模型</b>，客户端会自动向每个可用模型发送极短测试请求，只列出当前 <b>在线可用</b> 的模型；下拉选择模型时可直接看到绿色 <span class="pill-green">倍率 / 折扣 / 免费</span> 泡泡。</div>
+    <div data-l="en">Click <b>Refresh &amp; Test Models</b> in Settings to ping each model and keep only <b>active</b> models in your picker, complete with green <span class="pill-green">multiplier / discount / free</span> billing bubbles.</div>
+  </div></div>
+  <div class="step"><div class="n">3</div><div>
+    <div data-l="zh">回到 <b>新对话</b>，在输入框右下角选择模型与 <b>思考深度</b>，即可在顶部 <b>对话 / 工作 / 设计</b> 三个模式间无缝切换。</div>
+    <div data-l="en">Return to <b>New chat</b>, pick a model and <b>Effort</b> level in the composer, and switch seamlessly between <b>Chat / Work / Design</b> at the top left.</div>
+  </div></div>
+</div>
 
-<div class="card"><h2><span data-l="en">2. Chat mode (default)</span><span data-l="zh">2. 对话模式（默认）</span></h2>
-<div data-l="en">By default, you are in pure <b>Chat</b> mode. Click “+” to attach images, PDFs, code, or documents. Ask for a page, chart, SVG, or diagram to preview it live as an <b>Artifact</b>. Enable <b>Web search</b> for current facts, and use <b>Projects</b> to organize chats with custom instructions and knowledge files.</div>
-<div data-l="zh">默认处于纯 <b>Chat</b> 模式。点“+”可上传图片、PDF、代码和文档；让它制作网页、图表、SVG 或流程图会在右侧以 <b>Artifact</b> 实时预览；开启 <b>Web search</b> 可联网检索；用 <b>Projects</b> 管理自定义指令与项目知识库。</div></div>
+<div class="card">
+  <h2><span data-l="zh">2. 三合一模式切换（对话 · 工作 · 设计）</span><span data-l="en">2. Unified 3-Mode Workspace (Chat · Work · Design)</span></h2>
+  <div class="grid3">
+    <div class="mcard">
+      <h3><span data-l="zh">对话</span><span data-l="en">Chat</span> <span class="pill-tag"><span data-l="zh">默认</span><span data-l="en">Default</span></span></h3>
+      <p data-l="zh">无需选择本地文件夹，同样具备完整的 <b>Agentic 智能体能力</b>：自动联网搜索与网页读取、多轮自主推理、右侧实时 <b>作品 (Artifact)</b> 预览，以及一键召唤并行 <b>鱼群子代理</b> 协同调研。</p>
+      <p data-l="en">Zero folder setup required, yet fully <b>agentic</b>: live web search &amp; page reading, multi-turn tool reasoning, side-by-side live <b>Artifacts</b>, and parallel <b>Fish School sub-agents</b>.</p>
+    </div>
+    <div class="mcard">
+      <h3><span data-l="zh">工作</span><span data-l="en">Work</span></h3>
+      <p data-l="zh">在输入框底部选择本地文件夹，左侧自动按目录展开历史会话（支持收藏、重命名、删除）。内置官方 <b>Claude Agent SDK</b>，可读写代码、搜索目录、运行终端命令，默认改动前弹出审批卡片（也可开启 <b>自动执行</b>）。</p>
+      <p data-l="en">Pick a local folder right inside the composer; all opened folders and their sessions stay organized in the expandable left tree (star, rename, delete). Powered by the official <b>Claude Agent SDK</b> for reading, editing, and running terminal commands with approval cards (or <b>Auto-run</b>).</p>
+    </div>
+    <div class="mcard">
+      <h3><span data-l="zh">设计</span><span data-l="en">Design</span></h3>
+      <p data-l="zh">在输入框底部选择 <b>网页 / 应用界面 / 演示文稿 / 海报学术图</b>，上传参考图片或 PDF/Word 文献后，右侧实时渲染可交互 HTML 预览，并可直接在对话中多轮迭代微调，上传的图片还支持直接嵌入到页面中。</p>
+      <p data-l="en">Pick <b>Web / App UI / Slides / Poster</b> in the composer footer, attach reference images or PDF/Word docs, and watch live interactive HTML designs render side-by-side in the Artifacts pane—with uploaded images embeddable directly into the design.</p>
+    </div>
+  </div>
+</div>
 
-<div class="card"><h2><span data-l="en">3. Work mode (folder-scoped local workspace agent)</span><span data-l="zh">3. Work 模式（按目录管理的本地智能体工作区）</span></h2>
-<div data-l="en">Click <b>Work</b> at the top of the sidebar to switch to <b>Work Mode</b>. Pick a local folder directly from the chat bar, and all sessions for each opened folder are organized in the expandable <b>Folders</b> list on the left (supporting star, rename, and delete). The agent can read, search, edit files, and run terminal commands inside the active folder, asking for approval before writes or commands unless <b>Auto-run</b> is enabled. Click <b>Chat</b> anytime to return to pure Chat mode.</div>
-<div data-l="zh">点击侧边栏顶部的 <b>Work</b> 按钮，即可切换到 <b>Work 模式</b>。直接在对话栏下方选择本地文件夹，打开过的目录都会列在左侧可展开的 <b>Folders</b> 列表中，自动记录各目录的历史会话（支持收藏、重命名和删除）。智能体可在当前目录下读取/搜索/修改文件并执行终端命令，默认写入或执行前会弹出审批条（也可勾选 <b>Auto-run</b>）。随时点 <b>Chat</b> 即可切回纯对话模式。</div></div>
+<div class="card">
+  <h2><span data-l="zh">3. 全模式文件与多模态读取</span><span data-l="en">3. Multimodal Upload &amp; Reading in All Modes</span></h2>
+  <ul class="clean" data-l="zh">
+    <li><b>图片（PNG / JPG / WebP / GIF）</b>：在对话、工作、设计三种模式均可点击输入框左下角 <b>+</b> 上传或粘贴图片，支持视觉识别、代码排错以及设计参考图嵌入。</li>
+    <li><b>PDF 论文与文档</b>：Claude 系列模型原生直读 PDF 多模态内容（含图表版面）；GPT / SWE 等模型自动在本地提取完整分页文本，无需额外插件。</li>
+    <li><b>Word（.docx）与办公文件</b>：支持跨平台（macOS &amp; Windows）直接解析 <code>.docx</code>、<code>.pptx</code>、<code>.xlsx</code>、Markdown、CSV 与各类源码文件。</li>
+  </ul>
+  <ul class="clean" data-l="en">
+    <li><b>Images (PNG / JPG / WebP / GIF)</b>: Click <b>+</b> or paste in Chat, Work, or Design mode for vision understanding, UI debugging, or embedding logos/assets into designs.</li>
+    <li><b>PDF documents &amp; papers</b>: Sent natively as multimodal PDF documents to Claude models, and automatically text-extracted locally for non-Claude models (GPT, SWE, etc.).</li>
+    <li><b>Word (.docx) &amp; office files</b>: Cross-platform (macOS &amp; Windows) parsing for <code>.docx</code>, <code>.pptx</code>, <code>.xlsx</code>, Markdown, CSV, and source code.</li>
+  </ul>
+</div>
 
-<div class="card"><h2><span data-l="en">4. Background Design studio</span><span data-l="zh">4. 后台 Design 工作台</span></h2>
-<div data-l="en">Click <b>Design</b> in the sidebar to open the Design Studio. Describe a landing page, app UI, slide deck, or poster — Claude generates it <b>in the background</b> while displaying live thinking tokens and progress, so you can freely switch back to Chat while it runs. Once ready, chat with the Design Agent to discuss choices, critique, and iterate across saved versions (v1, v2, v3…), or export the HTML.</div>
-<div data-l="zh">点击侧边栏的 <b>Design</b> 进入设计工作台。描述网页、App 界面、幻灯片或海报后，Claude 会在<b>后台持续设计</b>并实时显示思考内容与 token 数，你可以放心切回 Chat 处理其他事。完成后可直接在右侧预览并继续和 Agent 讨论修改，保留全部历史版本（v1、v2、v3…）并支持一键复制或下载 HTML。</div></div>
+<div class="card">
+  <h2><span data-l="zh">4. 并行鱼群子代理与 Pro 权益</span><span data-l="en">4. Parallel Fish School Sub-agents &amp; Pro Tier</span></h2>
+  <ul class="clean" data-l="zh">
+    <li>在 <b>对话</b> 或 <b>工作</b> 模式中，直接让助手“召唤多个子代理并行调研/分析”，输入框上方会出现游动的 <b>鱼群状态条</b>；工作模式下子代理在后台运行且 <b>不阻塞主对话</b>，点击任意鱼群标签可实时查看任务、工具调用与报告。</li>
+    <li><b>普通用户</b>：最多同时召唤 <b>2 个</b> 子代理。</li>
+    <li><b>Pro 用户</b>：账户累计充值超过 <b>¥100 RMB（约 $13.9）</b> 后自动验证解锁，最多同时召唤 <b>5 个</b> 子代理（可在左侧 <b>用量</b> 页面查看当前等级与余额）。</li>
+  </ul>
+  <ul class="clean" data-l="en">
+    <li>In <b>Chat</b> or <b>Work</b> mode, ask the assistant to summon parallel sub-agents. A live swimming <b>Fish School strip</b> appears above the composer (non-blocking in Work mode so you can keep chatting), and clicking any chip opens its live tool log &amp; report.</li>
+    <li><b>Standard users</b>: Up to <b>2</b> parallel sub-agents.</li>
+    <li><b>Pro users</b>: Automatically unlocked once cumulative account recharge exceeds <b>¥100 RMB (~$13.9)</b> — up to <b>5</b> parallel sub-agents (check your live tier and balance in <b>Usage</b>).</li>
+  </ul>
+</div>
 
-<div class="card"><h2><span data-l="en">5. Need help?</span><span data-l="zh">5. 需要帮助？</span></h2>
-<div data-l="en">Choose <b>Account menu → Get help</b> to email the author.</div><div data-l="zh">点<b>账号菜单 → Get help</b> 即可给作者发邮件。</div></div>
-<script>const b=document.body;try{if((navigator.language||'').startsWith('zh'))b.dataset.lang='zh'}catch{}
-const L=document.getElementById('lang');const sync=()=>L.textContent=b.dataset.lang==='en'?'中文':'English';sync();
-L.onclick=()=>{b.dataset.lang=b.dataset.lang==='en'?'zh':'en';sync()}</script></body></html>
+<div class="card">
+  <h2><span data-l="zh">5. 用量、公告栏、语言切换与帮助</span><span data-l="en">5. Usage, Announcements, Language &amp; Help</span></h2>
+  <ul class="clean" data-l="zh">
+    <li><b>用量与余额</b>：点击左侧栏 <b>用量</b> 或左下角菜单，实时查看账户余额、Pro 等级、最近 1/7/30 天费用与 Token 消耗分布。</li>
+    <li><b>顶部公告栏</b>：页面顶部蓝色胶囊会展示最新活动与价格通知，点击可展开查看全文；也可在左下角菜单 → <b>公告栏</b>随时回看。</li>
+    <li><b>中英文切换</b>：默认中文，可在左下角菜单 → <b>语言</b> 或 <b>设置</b> 中一键切换中文 / English。</li>
+    <li><b>联系作者</b>：点击左下角 <b>账号菜单 → 获取帮助</b> 即可联系我们。</li>
+  </ul>
+  <ul class="clean" data-l="en">
+    <li><b>Usage &amp; Balance</b>: Click <b>Usage</b> in the sidebar or account menu to inspect live balance, Pro tier status, and 1/7/30-day cost &amp; token charts.</li>
+    <li><b>Announcements</b>: Click the slim pill at the top of the screen to expand full release/pricing notices, or open <b>Account menu → Announcements</b>.</li>
+    <li><b>Language</b>: Switch between Chinese (default) and English anytime via <b>Account menu → Language</b> or <b>Settings</b>.</li>
+    <li><b>Get help</b>: Choose <b>Account menu → Get help</b> to reach the author.</li>
+  </ul>
+</div>
+
+<script>
+const b = document.body;
+const syncLang = (l) => {
+  b.dataset.lang = l === 'en' ? 'en' : 'zh';
+  document.documentElement.lang = b.dataset.lang === 'zh' ? 'zh-CN' : 'en';
+  document.title = b.dataset.lang === 'zh' ? '使用教程 · Fish AI' : 'User Guide · Fish AI';
+  L.textContent = b.dataset.lang === 'en' ? '中文' : 'English';
+};
+const L = document.getElementById('lang');
+syncLang(typeof getAppLang === 'function' ? getAppLang() : 'zh');
+L.onclick = () => syncLang(b.dataset.lang === 'en' ? 'zh' : 'en');
+</script></body></html>

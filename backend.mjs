@@ -50,10 +50,113 @@ if (localSettings.agent.activeProjectId && !localSettings.agent.projects.some((p
   localSettings.agent.activeProjectId = localSettings.agent.projects[0]?.id || null;
 }
 export const getLocalSettings = () => localSettings;
+const PRO_THRESHOLD_RMB = 100;
+const USD_TO_RMB_RATE = 7.2;
+const PLAN_CACHE_TTL_MS = 5 * 60 * 1000;
+const verifiedPlanCache = new Map(); // keyHash -> planInfo
+const planRefreshInFlight = new Map();
+
+function planKeyHash(cfg) {
+  return crypto.createHash('sha256').update(`${cfg?.baseUrl || ''}|${cfg?.token || ''}`).digest('hex').slice(0, 16);
+}
+
+function evaluateBalanceForPlan(data) {
+  const d = data && typeof data === 'object' ? data : {};
+  const billingMode = String(d.billing_mode || 'prepaid').toLowerCase();
+  const currency = String(d.currency || 'USD').toUpperCase();
+  let totalRechargedUsd = null;
+  let totalRechargedRmb = 0;
+
+  // Prefer explicit RMB/CNY cumulative top-up fields if the relay ever adds them
+  const explicitRmb = [d.total_topup_cny, d.recharged_cny, d.total_recharged_rmb, d.total_recharged_cny, d.credit_limit_cny]
+    .find((v) => typeof v === 'number' && Number.isFinite(v));
+  if (explicitRmb !== undefined) {
+    totalRechargedRmb = explicitRmb;
+    totalRechargedUsd = explicitRmb / USD_TO_RMB_RATE;
+  } else if (currency === 'CNY' || currency === 'RMB') {
+    const rawCny = Number.isFinite(d.credit_limit)
+      ? d.credit_limit
+      : (Number(d.balance || 0) + Number(d.total_spent || 0));
+    totalRechargedRmb = Math.max(0, rawCny);
+    totalRechargedUsd = totalRechargedRmb / USD_TO_RMB_RATE;
+  } else {
+    const rawUsd = Number.isFinite(d.credit_limit_usd)
+      ? d.credit_limit_usd
+      : Number.isFinite(d.credit_limit)
+        ? d.credit_limit
+        : (Number(d.balance_usd ?? d.balance ?? 0) + Number(d.total_spent_usd ?? d.total_spent ?? 0));
+    totalRechargedUsd = Math.max(0, rawUsd);
+    totalRechargedRmb = totalRechargedUsd * USD_TO_RMB_RATE;
+  }
+
+  const isPro = billingMode === 'unlimited' || totalRechargedRmb > PRO_THRESHOLD_RMB;
+  return {
+    plan: isPro ? 'paid' : 'free',
+    maxSubagents: isPro ? 5 : 2,
+    totalRechargedRmb: Math.round(totalRechargedRmb * 100) / 100,
+    totalRechargedUsd: totalRechargedUsd !== null ? Math.round(totalRechargedUsd * 100) / 100 : null,
+    thresholdRmb: PRO_THRESHOLD_RMB,
+    usdToRmbRate: USD_TO_RMB_RATE,
+    billingMode,
+    verified: true,
+    fetchedAt: Date.now(),
+  };
+}
+
+export function updateVerifiedPlanFromBalance(cfg, data) {
+  if (!cfg?.token) {
+    return { plan: 'free', maxSubagents: 2, totalRechargedRmb: 0, totalRechargedUsd: 0, thresholdRmb: PRO_THRESHOLD_RMB, usdToRmbRate: USD_TO_RMB_RATE, billingMode: 'unknown', verified: false, fetchedAt: Date.now() };
+  }
+  const info = evaluateBalanceForPlan(data);
+  verifiedPlanCache.set(planKeyHash(cfg), info);
+  return info;
+}
+
+export async function refreshVerifiedPlan(cfg = getConfig(), { force = false } = {}) {
+  const fallback = { plan: 'free', maxSubagents: 2, totalRechargedRmb: 0, totalRechargedUsd: 0, thresholdRmb: PRO_THRESHOLD_RMB, usdToRmbRate: USD_TO_RMB_RATE, billingMode: 'unknown', verified: false, fetchedAt: 0 };
+  if (!cfg?.token || !cfg?.baseUrl) return fallback;
+  const k = planKeyHash(cfg);
+  const cached = verifiedPlanCache.get(k);
+  if (!force && cached && Date.now() - cached.fetchedAt < PLAN_CACHE_TTL_MS) return cached;
+  if (!force && planRefreshInFlight.has(k)) return planRefreshInFlight.get(k);
+
+  const p = (async () => {
+    try {
+      const r = await fetch(cfg.baseUrl.replace(/\/$/, '') + '/v1/balance', {
+        method: 'GET',
+        headers: { authorization: `Bearer ${cfg.token}`, accept: 'application/json' },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!r.ok) return cached || fallback;
+      const j = await r.json().catch(() => null);
+      if (!j || typeof j !== 'object') return cached || fallback;
+      return updateVerifiedPlanFromBalance(cfg, j);
+    } catch {
+      return cached || fallback;
+    } finally {
+      planRefreshInFlight.delete(k);
+    }
+  })();
+  planRefreshInFlight.set(k, p);
+  return p;
+}
+
 export function getPlanInfo() {
-  const envPlan = String(readDotEnv().USER_PLAN || process.env.USER_PLAN || '').trim().toLowerCase();
-  const plan = (envPlan === 'paid' || envPlan === 'pro') ? 'paid' : (envPlan === 'free' ? 'free' : (localSettings.plan === 'paid' ? 'paid' : 'free'));
-  return { plan, maxSubagents: plan === 'paid' ? 5 : 2 };
+  const cfg = getConfig();
+  if (!cfg?.token) {
+    return { plan: 'free', maxSubagents: 2, totalRechargedRmb: 0, totalRechargedUsd: 0, thresholdRmb: PRO_THRESHOLD_RMB, usdToRmbRate: USD_TO_RMB_RATE, billingMode: 'unknown', verified: false, fetchedAt: 0 };
+  }
+  const k = planKeyHash(cfg);
+  const cached = verifiedPlanCache.get(k);
+  if (cached) {
+    if (Date.now() - cached.fetchedAt >= PLAN_CACHE_TTL_MS && !planRefreshInFlight.has(k)) {
+      refreshVerifiedPlan(cfg).catch(() => {});
+    }
+    return cached;
+  }
+  // Kick off background verification; default safely to Standard (max 2) until balance verifies > ¥100 RMB
+  refreshVerifiedPlan(cfg).catch(() => {});
+  return { plan: 'free', maxSubagents: 2, totalRechargedRmb: 0, totalRechargedUsd: 0, thresholdRmb: PRO_THRESHOLD_RMB, usdToRmbRate: USD_TO_RMB_RATE, billingMode: 'unknown', verified: false, fetchedAt: 0 };
 }
 export const saveLocalSettings = () => {
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -1358,11 +1461,111 @@ async function handleConvertDocument(req, res) {
   });
 }
 
+export function getUploadInfo(fileUuid) {
+  const rec = uploads.get(fileUuid);
+  if (!rec) return null;
+  const fp = path.join(UPLOADS_DIR, rec.file_uuid);
+  if (!fs.existsSync(fp)) return null;
+  return {
+    file_uuid: rec.file_uuid,
+    file_kind: rec.file_kind,
+    file_name: rec.file_name,
+    mime_type: rec.mime_type,
+    size_bytes: rec.size_bytes,
+    width: rec.width || null,
+    height: rec.height || null,
+    preview_url: `/api/${ORG}/files/${rec.file_uuid}/preview`,
+  };
+}
+
+export async function handleLocalFileUpload(req) {
+  const raw = await readRawBody(req);
+  const parts = parseMultipart(raw, req.headers['content-type']);
+  const filePart = parts.find((x) => x.name === 'file') || parts.find((x) => x.filename) || parts[0];
+  if (!filePart) throw new Error('Missing file field');
+  const fileUuid = crypto.randomUUID();
+  const filename = path.basename(filePart.filename || 'upload.bin');
+  const mime = guessMime(filename, filePart.contentType);
+  const isImage = IMAGE_MIMES.has(mime);
+  const dims = isImage ? imageDims(filePart.data, mime) : null;
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  fs.writeFileSync(path.join(UPLOADS_DIR, fileUuid), filePart.data);
+  const rec = {
+    file_uuid: fileUuid,
+    file_kind: isImage ? 'image' : 'blob',
+    file_name: filename,
+    mime_type: mime,
+    size_bytes: filePart.data.length,
+    width: dims?.width,
+    height: dims?.height,
+    project_uuid: null,
+    created_at: iso(),
+  };
+  uploads.set(fileUuid, rec);
+  saveUploads();
+  console.log(`[upload:design] ${filename} (${mime}, ${filePart.data.length} bytes) -> ${fileUuid}`);
+  return getUploadInfo(fileUuid);
+}
+
+export async function buildUploadedBlocks(fileList, { supportsNativePdf = false, origin = '' } = {}) {
+  const blocks = [];
+  for (const f of Array.isArray(fileList) ? fileList : []) {
+    const fid = typeof f === 'string' ? f : f?.file_uuid;
+    if (!fid) continue;
+    const rec = uploads.get(fid);
+    const fp = path.join(UPLOADS_DIR, fid);
+    if (!rec || !fs.existsSync(fp)) continue;
+    const buf = fs.readFileSync(fp);
+    if (IMAGE_MIMES.has(rec.mime_type)) {
+      blocks.push({
+        type: 'image',
+        source: { type: 'base64', media_type: rec.mime_type, data: buf.toString('base64') },
+      });
+      if (origin) {
+        blocks.push({
+          type: 'text',
+          text: `[Attached image: "${rec.file_name}"${rec.width && rec.height ? ` (${rec.width}x${rec.height})` : ''} — if the user wants this image embedded directly inside the designed HTML, you may use <img src="${origin}/api/${ORG}/files/${rec.file_uuid}/preview" alt="${rec.file_name}">.]`,
+        });
+      }
+    } else if (rec.mime_type === 'application/pdf') {
+      if (supportsNativePdf) {
+        blocks.push({
+          type: 'document',
+          source: { type: 'base64', media_type: 'application/pdf', data: buf.toString('base64') },
+        });
+      } else {
+        const extracted = await extractTextFromBuffer(buf, rec.mime_type, rec.file_name);
+        if (extracted) {
+          blocks.push({ type: 'text', text: `<reference_document name="${rec.file_name}" type="application/pdf">\n${extracted}\n</reference_document>` });
+        } else {
+          blocks.push({ type: 'text', text: `[Attached PDF: ${rec.file_name} (${rec.size_bytes} bytes) — no extractable text found (likely scanned/image-only). Switch to a Claude model or upload page screenshots.]` });
+        }
+      }
+    } else {
+      const extracted = await extractTextFromBuffer(buf, rec.mime_type, rec.file_name);
+      if (extracted) {
+        blocks.push({ type: 'text', text: `<reference_document name="${rec.file_name}" type="${rec.mime_type}">\n${extracted}\n</reference_document>` });
+      } else {
+        blocks.push({ type: 'text', text: `[Attached file: ${rec.file_name} (${rec.mime_type}, ${rec.size_bytes} bytes) — binary content]` });
+      }
+    }
+  }
+  return blocks;
+}
+
+export function resolveWireModel(model = null) {
+  return resolveUpstreamModel(model, null, getConfig()).wireModel;
+}
+
 function serveUploadedFile(res, fileUuid) {
   const rec = uploads.get(fileUuid);
   const filePath = path.join(UPLOADS_DIR, fileUuid);
   if (!rec || !fs.existsSync(filePath)) return json(res, 404, { type: 'error', error: { type: 'not_found_error', message: 'File not found' } });
-  res.writeHead(200, { 'content-type': rec.mime_type || 'application/octet-stream', 'cache-control': 'private, max-age=3600' });
+  res.writeHead(200, {
+    'content-type': rec.mime_type || 'application/octet-stream',
+    'cache-control': 'private, max-age=3600',
+    'access-control-allow-origin': '*',
+  });
   fs.createReadStream(filePath).pipe(res);
 }
 
@@ -1534,6 +1737,7 @@ const convSummary = (c) => ({
   settings: c.settings || {}, is_starred: !!c.is_starred, is_archived: !!c.is_archived, is_temporary: false,
   project_uuid: c.project_uuid || null, current_leaf_message_uuid: c.leaf ?? null,
   code_workspace: c.code_workspace || null,
+  design_kind: c.design_kind || null,
 });
 const msgOut = (m, i) => {
   const content = Array.isArray(m.content) && m.content.length
@@ -1612,6 +1816,7 @@ export function getConversationInfo(convId) {
     name: c.name || '',
     is_starred: !!c.is_starred,
     code_workspace: c.code_workspace || null,
+    design_kind: c.design_kind || null,
     message_count: c.messages.length,
   };
 }
@@ -1649,7 +1854,7 @@ const sse = (res, event, data) => {
 };
 
 // Build multimodal Anthropic API content for a stored message (human or assistant)
-async function buildUpstreamMessage(msg, { supportsNativePdf = false } = {}) {
+async function buildUpstreamMessage(msg, { supportsNativePdf = false, origin = '' } = {}) {
   if (msg.sender === 'assistant') {
     // Summarize any artifacts created in previous turns so follow-up edits ("update the artifact") know its id & content.
     const parts = [];
@@ -1681,6 +1886,12 @@ async function buildUpstreamMessage(msg, { supportsNativePdf = false } = {}) {
           type: 'image',
           source: { type: 'base64', media_type: rec.mime_type, data: buf.toString('base64') },
         });
+        if (origin) {
+          blocks.push({
+            type: 'text',
+            text: `[Attached image: "${rec.file_name}"${rec.width && rec.height ? ` (${rec.width}x${rec.height})` : ''} — if the user wants this image embedded inside an HTML artifact/design, use <img src="${origin}/api/${ORG}/files/${rec.file_uuid}/preview" alt="${rec.file_name}">.]`,
+          });
+        }
       } else if (rec.mime_type === 'application/pdf') {
         if (supportsNativePdf) {
           blocks.push({
@@ -1771,27 +1982,65 @@ const WEB_FETCH_TOOL = {
   },
 };
 
+const SPAWN_SUBAGENT_CHAT_TOOL = {
+  name: 'spawn_subagent',
+  description:
+    'Summon a focused parallel sub-agent (no working directory required) to independently research topics on the web (`web_search`/`web_fetch`), analyze subtasks, compare options, or draft sections in parallel. ' +
+    'Call multiple times in the same turn to parallelize independent subtasks (Free plan: up to 2 sub-agents; Paid Pro plan: up to 5).',
+  input_schema: {
+    type: 'object',
+    properties: {
+      name: { type: 'string', description: 'Short 2-6 word display name for this sub-agent (e.g. "北京天气调研", "竞品方案对比").' },
+      task: { type: 'string', description: 'Clear, self-contained task description and what structured findings to return.' },
+    },
+    required: ['name', 'task'],
+  },
+};
+
+const DESIGN_KIND_DESC = {
+  web: 'a responsive web page or landing page',
+  app: 'an interactive web app UI with working client-side state & interactions',
+  slides: 'a full-viewport slide deck navigated with arrow keys and on-screen controls',
+  poster: 'a crisp single-screen poster, academic figure, or visual graphic layout',
+};
+
 let codeAgentBridge = null;
 export function registerCodeAgentBridge(bridge) { codeAgentBridge = bridge; }
 
-async function buildSystemPrompt(cfg, { hasArtifacts, hasWebSearch, project, codeWorkspace }) {
+async function buildSystemPrompt(cfg, { hasArtifacts, hasWebSearch, hasChatSubagent, project, codeWorkspace, designKind }) {
   const planInfo = getPlanInfo();
   const persona = [
     codeWorkspace
       ? `You are Claude in Work Mode (local agentic workspace assistant inside a desktop app). Active workspace: ${codeWorkspace} (platform: ${process.platform}).`
-      : 'You are Claude, an AI assistant chatting with the user in a web chat app. Answer directly and conversationally; do not mention being an agent or an SDK.',
+      : designKind
+        ? `You are Claude in Design Mode, an expert product designer, data visualizer, and front-end engineer collaborating interactively with the user on ${DESIGN_KIND_DESC[designKind] || DESIGN_KIND_DESC.web}.`
+        : 'You are Claude in Chat Mode — a helpful, agentic AI assistant inside a desktop app (no local working directory required). Answer directly, think step-by-step on complex tasks, and proactively use your tools when helpful; do not mention being an SDK.',
     `Today's date is ${new Date().toISOString().slice(0, 10)}.`,
   ];
   if (codeWorkspace) {
     persona.push(
       'You have local workspace tools scoped to the active folder: `read`, `list_dir`, `glob`, `grep`, `create_file`, `str_replace`, `bash`, `todo_write`, and `spawn_subagent`. ' +
-      `You can summon sub-agents with \`spawn_subagent\` to work on focused subtasks in parallel. Current user plan: ${planInfo.plan === 'paid' ? 'Paid (Pro)' : 'Free'} — maximum ${planInfo.maxSubagents} sub-agents per request (Free allows up to 2; Paid allows up to 5). ` +
-      `When the user asks to summon sub-agents or parallelize work, call \`spawn_subagent\` multiple times in the same turn (up to ${planInfo.maxSubagents}). If the user asks for more than ${planInfo.maxSubagents}, spawn at most ${planInfo.maxSubagents} and briefly note the ${planInfo.plan === 'paid' ? 'Paid (5)' : 'Free (2, upgrade to Paid for up to 5)'} limit. ` +
+      `You can summon sub-agents with \`spawn_subagent\` to work on focused subtasks in parallel. Current user tier: ${planInfo.plan === 'paid' ? 'Pro (cumulative recharge > ¥100 RMB)' : 'Standard'} — maximum ${planInfo.maxSubagents} sub-agents per request (Standard users: max 2; Pro users with cumulative recharge > ¥100 RMB: max 5). ` +
+      `When the user asks to summon sub-agents or parallelize work, call \`spawn_subagent\` multiple times in the same turn (up to ${planInfo.maxSubagents}). If the user asks for more than ${planInfo.maxSubagents}, spawn at most ${planInfo.maxSubagents} and briefly note the ${planInfo.plan === 'paid' ? 'Pro (5)' : 'Standard (2; Pro unlocks 5 once cumulative recharge exceeds ¥100 RMB)'} limit. ` +
       'Explore before editing, make focused changes, and verify them with tests/commands when helpful. ' +
       'File tools only work inside the workspace. If the user declines an approval prompt, adapt instead of retrying the same call.'
     );
+  } else if (designKind) {
+    persona.push(
+      'Design workflow:\n' +
+      '- Use the `artifacts` tool (prefer `type: "text/html"` with complete self-contained `<!doctype html>...</html>` and inline CSS/JS/SVG, or `application/vnd.ant.react` / `image/svg+xml` when specifically appropriate) whenever the user asks to create or modify the visual design — it renders live in the side-by-side preview pane.\n' +
+      '- Carefully study any attached reference images (screenshots, moodboards, logos, figures) and reference documents (PDF papers, Word/PPT/Excel, Markdown/text specs). Extract accurate titles, authors, numbers, color cues, and layout structure. If the user wants an attached image embedded in the design, use the provided `<img src="...">` preview URL.\n' +
+      '- Strong visual hierarchy, generous spacing, cohesive palette, accessible contrast, responsive down to 360px, realistic copy (never lorem ipsum). Preserve parts the user did not ask to change when iterating (`command: "update"` or `"rewrite"`).\n' +
+      '- After rendering an artifact, give a concise 1–3 sentence summary of design choices and invite refinement (never paste raw HTML into chat). If the user is only asking a question or brainstorming, answer directly in prose without creating an artifact.'
+    );
+  } else if (hasChatSubagent) {
+    persona.push(
+      'You have agentic capabilities right in Chat Mode without needing any local folder: live `web_search` + `web_fetch` for multi-step internet research, `artifacts` for live interactive HTML/React/SVG/Mermaid/Code previews, and `spawn_subagent` to summon parallel sub-agents for deep research or complex multi-part tasks. ' +
+      `Current user tier: ${planInfo.plan === 'paid' ? 'Pro (cumulative recharge > ¥100 RMB)' : 'Standard'} — maximum ${planInfo.maxSubagents} sub-agents per request (Standard: max 2; Pro with > ¥100 RMB cumulative recharge: max 5). ` +
+      `When the user asks to summon sub-agents or parallelize independent research/analysis, call \`spawn_subagent\` multiple times in the same turn (up to ${planInfo.maxSubagents}).`
+    );
   }
-  if (hasArtifacts) {
+  if (hasArtifacts && !designKind) {
     persona.push('You have an `artifacts` tool that renders live HTML, React, SVG, Mermaid, Markdown, and Code previews in a side panel. Use it whenever a visual preview, interactive app/page/chart/SVG/diagram, or standalone artifact is helpful.');
   }
   if (hasWebSearch) {
@@ -1851,11 +2100,22 @@ async function runCompletion(req, res, convId, isRetry = false) {
   // Determine which capabilities are active for this turn
   const reqToolNames = new Set((Array.isArray(body.tools) ? body.tools : []).map((t) => t?.name).filter(Boolean));
   const hasArtifacts = reqToolNames.has('artifacts') || accountSettings.preview_feature_uses_artifacts !== false;
-  const hasWebSearch = reqToolNames.has('web_search') || body.enabled_web_search === true || c.settings?.enabled_web_search === true;
-  if (hasWebSearch) c.settings = { ...(c.settings || {}), enabled_web_search: true };
+  // Chat mode is agentic by default (web_search + web_fetch + artifacts + spawn_subagent without requiring a working dir)
+  const hasWebSearch = true;
+  if (body.enabled_web_search === true) c.settings = { ...(c.settings || {}), enabled_web_search: true };
 
-  // Code Mode is ONLY active when manually turned on in the UI (requires x-code-mode + x-local-app headers).
+  // Mode resolution: Work (`x-code-mode: 1`), Design (`x-design-mode: 1`), or default agentic Chat
   const wantCodeMode = req.headers['x-code-mode'] === '1' && req.headers['x-local-app'] === '1' && Boolean(codeAgentBridge);
+  const wantDesignMode = !wantCodeMode && req.headers['x-design-mode'] === '1' && req.headers['x-local-app'] === '1';
+  let designKind = null;
+  if (wantDesignMode) {
+    const rawKind = String(req.headers['x-design-kind'] || c.design_kind || 'web').trim().toLowerCase();
+    designKind = DESIGN_KIND_DESC[rawKind] ? rawKind : 'web';
+    if (c.design_kind !== designKind) {
+      c.design_kind = designKind;
+      save();
+    }
+  }
   let codeWorkspace = null;
   let codeAutoRun = false;
   if (wantCodeMode) {
@@ -1914,15 +2174,18 @@ async function runCompletion(req, res, convId, isRetry = false) {
     historyMsgs = [...historyTo(c, parent), userMsg];
   }
 
-  // Only native Claude models in Chat mode reliably accept Anthropic `type: "document"` PDF blocks;
-  // GPT / SWE / Gemini / MiniMax (and Work mode SDK) need extracted PDF text instead.
-  const supportsNativePdf = /^claude-/i.test(resolved.wireModel) && !codeWorkspace;
+  // Only native Claude models reliably accept Anthropic `type: "document"` PDF blocks;
+  // GPT / SWE / Gemini / MiniMax need extracted PDF text instead.
+  const supportsNativePdf = /^claude-/i.test(resolved.wireModel);
+  const reqOrigin = req.headers.origin || (req.headers.host ? `http://${req.headers.host}` : '');
   const upstreamMessages = [];
-  for (const m of historyMsgs) upstreamMessages.push(await buildUpstreamMessage(m, { supportsNativePdf }));
+  for (const m of historyMsgs) upstreamMessages.push(await buildUpstreamMessage(m, { supportsNativePdf, origin: (designKind || hasArtifacts) ? reqOrigin : '' }));
 
+  const hasChatSubagent = !codeWorkspace && !designKind && Boolean(codeAgentBridge?.runSubagent);
   const tools = [];
-  if (hasArtifacts) tools.push(ARTIFACTS_TOOL);
+  if (hasArtifacts || designKind) tools.push(ARTIFACTS_TOOL);
   if (hasWebSearch || codeWorkspace) tools.push(WEB_SEARCH_TOOL, WEB_FETCH_TOOL);
+  if (hasChatSubagent) tools.push(SPAWN_SUBAGENT_CHAT_TOOL);
   if (codeWorkspace && codeAgentBridge) tools.push(...codeAgentBridge.tools);
 
   const headers = {
@@ -1941,8 +2204,10 @@ async function runCompletion(req, res, convId, isRetry = false) {
   }
 
   const endpoint = cfg.baseUrl + (cfg.isRelay ? '/v1/messages?beta=true' : '/v1/messages');
+  // Ensure Pro/Standard sub-agent quota is freshly verified from /v1/balance (fast no-op when cached)
+  await refreshVerifiedPlan(cfg).catch(() => {});
   const project = c.project_uuid ? projects.get(c.project_uuid) : null;
-  const systemPrompt = await buildSystemPrompt(cfg, { hasArtifacts, hasWebSearch: hasWebSearch || Boolean(codeWorkspace), project, codeWorkspace });
+  const systemPrompt = await buildSystemPrompt(cfg, { hasArtifacts: hasArtifacts || Boolean(designKind), hasWebSearch: hasWebSearch || Boolean(codeWorkspace), hasChatSubagent, project, codeWorkspace, designKind });
 
   // Abort any prior stream for this conversation and register a new AbortController
   activeStreams.get(convId)?.abort();
@@ -1952,15 +2217,29 @@ async function runCompletion(req, res, convId, isRetry = false) {
 
   // ---- Work Mode: powered by the official @anthropic-ai/claude-agent-sdk ----
   if (codeWorkspace && codeAgentBridge?.runSdkTurn) {
-    const flattenMsgText = (m) => {
+    const flattenMsgText = (m, { omitMediaPlaceholders = false } = {}) => {
       if (!m) return '';
       if (typeof m.content === 'string') return m.content;
       if (Array.isArray(m.content)) {
-        return m.content.map((b) => (b?.type === 'text' ? b.text : `[${b?.type || 'attachment'}]`)).join('\n\n');
+        return m.content
+          .map((b) => {
+            if (b?.type === 'text') return b.text;
+            if (omitMediaPlaceholders && (b?.type === 'image' || b?.type === 'document')) return '';
+            return `[${b?.type || 'attachment'}]`;
+          })
+          .filter(Boolean)
+          .join('\n\n');
       }
       return '';
     };
-    const latestUserPrompt = flattenMsgText(upstreamMessages[upstreamMessages.length - 1]) || String(body.prompt ?? '');
+    const latestUpstream = upstreamMessages[upstreamMessages.length - 1];
+    const latestAttachments = Array.isArray(latestUpstream?.content)
+      ? latestUpstream.content.filter((b) => b && (b.type === 'image' || b.type === 'document'))
+      : [];
+    const latestUserPrompt =
+      flattenMsgText(latestUpstream, { omitMediaPlaceholders: latestAttachments.length > 0 }) ||
+      String(body.prompt ?? '') ||
+      (latestAttachments.length ? 'Please inspect the attached image(s) / document(s).' : '');
     const canResume = !isRetry && Boolean(c.sdk_session_id);
     let sdkPrompt = latestUserPrompt;
     if (!canResume && upstreamMessages.length > 1) {
@@ -2009,6 +2288,7 @@ async function runCompletion(req, res, convId, isRetry = false) {
       const sdkRes = await codeAgentBridge.runSdkTurn({
         convId,
         prompt: sdkPrompt,
+        attachments: latestAttachments,
         workspace: codeWorkspace,
         model: resolved.wireModel,
         cfg,
@@ -2104,7 +2384,7 @@ async function runCompletion(req, res, convId, isRetry = false) {
   let nextOutIndex = 0;
   let finalStop = 'end_turn';
 
-  const MAX_TOOL_TURNS = codeWorkspace ? 30 : 6;
+  const MAX_TOOL_TURNS = codeWorkspace ? 30 : 10;
   let turnAutoApprove = codeAutoRun;
   const turnRunId = uuid();
   let subagentsSpawned = 0;
@@ -2259,17 +2539,17 @@ async function runCompletion(req, res, convId, isRetry = false) {
       upstreamMessages.push({ role: 'assistant', content: upstreamAsstBlocks });
       const upstreamToolResults = [];
 
-      // Launch spawn_subagent calls in parallel (enforcing plan quota synchronously before launch)
+      // Launch spawn_subagent calls in parallel (works in BOTH Work mode and agentic Chat mode without working dir!)
       const subagentPromises = new Map();
       const planInfo = getPlanInfo();
-      if (codeWorkspace && codeAgentBridge?.runSubagent) {
+      if (codeAgentBridge?.runSubagent) {
         for (const tc of toolCalls) {
           if (tc.block.name !== 'spawn_subagent') continue;
           const { id: toolUseId, input } = tc.block;
           if (subagentsSpawned >= planInfo.maxSubagents) {
             const msg = planInfo.plan === 'free'
-              ? `Sub-agent limit reached (${planInfo.maxSubagents}/${planInfo.maxSubagents}). Free users can summon up to 2 sub-agents; switch to Paid plan for up to 5.`
-              : `Sub-agent limit reached (${planInfo.maxSubagents}/${planInfo.maxSubagents}). Paid users can summon up to 5 sub-agents per request.`;
+              ? `Sub-agent limit reached (${planInfo.maxSubagents}/${planInfo.maxSubagents}). Standard users can summon up to 2 sub-agents; cumulative recharge over ¥100 RMB (~$13.9) automatically unlocks Pro (up to 5 sub-agents).`
+              : `Sub-agent limit reached (${planInfo.maxSubagents}/${planInfo.maxSubagents}). Pro users can summon up to 5 sub-agents per request.`;
             subagentPromises.set(toolUseId, Promise.resolve({ isError: true, text: msg }));
           } else {
             subagentsSpawned += 1;
@@ -2283,7 +2563,7 @@ async function runCompletion(req, res, convId, isRetry = false) {
                 name: input?.name || `Sub-agent ${slotIdx}`,
                 task: input?.task || '',
                 readOnly: input?.read_only !== false,
-                workspace: codeWorkspace,
+                workspace: codeWorkspace || null,
                 model: resolved.uiModel,
                 autoRun: turnAutoApprove,
                 signal: ac.signal,

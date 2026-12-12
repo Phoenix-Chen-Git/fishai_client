@@ -1,11 +1,10 @@
 // Client-side bridge injected into the captured claude.ai shell:
 // 1. Settings overlay, Get help -> author email, Tutorials customer guide
-// 2. Unified Chat + Code Mode (tab toggle via the sidebar Chat | Code pills)
-//    - Looks just like Chat, with an integrated Folder selector inside the composer bar (no floating capsule)
-//    - Selecting a folder records & scopes Code sessions in the sidebar to that specific folder
-//    - Injects x-code-mode headers ONLY when Code Mode is active with a selected folder
-//    - Live Allow / Allow-all / Deny approval cards for create_file / str_replace / bash
-// 3. Sidebar Design entry + live swimming Blue Fish indicator for background Design jobs
+// 2. Unified 3-Mode Workspace (Chat [default, agentic without working dir] | Work [local folder + SDK] | Design [kind selector + live Artifacts preview])
+//    - 3-way segmented mode switcher in the top-left sidebar (对话 | 工作 | 设计)
+//    - Chat mode: full agentic web_search + web_fetch + artifacts + parallel Fish School sub-agents, zero folder setup
+//    - Work mode: integrated Folder selector inside composer + expandable Folders & Sessions tree + live approvals
+//    - Design mode: integrated Design Kind selector inside composer + native image/PDF/Word uploads + live Artifacts preview
 (() => {
   const PALETTE_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block"><circle cx="13.5" cy="6.5" r=".9" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".9" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".9" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".9" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6 0-5-4.5-8.6-10-8.6Z"/></svg>';
   const USAGE_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>';
@@ -214,15 +213,15 @@
     try { localStorage.setItem('__lc_lang', norm); } catch {}
     try { document.documentElement.lang = norm === 'zh' ? 'zh-CN' : 'en'; } catch {}
     lastComposerSig = '';
+    lastDesignBarSig = '';
     lastSidebarSig = '';
     lastSubagentSig = '';
     lastAnnSig = '';
     safeRun(rebrandLogos);
     safeRun(renderAnnouncementBar);
-    safeRun(renderComposerFolderBar);
+    safeRun(renderComposerModeBar);
     safeRun(renderSidebarFolderSessions);
     safeRun(renderSubagentStrip);
-    safeRun(syncDesignSidebarBadge);
     safeRun(translateNativeUi);
     if (persist && changed) {
       localApi('/settings', { method: 'PUT', body: { language: norm } }).catch(() => {});
@@ -262,25 +261,10 @@
       a.setAttribute('data-lc-tut', '1');
       a.setAttribute('href', '/_local/tutorial.html');
     });
-    // Rename the sidebar "Code" mode pill to "Work" / "工作" (only mutate when text actually differs!)
-    const wantWork = L('Work', '工作');
-    document.querySelectorAll('button[data-mode="code"]').forEach((btn) => {
-      const al = btn.getAttribute('aria-label');
-      if ((al === 'Code' || al === 'Work' || al === '工作') && al !== wantWork) {
-        btn.setAttribute('aria-label', wantWork);
-      }
-      const lbl = btn.querySelector('.df-pill-label');
-      if (lbl && ['Code', 'Work', '工作'].includes(lbl.textContent.trim()) && lbl.textContent.trim() !== wantWork) {
-        lbl.textContent = wantWork;
-      }
-    });
-    const wantChat = L('Chat', '对话');
-    document.querySelectorAll('button[data-mode="chat"]').forEach((btn) => {
-      const lbl = btn.querySelector('.df-pill-label');
-      if (lbl && ['Chat', '对话'].includes(lbl.textContent.trim()) && lbl.textContent.trim() !== wantChat) {
-        lbl.textContent = wantChat;
-      }
-    });
+    // Ensure 3-way segmented mode switcher: Chat (对话) | Work (工作) | Design (设计)
+    ensureModePills();
+    // Remove any legacy standalone sidebar Design row now that Design is a top-level mode pill
+    document.querySelectorAll('[data-local-design]').forEach((el) => el.remove());
     // Replace "Your privacy choices" menu item with Announcements / 公告栏
     document.querySelectorAll('[data-cds-overlay] [role="menuitem"]:not([data-lc-announcements])').forEach((item) => {
       if (item.textContent.trim() === 'Your privacy choices') {
@@ -600,12 +584,32 @@
     .__lc_mbubble.free,.__lc_mbubble.discount{background:rgba(22,163,74,.19);color:#15803d;border-color:rgba(22,163,74,.42)}
     @media(prefers-color-scheme:dark){.__lc_mbubble{background:rgba(34,197,94,.16);color:#4ade80;border-color:rgba(74,222,128,.34)}.__lc_mbubble.free,.__lc_mbubble.discount{background:rgba(34,197,94,.24);color:#86efac;border-color:rgba(74,222,128,.5)}}
 
-    /* Design toast & active Work pill styling */
+    /* Unified 3-way mode switcher (Chat | Work | Design) */
+    .df-pills[data-lc-pills3="1"]{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:2px!important}
+    .df-pills[data-lc-pills3="1"] .df-pill-indicator{display:none!important}
+    .df-pills[data-lc-pills3="1"] button[data-mode]{padding-left:6px!important;padding-right:6px!important;min-width:0!important;justify-content:center!important;border-radius:999px!important;background:transparent!important;transition:background .14s ease,color .14s ease!important}
+    .df-pills[data-lc-pills3="1"] button[data-mode] .df-pill-label{font-size:12.5px!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .df-pills[data-lc-pills3="1"] button[data-mode][data-lc-mode-active="1"]{background:rgba(37,99,235,.14)!important;color:#2563eb!important;font-weight:600!important}
+    @media(prefers-color-scheme:dark){.df-pills[data-lc-pills3="1"] button[data-mode][data-lc-mode-active="1"]{background:rgba(96,165,250,.2)!important;color:#60a5fa!important}}
+
+    /* Integrated Design Kind footer inside the native composer box */
+    #__lc_composer_designbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:2px -4px -2px;padding:6px 6px 2px;border-top:1px solid rgba(0,0,0,.07);font:12.5px/1.3 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:rgba(0,0,0,.78);cursor:default;user-select:none}
+    @media(prefers-color-scheme:dark){#__lc_composer_designbar{border-top-color:rgba(255,255,255,.09);color:rgba(255,255,255,.8)}}
+    #__lc_composer_designbar .dleft{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-width:0}
+    #__lc_composer_designbar .dlbl{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:580;color:#2563eb;margin-right:3px;white-space:nowrap}
+    @media(prefers-color-scheme:dark){#__lc_composer_designbar .dlbl{color:#60a5fa}}
+    #__lc_composer_designbar .dkind{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:999px;border:1px solid rgba(0,0,0,.11);background:transparent;color:inherit;font:12px/1 inherit;cursor:pointer;white-space:nowrap;transition:background .12s ease,border-color .12s ease,color .12s ease}
+    @media(prefers-color-scheme:dark){#__lc_composer_designbar .dkind{border-color:rgba(255,255,255,.14)}}
+    #__lc_composer_designbar .dkind:hover{background:rgba(0,0,0,.045);border-color:rgba(37,99,235,.4)}
+    @media(prefers-color-scheme:dark){#__lc_composer_designbar .dkind:hover{background:rgba(255,255,255,.07)}}
+    #__lc_composer_designbar .dkind.on{background:rgba(37,99,235,.13);border-color:rgba(37,99,235,.45);color:#2563eb;font-weight:600}
+    @media(prefers-color-scheme:dark){#__lc_composer_designbar .dkind.on{background:rgba(96,165,250,.18);border-color:rgba(96,165,250,.5);color:#60a5fa}}
+    #__lc_composer_designbar .dhint{font-size:11.5px;opacity:.56;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:280px}
+    @media(max-width:740px){#__lc_composer_designbar .dhint{display:none}}
+
+    /* Design toast */
     #__lc_design_toast{position:fixed;right:18px;top:18px;z-index:2147482400;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:#fff;color:#1f1e1d;border:1px solid rgba(37,99,235,.5);box-shadow:0 10px 30px rgba(0,0,0,.18);font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer}
     @media(prefers-color-scheme:dark){#__lc_design_toast{background:#2d2c2a;color:#f0eee6}}
-    .__lc_code_active button[data-mode="code"]{background:rgba(37,99,235,.14)!important;color:#2563eb!important;font-weight:600!important;border-radius:999px!important}
-    @media(prefers-color-scheme:dark){.__lc_code_active button[data-mode="code"]{background:rgba(96,165,250,.18)!important;color:#60a5fa!important}}
-    .__lc_code_active .df-pill-indicator{opacity:0!important}
   `;
   (document.head || document.documentElement).appendChild(style);
 
@@ -617,12 +621,14 @@
   let autoRun = false;
   let userPlan = 'free';
   let maxSubagents = 2;
+  let userPlanMeta = null;
   const modelBillingByName = new Map(); // normalized model name -> { badge, tier, multiplier, discount_label }
   const subagentsByConv = new Map(); // convId -> agent[]
   const subagentDetailCache = new Map(); // subagentId -> full detail object
   let openSubagentId = null;
   let openSubagentConvId = null;
   let currentConvWorkspace = null;
+  let currentConvDesignKind = null;
   let checkedConvId = null;
   let editingSessionId = null;
   const expandedFolders = (() => {
@@ -639,17 +645,79 @@
     expandedFolders.add(projId);
     saveExpandedFolders();
   };
-  let codeMode = (() => {
+  const VALID_MODES = new Set(['chat', 'code', 'design']);
+  let appMode = (() => {
     try {
-      if (new URLSearchParams(location.search).get('mode') === 'code') {
-        sessionStorage.setItem('__lc_code_mode', '1');
-        return true;
+      const q = new URLSearchParams(location.search).get('mode');
+      if (q && VALID_MODES.has(q)) {
+        sessionStorage.setItem('__lc_app_mode', q);
+        return q;
       }
-      return sessionStorage.getItem('__lc_code_mode') === '1';
+      const saved = sessionStorage.getItem('__lc_app_mode');
+      if (saved && VALID_MODES.has(saved)) return saved;
+      if (sessionStorage.getItem('__lc_code_mode') === '1') return 'code';
+      return 'chat';
     } catch {
-      return new URLSearchParams(location.search).get('mode') === 'code';
+      const q = new URLSearchParams(location.search).get('mode');
+      return q && VALID_MODES.has(q) ? q : 'chat';
     }
   })();
+  const isWorkMode = () => appMode === 'code';
+  const isDesignMode = () => appMode === 'design';
+  const VALID_DESIGN_KINDS = new Set(['web', 'app', 'slides', 'poster']);
+  let designKind = (() => {
+    try {
+      const s = sessionStorage.getItem('__lc_design_kind');
+      return s && VALID_DESIGN_KINDS.has(s) ? s : 'web';
+    } catch { return 'web'; }
+  })();
+  function setDesignKind(k) {
+    if (!VALID_DESIGN_KINDS.has(k) || k === designKind) return;
+    designKind = k;
+    try { sessionStorage.setItem('__lc_design_kind', k); } catch {}
+    lastDesignBarSig = '';
+    renderComposerModeBar();
+  }
+
+  function ensureModePills() {
+    const wantLabels = {
+      chat: L('Chat', '对话'),
+      code: L('Work', '工作'),
+      design: L('Design', '设计'),
+    };
+    document.querySelectorAll('.df-pills').forEach((group) => {
+      if (group.getAttribute('data-lc-pills3') !== '1') {
+        group.setAttribute('data-lc-pills3', '1');
+      }
+      if (!group.querySelector('button[data-mode="design"]')) {
+        const tmpl = group.querySelector('button[data-mode="code"]') || group.querySelector('button[data-mode="chat"]');
+        if (tmpl) {
+          const dbtn = tmpl.cloneNode(true);
+          dbtn.setAttribute('data-mode', 'design');
+          dbtn.setAttribute('data-lc-design-pill', '1');
+          dbtn.setAttribute('aria-label', wantLabels.design);
+          dbtn.removeAttribute('aria-pressed');
+          const icon = dbtn.querySelector('[data-cds="Icon"]');
+          if (icon) icon.innerHTML = PALETTE_SVG;
+          const lbl = dbtn.querySelector('.df-pill-label');
+          if (lbl) lbl.textContent = wantLabels.design;
+          group.appendChild(dbtn);
+        }
+      }
+      for (const m of ['chat', 'code', 'design']) {
+        const btn = group.querySelector(`button[data-mode="${m}"]`);
+        if (!btn) continue;
+        const want = wantLabels[m];
+        if (btn.getAttribute('aria-label') !== want) btn.setAttribute('aria-label', want);
+        const lbl = btn.querySelector('.df-pill-label');
+        if (lbl && lbl.textContent.trim() !== want) lbl.textContent = want;
+        const shouldActive = appMode === m;
+        const isActive = btn.getAttribute('data-lc-mode-active') === '1';
+        if (shouldActive && !isActive) btn.setAttribute('data-lc-mode-active', '1');
+        else if (!shouldActive && isActive) btn.removeAttribute('data-lc-mode-active');
+      }
+    });
+  }
   let approvalEs = null;
   const activeApprovalIds = new Set();
 
@@ -681,6 +749,7 @@
     autoRun = Boolean(r.effectiveAutoRun);
     if (r.plan === 'free' || r.plan === 'paid') userPlan = r.plan;
     if (typeof r.maxSubagents === 'number') maxSubagents = r.maxSubagents;
+    if (r.planInfo && typeof r.planInfo === 'object') userPlanMeta = r.planInfo;
     if (r.legacy) legacyWorkspace = r.legacy.workspace || '';
     if (expandActive && activeProjectId) ensureExpanded(activeProjectId);
     // On first visit when nothing has been expanded yet, auto-expand the active folder
@@ -702,7 +771,7 @@
   const scheduleSessionRefresh = (delay = 350) => {
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => {
-      if (codeMode) refreshProjects();
+      if (isWorkMode()) refreshProjects();
     }, delay);
   };
 
@@ -710,17 +779,18 @@
     try {
       const r = await localApi('/agent/projects');
       applyProjects(r);
-      renderComposerFolderBar();
+      renderComposerModeBar();
       renderSidebarFolderSessions();
     } catch {}
   }
 
-  // Sync Code Mode & active folder when opening / navigating to a /chat/<id>
+  // Sync active mode (Chat / Work / Design) & folder when opening / navigating to a /chat/<id>
   async function syncRouteConversation() {
     const cid = currentChatId();
     if (!cid) {
       checkedConvId = null;
       currentConvWorkspace = null;
+      currentConvDesignKind = null;
       renderSidebarFolderSessions();
       return;
     }
@@ -733,22 +803,29 @@
       const info = await localApi('/agent/sessions/' + encodeURIComponent(cid));
       if (currentChatId() !== cid) return;
       currentConvWorkspace = info.code_workspace || null;
+      currentConvDesignKind = info.design_kind || null;
       if (currentConvWorkspace) {
-        if (!codeMode) setCodeMode(true, { navigate: false });
+        if (!isWorkMode()) setAppMode('code', { navigate: false });
         if (effectiveWorkspacePath() !== currentConvWorkspace) {
           const r = await localApi('/agent/folders/select', { method: 'POST', body: { path: currentConvWorkspace } });
           applyProjects(r, { expandActive: true });
-          renderComposerFolderBar();
+          renderComposerModeBar();
         } else if (activeProjectId) {
           ensureExpanded(activeProjectId);
         }
         await refreshProjects();
-      } else if (codeMode && info.message_count > 0) {
-        // User navigated to an existing non-code Chat conversation -> switch back to Chat mode cleanly
-        setCodeMode(false, { navigate: false });
+      } else if (currentConvDesignKind && VALID_DESIGN_KINDS.has(currentConvDesignKind)) {
+        designKind = currentConvDesignKind;
+        try { sessionStorage.setItem('__lc_design_kind', designKind); } catch {}
+        if (!isDesignMode()) setAppMode('design', { navigate: false });
+        else { lastDesignBarSig = ''; renderComposerModeBar(); }
+      } else if (appMode !== 'chat' && info.message_count > 0) {
+        // User navigated to an existing regular Chat conversation -> switch back to Chat mode cleanly
+        setAppMode('chat', { navigate: false });
       }
     } catch {
       currentConvWorkspace = null;
+      currentConvDesignKind = null;
       renderSidebarFolderSessions();
     }
   }
@@ -779,7 +856,7 @@
     localApi('/agent/projects')
       .then((r) => {
         applyProjects(r);
-        renderComposerFolderBar();
+        renderComposerModeBar();
         renderSidebarFolderSessions();
         syncRouteConversation();
       })
@@ -794,7 +871,7 @@
       const out = orig(...args);
       setTimeout(() => {
         syncRouteConversation();
-        renderComposerFolderBar();
+        renderComposerModeBar();
         renderSubagentStrip();
         renderSidebarFolderSessions();
       }, 0);
@@ -804,13 +881,13 @@
   window.addEventListener('popstate', () => {
     setTimeout(() => {
       syncRouteConversation();
-      renderComposerFolderBar();
+      renderComposerModeBar();
       renderSubagentStrip();
       renderSidebarFolderSessions();
     }, 0);
   });
 
-  // ---- Patch window.fetch to attach Code Mode headers ONLY when Code Mode is ON ----
+  // ---- Patch window.fetch to attach Work Mode or Design Mode headers when active ----
   const origFetch = window.fetch.bind(window);
   window.fetch = function (input, init) {
     try {
@@ -820,7 +897,7 @@
       const isCompletion = /\/chat_conversations\/[^/]+\/(retry_)?completion2?(\?|$)/.test(url);
       const isTitle = method === 'POST' && /\/chat_conversations\/[^/]+\/title(\?|$)/.test(url);
 
-      if (codeMode && (isCompletion || isCreateConv)) {
+      if (isWorkMode() && (isCompletion || isCreateConv)) {
         const wsPath = effectiveWorkspacePath();
         if (!wsPath) {
           if (isCompletion && !document.getElementById('__lc_wspick')) openFolderPicker();
@@ -834,11 +911,22 @@
         if (isCompletion) hdrs.set('x-code-autorun', autoRun ? '1' : '0');
         nextInit.headers = hdrs;
         currentConvWorkspace = wsPath;
+        currentConvDesignKind = null;
         const p = origFetch(input, nextInit);
         p.then(() => scheduleSessionRefresh(isCreateConv ? 250 : 600)).catch(() => {});
         return p;
       }
-      if (codeMode && isTitle) {
+      if (isDesignMode() && (isCompletion || isCreateConv)) {
+        const nextInit = init ? { ...init } : {};
+        const hdrs = new Headers(nextInit.headers || (input instanceof Request ? input.headers : undefined));
+        hdrs.set('x-design-mode', '1');
+        hdrs.set('x-design-kind', designKind);
+        hdrs.set('x-local-app', '1');
+        nextInit.headers = hdrs;
+        currentConvDesignKind = designKind;
+        return origFetch(input, nextInit);
+      }
+      if (isWorkMode() && isTitle) {
         const p = origFetch.apply(this, arguments);
         p.then(() => scheduleSessionRefresh(200)).catch(() => {});
         return p;
@@ -847,13 +935,11 @@
     return origFetch.apply(this, arguments);
   };
 
-  // ---- Approval SSE Stream ----
+  // ---- Live Approval & Sub-agents SSE Stream (kept active in all modes so Chat & Work Fish School sub-agents stream live!) ----
   function syncApprovalStream() {
-    if (!codeMode) {
-      if (approvalEs) { approvalEs.close(); approvalEs = null; }
+    if (!isWorkMode()) {
       document.getElementById('__lc_approvals')?.remove();
       activeApprovalIds.clear();
-      return;
     }
     if (approvalEs) return;
     approvalEs = new EventSource('/_local/api/agent/approvals/stream');
@@ -922,7 +1008,7 @@
     const nextWs = effectiveWorkspacePath();
     if (expand && activeProjectId) ensureExpanded(activeProjectId);
     lastSidebarSig = '';
-    renderComposerFolderBar();
+    renderComposerModeBar();
     renderSidebarFolderSessions();
     // If currently inside a chat belonging to a different folder, open a fresh /new screen for the newly chosen folder
     if (currentChatId() && prevWs && nextWs && prevWs !== nextWs) {
@@ -1095,12 +1181,12 @@
       : 0;
     const statusCls = agent.status === 'running' ? 'running' : agent.status === 'done' ? 'done' : 'error';
     const statusTxt = agent.status === 'running'
-      ? (agent.detail || 'Running')
+      ? (agent.detail || L('Running', '运行中'))
       : agent.status === 'done'
-        ? 'Completed'
+        ? L('Completed', '已完成')
         : agent.status === 'aborted'
-          ? 'Stopped'
-          : 'Error';
+          ? L('Stopped', '已停止')
+          : L('Error', '出错');
 
     const toolEvents = (Array.isArray(agent.events) ? agent.events : []).filter((e) => e.type === 'tool');
     const toolsHtml = toolEvents.length
@@ -1116,15 +1202,15 @@
           <details class="sam-tool" data-tid="${esc(tid)}" ${prevOpenTools.has(tid) ? 'open' : ''}>
             <summary>${stIcon}<span class="sam-tname">${esc(t.name)}</span><span class="sam-tpre">${esc(preview)}</span></summary>
             <div class="sam-tio">
-              ${t.input ? `<div style="font-size:11px;opacity:.55">Input</div><pre>${esc(t.input)}</pre>` : ''}
-              ${t.output ? `<div style="font-size:11px;opacity:.55">${t.isError ? 'Error' : 'Output'}</div><pre>${esc(t.output)}</pre>` : (t.status === 'running' ? '<div style="font-size:12px;opacity:.55">Running…</div>' : '')}
+              ${t.input ? `<div style="font-size:11px;opacity:.55">${L('Input', '输入')}</div><pre>${esc(t.input)}</pre>` : ''}
+              ${t.output ? `<div style="font-size:11px;opacity:.55">${t.isError ? L('Error', '错误') : L('Output', '输出')}</div><pre>${esc(t.output)}</pre>` : (t.status === 'running' ? `<div style="font-size:12px;opacity:.55">${L('Running…', '运行中…')}</div>` : '')}
             </div>
           </details>`;
       }).join('')
-      : `<div style="font-size:12.5px;opacity:.55">${agent.status === 'running' ? 'Waiting for first tool call…' : 'No tool calls recorded.'}</div>`;
+      : `<div style="font-size:12.5px;opacity:.55">${agent.status === 'running' ? L('Waiting for first tool call…', '等待首次工具调用…') : L('No tool calls recorded.', '暂无工具调用记录。')}</div>`;
 
     const reportText = agent.report || agent.liveText || agent.summary || '';
-    const reportHeading = agent.status === 'running' ? 'Live Output' : 'Final Report';
+    const reportHeading = agent.status === 'running' ? L('Live Output', '实时输出') : L('Final Report', '最终报告');
 
     wrap.innerHTML = `
       <div class="sam-box">
@@ -1133,26 +1219,26 @@
             <span class="${agent.status === 'running' ? 'swimming' : ''}" style="color:#2563eb;display:inline-flex;align-items:center">${AGENT_SVG}</span>
             <span class="sam-title">${esc(agent.name)}</span>
             <span class="sam-badge ${statusCls}">${agent.status === 'running' ? '<span class="sa-spin"></span>' : ''}${esc(statusTxt)}</span>
-            <span class="sam-meta">${durSec}s · ${agent.toolCount || 0} tool${(agent.toolCount || 0) === 1 ? '' : 's'}${agent.readOnly ? ' · read-only' : ''}</span>
+            <span class="sam-meta">${durSec}s · ${agent.toolCount || 0} ${L((agent.toolCount || 0) === 1 ? 'tool' : 'tools', '次工具')}${agent.readOnly ? L(' · read-only', ' · 只读') : ''}</span>
           </div>
           <div class="sam-hr">
-            ${agent.status === 'running' ? '<button type="button" class="sam-btn stop" id="__lc_sam_stop">Stop</button>' : ''}
-            ${reportText ? '<button type="button" class="sam-btn" id="__lc_sam_copy">Copy report</button>' : ''}
-            <button type="button" class="sam-x" id="__lc_sam_close" title="Close">×</button>
+            ${agent.status === 'running' ? `<button type="button" class="sam-btn stop" id="__lc_sam_stop">${L('Stop', '停止')}</button>` : ''}
+            ${reportText ? `<button type="button" class="sam-btn" id="__lc_sam_copy">${L('Copy report', '复制报告')}</button>` : ''}
+            <button type="button" class="sam-x" id="__lc_sam_close" title="${esc(L('Close', '关闭'))}">×</button>
           </div>
         </div>
         <div class="sam-body">
           <div class="sam-sec">
-            <h4>Task</h4>
+            <h4>${L('Task', '任务')}</h4>
             <div class="sam-task">${esc(agent.task || '')}</div>
           </div>
           <div class="sam-sec">
-            <h4>Activity &amp; Tool Calls (${toolEvents.length})</h4>
+            <h4>${L('Activity & Tool Calls', '执行过程与工具调用')} (${toolEvents.length})</h4>
             <div class="sam-tools">${toolsHtml}</div>
           </div>
           <div class="sam-sec">
             <h4>${reportHeading}</h4>
-            <div class="sam-report">${reportText ? esc(reportText) : `<span style="opacity:.5">${agent.status === 'running' ? 'Working in background — you can close this window and keep discussing with the main agent.' : '(No text output)'}</span>`}</div>
+            <div class="sam-report">${reportText ? esc(reportText) : `<span style="opacity:.5">${agent.status === 'running' ? L('Working in background — you can close this window and keep discussing with the main agent.', '正在后台运行 — 你可以关闭此窗口，继续和主助手讨论。') : L('(No text output)', '（无文本输出）')}</span>`}</div>
           </div>
         </div>
       </div>
@@ -1199,15 +1285,9 @@
     } catch {}
   }
 
-  // ---- Simple Sub-agents status strip directly above the composer ----
+  // ---- Simple Sub-agents status strip directly above the composer (works in BOTH Chat and Work modes!) ----
   let lastSubagentSig = '';
   function renderSubagentStrip() {
-    if (!codeMode) {
-      document.getElementById('__lc_subagent_strip')?.remove();
-      document.getElementById('__lc_sa_modal')?.remove();
-      lastSubagentSig = '';
-      return;
-    }
     const cid = currentChatId();
     const agents = cid ? (subagentsByConv.get(cid) || []) : [];
     if (!agents.length) {
@@ -1220,7 +1300,7 @@
     const hostParent = card?.parentElement;
     if (!card || !hostParent) return;
 
-    const sig = JSON.stringify([cid, userPlan, maxSubagents, openSubagentId, agents.map((a) => [a.id, a.name, a.status, a.detail, a.toolCount, a.finishedAt])]);
+    const sig = JSON.stringify([appLang, cid, userPlan, maxSubagents, openSubagentId, agents.map((a) => [a.id, a.name, a.status, a.detail, a.toolCount, a.finishedAt])]);
     let strip = hostParent.querySelector('#__lc_subagent_strip');
     document.querySelectorAll('#__lc_subagent_strip').forEach((el) => { if (el !== strip) el.remove(); });
     if (strip && lastSubagentSig === sig) return;
@@ -1240,9 +1320,9 @@
           ? '<span class="sa-ok">✓</span>'
           : '<span class="sa-err">!</span>';
       const dur = a.finishedAt && a.startedAt ? `${Math.max(1, Math.round((a.finishedAt - a.startedAt) / 1000))}s` : '';
-      const st = a.status === 'running' ? (a.detail || 'Running') : (a.status === 'done' ? (dur || 'Done') : (a.detail || a.status));
+      const st = a.status === 'running' ? (a.detail || L('Running', '运行中')) : (a.status === 'done' ? (dur || L('Done', '完成')) : (a.detail || a.status));
       return `
-        <button type="button" class="sa-chip ${a.status === 'running' ? 'running' : ''} ${a.id === openSubagentId ? 'open' : ''}" data-said="${esc(a.id)}" title="Click to inspect details: ${esc(a.name)}">
+        <button type="button" class="sa-chip ${a.status === 'running' ? 'running' : ''} ${a.id === openSubagentId ? 'open' : ''}" data-said="${esc(a.id)}" title="${esc(L('Click to inspect details: ', '点击查看详情：') + a.name)}">
           ${icon}
           <span class="sa-nm">${esc(a.name)}</span>
           <span class="sa-st">${esc(st)}</span>
@@ -1251,9 +1331,9 @@
 
     strip.innerHTML = `
       <div class="sa-row">
-        <span class="sa-lbl ${anyRunning ? 'swimming' : ''}">${AGENT_SVG}<span>Sub-agents ${agents.length}/${maxSubagents}</span></span>
+        <span class="sa-lbl ${anyRunning ? 'swimming' : ''}">${AGENT_SVG}<span>${L('Sub-agents', '子代理')} ${agents.length}/${maxSubagents}</span></span>
         ${chipsHtml}
-        ${!anyRunning ? '<button type="button" class="sa-x" id="__lc_sa_dismiss" title="Dismiss">×</button>' : ''}
+        ${!anyRunning ? `<button type="button" class="sa-x" id="__lc_sa_dismiss" title="${esc(L('Dismiss', '关闭'))}">×</button>` : ''}
       </div>
     `;
 
@@ -1275,24 +1355,66 @@
     };
   }
 
-  // ---- Integrated Composer Folder Bar (no floating capsule!) ----
+  // ---- Integrated Composer Mode Bar (Work folder bar / Design kind bar / Clean Chat composer) ----
   let lastComposerSig = '';
-  function renderComposerFolderBar() {
-    document.documentElement.classList.toggle('__lc_code_active', codeMode);
+  let lastDesignBarSig = '';
+  function renderComposerModeBar() {
+    document.documentElement.classList.toggle('__lc_code_active', isWorkMode());
+    document.documentElement.classList.toggle('__lc_design_active', isDesignMode());
+    ensureModePills();
     syncApprovalStream();
-    if (!codeMode) {
+    renderSubagentStrip();
+
+    if (!isWorkMode()) {
       document.getElementById('__lc_composer_codebar')?.remove();
-      document.getElementById('__lc_subagent_strip')?.remove();
       document.getElementById('__lc_projmenu')?.remove();
       lastComposerSig = '';
-      lastSubagentSig = '';
-      return;
     }
-    renderSubagentStrip();
+    if (!isDesignMode()) {
+      document.getElementById('__lc_composer_designbar')?.remove();
+      lastDesignBarSig = '';
+    }
+    if (!isWorkMode() && !isDesignMode()) return;
+
     const input = document.querySelector('[data-testid="chat-input"]');
     const card = input?.closest('.rounded-composer');
     if (!card) return;
 
+    if (isDesignMode()) {
+      const sig = `${appLang}|${designKind}`;
+      let dbar = card.querySelector('#__lc_composer_designbar');
+      document.querySelectorAll('#__lc_composer_designbar').forEach((el) => { if (el !== dbar) el.remove(); });
+      if (dbar && lastDesignBarSig === sig) return;
+      lastDesignBarSig = sig;
+
+      if (!dbar) {
+        dbar = document.createElement('div');
+        dbar.id = '__lc_composer_designbar';
+        dbar.addEventListener('mousedown', (e) => e.stopPropagation());
+        dbar.addEventListener('click', (e) => e.stopPropagation());
+        card.appendChild(dbar);
+      }
+      const kinds = [
+        { k: 'web', label: L('Web', '网页') },
+        { k: 'app', label: L('App UI', '应用界面') },
+        { k: 'slides', label: L('Slides', '演示文稿') },
+        { k: 'poster', label: L('Poster / Paper Fig', '海报 / 学术图') },
+      ];
+      dbar.innerHTML = `
+        <div class="dleft">
+          <span class="dlbl">${PALETTE_SVG}<span>${L('Design', '设计')}</span></span>
+          ${kinds.map((x) => `<button type="button" class="dkind ${designKind === x.k ? 'on' : ''}" data-dk="${x.k}">${esc(x.label)}</button>`).join('')}
+        </div>
+        <span class="dhint" title="${esc(L('Upload reference images or PDF/Word docs with + · Live preview renders on the right', '点击 + 上传参考图或 PDF/Word 文献 · 右侧实时预览'))}">${L('Attach ref images & PDFs · Live preview', '可传参考图与 PDF/Word · 右侧实时预览')}</span>
+      `;
+      dbar.onclick = (e) => {
+        const b = e.target.closest('button.dkind[data-dk]');
+        if (b) setDesignKind(b.dataset.dk);
+      };
+      return;
+    }
+
+    // Work Mode folder bar
     const proj = activeProject();
     const wsPath = effectiveWorkspacePath();
     const label = folderDisplayName(proj, wsPath) || L('Select folder', '选择文件夹');
@@ -1316,8 +1438,17 @@
     }
 
     const planLabel = userPlan === 'paid'
-      ? L(`Pro · max ${maxSubagents} sub-agents`, `专业版 · 最多 ${maxSubagents} 个子代理`)
-      : L(`Free · max ${maxSubagents} sub-agents`, `免费版 · 最多 ${maxSubagents} 个子代理`);
+      ? L(`Pro · max ${maxSubagents} sub-agents`, `Pro · 最多 ${maxSubagents} 个子代理`)
+      : L(`Standard · max ${maxSubagents} sub-agents`, `普通版 · 最多 ${maxSubagents} 个子代理`);
+    const planTitle = userPlan === 'paid'
+      ? L(
+          `Pro tier unlocked (cumulative recharge > ¥100 RMB) · Up to ${maxSubagents} parallel sub-agents · Click to view Usage & Balance`,
+          `Pro 会员已解锁（累计充值超 ¥100）· 最多 ${maxSubagents} 个并行子代理 · 点击查看用量与额度`
+        )
+      : L(
+          `Standard tier: up to 2 parallel sub-agents · Cumulative recharge over ¥100 RMB (~$13.9) automatically unlocks Pro (5 sub-agents) · Click to view Usage & Balance`,
+          `普通用户最多 2 个子代理 · 累计充值超过 ¥100（约 $13.9）自动解锁 Pro 5 个子代理 · 点击查看用量与额度`
+        );
     bar.innerHTML = `
       <div class="fleft">
         <button type="button" class="fbtn ${wsPath ? '' : 'empty'}" id="__lc_folder_btn" title="${esc(wsPath || L('Choose a folder for Work mode', '选择工作模式文件夹'))}">
@@ -1328,7 +1459,7 @@
         ${shortWs ? `<span class="fpath" title="${esc(wsPath)}">${esc(shortWs)}</span>` : ''}
       </div>
       <div class="fright">
-        <button type="button" class="fplan ${userPlan === 'paid' ? 'paid' : ''}" id="__lc_plan_btn" title="${esc(L('Click to switch Free (max 2 sub-agents) / Pro (max 5 sub-agents)', '点击切换免费版（最多 2 个子代理）/ 专业版（最多 5 个子代理）'))}">${AGENT_SVG}<span>${esc(planLabel)}</span></button>
+        <button type="button" class="fplan ${userPlan === 'paid' ? 'paid' : ''}" id="__lc_plan_btn" title="${esc(planTitle)}">${AGENT_SVG}<span>${esc(planLabel)}</span></button>
         <label class="fauto" title="${esc(L('Run file edits and shell commands without asking each time', '自动执行文件修改与终端命令，不每次弹窗询问'))}">
           <input type="checkbox" id="__lc_autorun" ${autoRun ? 'checked' : ''}> ${L('Auto-run', '自动执行')}
         </label>
@@ -1340,17 +1471,10 @@
       e.stopPropagation();
       toggleFolderMenu(e.currentTarget);
     };
-    bar.querySelector('#__lc_plan_btn').onclick = async (e) => {
+    bar.querySelector('#__lc_plan_btn').onclick = (e) => {
       e.preventDefault();
       e.stopPropagation();
-      const nextPlan = userPlan === 'paid' ? 'free' : 'paid';
-      try {
-        const r = await localApi('/agent/plan', { method: 'POST', body: { plan: nextPlan } });
-        applyProjects(r);
-        lastComposerSig = '';
-        lastSubagentSig = '';
-        renderComposerFolderBar();
-      } catch {}
+      overlay('/_local/usage.html');
     };
     bar.querySelector('#__lc_autorun').onchange = async (e) => {
       const v = Boolean(e.target.checked);
@@ -1364,7 +1488,7 @@
         }
       } catch {}
       lastComposerSig = '';
-      renderComposerFolderBar();
+      renderComposerModeBar();
     };
   }
 
@@ -1413,7 +1537,7 @@
 
   function renderSidebarFolderSessions() {
     if (editingSessionId) return; // do not clobber active inline rename input
-    if (!codeMode) {
+    if (!isWorkMode()) {
       document.getElementById('__lc_folder_sessions')?.remove();
       lastSidebarSig = '';
       return;
@@ -1567,7 +1691,7 @@
           try {
             const r = await localApi('/agent/projects/active', { method: 'POST', body: { id: pid } });
             applyProjects(r);
-            renderComposerFolderBar();
+            renderComposerModeBar();
           } catch {}
         }
         checkedConvId = sid;
@@ -1605,7 +1729,7 @@
           }
           checkedConvId = null;
           currentConvWorkspace = effectiveWorkspacePath();
-          renderComposerFolderBar();
+          renderComposerModeBar();
           lastSidebarSig = '';
           renderSidebarFolderSessions();
           spaNavigate('/new');
@@ -1631,25 +1755,29 @@
     };
   }
 
-  function setCodeMode(on, { navigate = true } = {}) {
-    const next = Boolean(on);
-    const changed = next !== codeMode;
-    codeMode = next;
+  function setAppMode(nextMode, { navigate = true } = {}) {
+    const norm = VALID_MODES.has(nextMode) ? nextMode : 'chat';
+    const prevMode = appMode;
+    const changed = norm !== prevMode;
+    appMode = norm;
     try {
-      if (codeMode) sessionStorage.setItem('__lc_code_mode', '1');
+      sessionStorage.setItem('__lc_app_mode', appMode);
+      if (appMode === 'code') sessionStorage.setItem('__lc_code_mode', '1');
       else sessionStorage.removeItem('__lc_code_mode');
     } catch {}
     lastComposerSig = '';
+    lastDesignBarSig = '';
     lastSidebarSig = '';
-    renderComposerFolderBar();
+    renderComposerModeBar();
     renderSidebarFolderSessions();
-    if (codeMode) {
+    if (isWorkMode()) {
       refreshProjects();
       if (navigate && changed && currentChatId() && !currentConvWorkspace) {
         checkedConvId = null;
         spaNavigate('/new');
       }
     } else if (navigate && changed && currentChatId() && currentConvWorkspace) {
+      // Leaving a folder-scoped Work session for Chat or Design -> open fresh /new
       checkedConvId = null;
       currentConvWorkspace = null;
       spaNavigate('/new');
@@ -1712,22 +1840,16 @@
       return;
     }
     const el = e.target.closest && e.target.closest(
-      '[data-testid="user-menu-settings"],[data-testid="user-menu-usage"],[data-testid="user-menu-lang"],[data-testid="user-menu-help"],[data-lc-announcements="1"],a[href*="resources/tutorials"],a[href="/_local/tutorial.html"],button[data-mode="code"],button[data-mode="chat"],a[href="/code"],a[href^="/code/"],a[href="/artifacts/design"],a[href="/customize"]'
+      '[data-testid="user-menu-settings"],[data-testid="user-menu-usage"],[data-testid="user-menu-lang"],[data-testid="user-menu-help"],[data-lc-announcements="1"],a[href*="resources/tutorials"],a[href="/_local/tutorial.html"],button[data-mode="code"],button[data-mode="chat"],button[data-mode="design"],a[href="/code"],a[href^="/code/"],a[href="/artifacts/design"],a[href="/customize"]'
     );
     if (!el) return;
     const mode = el.getAttribute('data-mode');
-    if (mode === 'chat') {
-      if (codeMode) setCodeMode(false);
-      return; // let native Chat pill click also proceed
-    }
     e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
     const id = el.getAttribute('data-testid');
     const href = el.getAttribute('href') || '';
-    if (mode === 'code' || /^\/code(\/|$)/.test(href)) {
-      setCodeMode(true);
-      return;
-    }
-    if (href === '/artifacts/design') { location.href = '/design'; return; }
+    if (mode === 'chat') { setAppMode('chat'); return; }
+    if (mode === 'code' || /^\/code(\/|$)/.test(href)) { setAppMode('code'); return; }
+    if (mode === 'design' || href === '/artifacts/design') { setAppMode('design'); return; }
     if (href === '/customize') { location.href = '/customize'; return; }
     if (id === 'user-menu-lang') {
       applyAppLang(appLang === 'zh' ? 'en' : 'zh', { persist: true });
@@ -1758,54 +1880,9 @@
   };
   window.addEventListener('hashchange', settingsHash);
 
-  // ---- Sidebar Design entry + live Background Design indicator ----
+  // ---- Legacy background Design toast (if a standalone /design tab finishes) ----
   let bgRunning = false;
   const seenFinished = new Set();
-
-  function syncDesignSidebarBadge() {
-    const row = document.querySelector('[data-local-design]');
-    if (!row) return;
-    const icon = row.querySelector('[data-cds="Icon"]');
-    if (icon) {
-      if (bgRunning) {
-        mountSwimmingFish(icon, 20, 'thinking');
-      } else if (icon.dataset.lcFish || !icon.querySelector('svg')) {
-        delete icon.dataset.lcFish;
-        icon.innerHTML = PALETTE_SVG;
-      }
-    }
-    let badge = row.querySelector('.__lc_dbadge');
-    if (bgRunning) {
-      if (!badge) {
-        badge = document.createElement('span');
-        badge.className = '__lc_dbadge';
-        badge.style.cssText = 'margin-left:auto;font-size:11px;color:#2563eb;font-weight:500';
-        badge.textContent = L('Designing…', '设计中…');
-        (row.querySelector('a') || row).appendChild(badge);
-      } else {
-        badge.textContent = L('Designing…', '设计中…');
-      }
-    } else badge?.remove();
-  }
-
-  function addDesign() {
-    const a = document.querySelector('[data-testid="nav-pin-rows"] a[href="/artifacts"], a[href="/artifacts"]');
-    if (!a || document.querySelector('[data-local-design]')) return;
-    const row = a.closest('[data-row]') !== a ? a.closest('[data-row]') : a;
-    const c = row.cloneNode(true);
-    c.setAttribute('data-local-design', '1');
-    const link = c.tagName === 'A' ? c : c.querySelector('a');
-    if (link) {
-      link.setAttribute('href', '/design');
-      link.removeAttribute('aria-current');
-      link.removeAttribute('data-active');
-    }
-    const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
-    for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeValue.trim() === 'Artifacts' || n.nodeValue.trim() === '作品') n.nodeValue = 'Design';
-    row.parentElement.insertBefore(c, row.nextSibling);
-    (link || c).addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); location.href = '/design'; });
-    syncDesignSidebarBadge();
-  }
 
   async function pollDesignJobs() {
     if (document.hidden) return;
@@ -1813,7 +1890,6 @@
       const r = await localApi('/design/jobs');
       const wasRunning = bgRunning;
       bgRunning = Array.isArray(r.running) && r.running.length > 0;
-      syncDesignSidebarBadge();
       if (wasRunning && !bgRunning && Array.isArray(r.recent) && r.recent[0]) {
         const fin = r.recent[0];
         const key = `${fin.designId}:${fin.finishedAt}`;
@@ -1822,7 +1898,7 @@
           document.getElementById('__lc_design_toast')?.remove();
           const t = document.createElement('div');
           t.id = '__lc_design_toast';
-          t.innerHTML = `${STATIC_FISH_IMG}<div><b>Design ready</b><div style="font-size:12px;opacity:.75">${esc(fin.title)} · Click to open</div></div>`;
+          t.innerHTML = `${STATIC_FISH_IMG}<div><b>${L('Design ready', '设计已完成')}</b><div style="font-size:12px;opacity:.75">${esc(fin.title)} · ${L('Click to open', '点击打开')}</div></div>`;
           t.onclick = () => { location.href = '/design?id=' + encodeURIComponent(fin.designId); };
           document.body.appendChild(t);
           setTimeout(() => t.remove(), 8000);
@@ -1835,6 +1911,14 @@
   let usageBadgeText = '';
   function applyUsageBadge(r) {
     if (!r || !r.ok || !r.data) return;
+    if (r.plan && typeof r.plan === 'object') {
+      if (r.plan.plan === 'free' || r.plan.plan === 'paid') userPlan = r.plan.plan;
+      if (typeof r.plan.maxSubagents === 'number') maxSubagents = r.plan.maxSubagents;
+      userPlanMeta = r.plan;
+      lastComposerSig = '';
+      lastSubagentSig = '';
+      renderComposerModeBar();
+    }
     const d = r.data;
     const cur = String(d.currency || 'USD').toUpperCase();
     const sym = cur === 'CNY' ? '¥' : cur === 'EUR' ? '€' : '$';
@@ -2046,13 +2130,12 @@
   let rafQueued = false;
   const runPatches = () => {
     rafQueued = false;
-    safeRun(addDesign);
     safeRun(addUsage);
     safeRun(rebrandLogos);
     safeRun(renderAnnouncementBar);
     safeRun(decorateModelSelectorBubbles);
-    if (codeMode) {
-      safeRun(renderComposerFolderBar);
+    safeRun(renderComposerModeBar);
+    if (isWorkMode()) {
       safeRun(renderSidebarFolderSessions);
     }
     safeRun(translateNativeUi);
@@ -2064,14 +2147,13 @@
   }).observe(document.documentElement, { childList: true, subtree: true });
 
   document.addEventListener('DOMContentLoaded', () => {
-    safeRun(addDesign);
     safeRun(addUsage);
     safeRun(rebrandLogos);
     safeRun(settingsHash);
-    if (new URLSearchParams(location.search).get('mode') === 'code') {
+    if (VALID_MODES.has(new URLSearchParams(location.search).get('mode') || '')) {
       history.replaceState(null, '', location.pathname);
     }
-    safeRun(renderComposerFolderBar);
+    safeRun(renderComposerModeBar);
     safeRun(renderSidebarFolderSessions);
     safeRun(syncRouteConversation);
     safeRun(refreshUsageBadge);

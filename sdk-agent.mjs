@@ -366,8 +366,8 @@ function launchBackgroundSubagent({
   const activeCount = bucket.agents.filter((a) => a.status === 'running' || a.turnRunId === turnRunId).length;
   if (activeCount >= planInfo.maxSubagents) {
     const msg = planInfo.plan === 'free'
-      ? `Sub-agent limit reached (${activeCount}/${planInfo.maxSubagents}). Free users can have at most 2 sub-agents; switch to Paid (Pro) plan for up to 5.`
-      : `Sub-agent limit reached (${activeCount}/${planInfo.maxSubagents}). Paid users can have at most 5 sub-agents.`;
+      ? `Sub-agent limit reached (${activeCount}/${planInfo.maxSubagents}). Standard users can have at most 2 sub-agents; cumulative recharge over ¥100 RMB (~$13.9) automatically unlocks Pro (up to 5 sub-agents).`
+      : `Sub-agent limit reached (${activeCount}/${planInfo.maxSubagents}). Pro users can have at most 5 sub-agents.`;
     return { ok: false, error: msg };
   }
 
@@ -574,6 +574,7 @@ function launchBackgroundSubagent({
 export async function runClaudeSdkTurn({
   convId,
   prompt,
+  attachments = [],
   workspace,
   model,
   cfg,
@@ -603,11 +604,11 @@ export async function runClaudeSdkTurn({
 
   const appendLines = [
     `Active workspace folder: ${workspace}.`,
-    `Current user plan: ${planInfo.plan === 'paid' ? 'Paid (Pro)' : 'Free'}. Maximum sub-agents: ${planInfo.maxSubagents} (Free: 2; Paid: 5).`,
+    `Current user tier: ${planInfo.plan === 'paid' ? 'Pro (cumulative recharge > ¥100 RMB)' : 'Standard'}. Maximum sub-agents: ${planInfo.maxSubagents} (Standard: 2; Pro with > ¥100 RMB cumulative recharge: 5).`,
     'You have `spawn_subagent` and `get_subagent_results` tools (from MCP server `work_subagents`) for background sub-agents:',
     `- When the user asks to summon sub-agents or investigate tasks in parallel, call \`spawn_subagent\` (up to ${planInfo.maxSubagents} total). Each sub-agent launches IMMEDIATELY in the background and does NOT block you.`,
     '- IMPORTANT: After launching background sub-agents, DO NOT stall or wait for them — immediately reply to the user confirming what sub-agents are running and start discussing/clarifying with the user right away! When sub-agents finish, their reports are automatically delivered to you in <background_subagents> (or via `get_subagent_results`).',
-    `- If the user asks for more than ${planInfo.maxSubagents} sub-agents, launch at most ${planInfo.maxSubagents} and briefly mention the ${planInfo.plan === 'paid' ? 'Paid (5)' : 'Free (2, upgrade to Paid for up to 5)'} limit.`,
+    `- If the user asks for more than ${planInfo.maxSubagents} sub-agents, launch at most ${planInfo.maxSubagents} and briefly mention the ${planInfo.plan === 'paid' ? 'Pro (5)' : 'Standard (2; cumulative recharge > ¥100 RMB unlocks Pro with up to 5)'} limit.`,
   ];
   if (customAppend) appendLines.push(customAppend);
 
@@ -618,7 +619,7 @@ export async function runClaudeSdkTurn({
     tools: [
       tool(
         'spawn_subagent',
-        `Launch an independent background sub-agent scoped to the current workspace. Returns IMMEDIATELY so you can keep discussing with the user while it runs. Plan quota: max ${planInfo.maxSubagents} sub-agents (${planInfo.plan === 'paid' ? 'Paid' : 'Free'}).`,
+        `Launch an independent background sub-agent scoped to the current workspace. Returns IMMEDIATELY so you can keep discussing with the user while it runs. Quota: max ${planInfo.maxSubagents} sub-agents (${planInfo.plan === 'paid' ? 'Pro' : 'Standard — Pro unlocks 5 when cumulative recharge > ¥100 RMB'}).`,
         {
           name: z.string().describe('Short 2-6 word display name for this sub-agent (e.g. "盘点个人目录", "Code Auditor")'),
           task: z.string().describe('Clear, self-contained task description and what structured findings to report back.'),
@@ -779,7 +780,27 @@ export async function runClaudeSdkTurn({
   let emittedAnyText = false;
   let lastResultError = '';
 
-  const q = query({ prompt: effectivePrompt, options });
+  const mediaBlocks = Array.isArray(attachments)
+    ? attachments.filter((b) => b && (b.type === 'image' || b.type === 'document'))
+    : [];
+  const sdkInput = mediaBlocks.length
+    ? (async function* () {
+        yield {
+          type: 'user',
+          message: {
+            role: 'user',
+            content: [
+              ...mediaBlocks,
+              { type: 'text', text: effectivePrompt || 'Please inspect the attached image(s) / document(s).' },
+            ],
+          },
+          parent_tool_use_id: null,
+          ...(resumeSessionId ? { session_id: resumeSessionId } : {}),
+        };
+      })()
+    : effectivePrompt;
+
+  const q = query({ prompt: sdkInput, options });
   try {
     for await (const msg of q) {
       if (abortController.signal.aborted) break;
