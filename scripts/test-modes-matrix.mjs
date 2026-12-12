@@ -307,7 +307,7 @@ try {
       });
     } catch {}
   }
-  await browser.close();
+  await Promise.race([browser.close().catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
 }
 
 const passed = results.filter((r) => r.ok).length;
@@ -317,3 +317,4 @@ if (passed !== results.length) {
   console.log('Failed cells:', JSON.stringify(results.filter((r) => !r.ok), null, 2));
   process.exit(1);
 }
+process.exit(0);

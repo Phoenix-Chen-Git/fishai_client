@@ -22,9 +22,10 @@ Whenever you change **any** backend, bridge UI, upload/document parser, mode rou
 
 ```bash
 npm run test:matrix
+npm run test:read-image
 ```
 
-(`scripts/test-modes-matrix.mjs`)
+(`scripts/test-modes-matrix.mjs` + `scripts/test-read-image-e2e.mjs` — verifies both user-upload 3×4 matrix AND Claude Agent SDK `Read`-tool local image delivery across Main Agent, Sub-agent, parallel Reads, and Session Resume)
 
 ### What the Matrix Must Verify (All 12 Cells Must Pass)
 

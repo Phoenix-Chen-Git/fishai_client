@@ -1,6 +1,6 @@
 {
   "name": "fish-ai-client",
-  "version": "0.5.8",
+  "version": "0.5.9",
   "description": "Fish AI desktop client",
   "author": "Fish AI",
   "private": true,
@@ -13,7 +13,8 @@
     "build:win": "electron-builder --win --publish never",
     "set-key": "node tools/set-key.mjs",
     "probe": "node tools/probe.mjs",
-    "test:matrix": "node scripts/test-modes-matrix.mjs"
+    "test:matrix": "node scripts/test-modes-matrix.mjs",
+    "test:read-image": "node scripts/test-read-image-e2e.mjs"
   },
   "build": {
     "appId": "app.fishai.client",
