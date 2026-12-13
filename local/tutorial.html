@@ -52,8 +52,8 @@ body[data-lang=en] span[data-l=en],body[data-lang=zh] span[data-l=zh]{display:in
     </div>
     <div class="mcard">
       <h3><span data-l="zh">工作</span><span data-l="en">Work</span></h3>
-      <p data-l="zh">在输入框底部选择本地文件夹，左侧自动按目录展开历史会话（支持收藏、重命名、删除）。内置官方 <b>Claude Agent SDK</b>，可读写代码、搜索目录、运行终端命令，默认改动前弹出审批卡片（也可开启 <b>自动执行</b>）。</p>
-      <p data-l="en">Pick a local folder right inside the composer; all opened folders and their sessions stay organized in the expandable left tree (star, rename, delete). Powered by the official <b>Claude Agent SDK</b> for reading, editing, and running terminal commands with approval cards (or <b>Auto-run</b>).</p>
+      <p data-l="zh">在输入框底部选择本地文件夹，左侧自动按目录展开历史会话（支持收藏、重命名、删除）。内置 <b>Fish AI 原生 Agent 引擎</b>，可读写代码、搜索目录、运行终端命令，默认改动前弹出审批卡片（也可开启 <b>自动执行</b>）。</p>
+      <p data-l="en">Pick a local folder right inside the composer; all opened folders and their sessions stay organized in the expandable left tree (star, rename, delete). Powered by the <b>Fish AI native Agent engine</b> for reading, editing, and running terminal commands with approval cards (or <b>Auto-run</b>).</p>
     </div>
     <div class="mcard">
       <h3><span data-l="zh">设计</span><span data-l="en">Design</span></h3>
@@ -66,14 +66,16 @@ body[data-lang=en] span[data-l=en],body[data-lang=zh] span[data-l=zh]{display:in
 <div class="card">
   <h2><span data-l="zh">3. 全模式文件与多模态读取</span><span data-l="en">3. Multimodal Upload &amp; Reading in All Modes</span></h2>
   <ul class="clean" data-l="zh">
-    <li><b>图片（PNG / JPG / WebP / GIF）</b>：在对话、工作、设计三种模式均可点击输入框左下角 <b>+</b> 上传或粘贴图片；工作模式中主助手与子代理通过 <code>Read</code> 工具直接读取本地图片（PNG/JPEG/WebP）也可在 Claude / GPT 等视觉模型中完整识别。</li>
-    <li><b>PDF 论文与文档</b>：Claude 系列模型原生直读 PDF 多模态内容（含图表版面）；GPT / SWE 等模型自动在本地提取完整分页文本，无需额外插件。</li>
-    <li><b>Word（.docx）与办公文件</b>：支持跨平台（macOS &amp; Windows）直接解析 <code>.docx</code>、<code>.pptx</code>、<code>.xlsx</code>、Markdown、CSV 与各类源码文件。</li>
+    <li><b>图片（PNG / JPG / WebP / GIF）</b>：在对话、工作、设计三种模式均可点击输入框左下角 <b>+</b> 上传或粘贴图片；工作模式中主助手与子代理通过 <code>Read</code> 工具直接读取本地图片也可在各类视觉模型中完整识别。</li>
+    <li><b>PDF 论文与文档（含内嵌图片与图表）</b>：自动解析完整分页文本，并同步渲染/提取 PDF 中的图片与页面视觉画面发给模型，论文插图、扫描页与图表都能看见。</li>
+    <li><b>Word（.docx）/ PPT（.pptx）/ Excel</b>：跨平台（macOS &amp; Windows）解析文档文字与表格，并<b>自动提取文档内嵌图片</b>一并传给多模态模型识别。</li>
+    <li><b>视频（MP4 / MOV / WebM / MKV 等）</b>：支持直接上传或拖拽视频文件，本地自动抽取关键帧与时长/分辨率信息传给视觉模型，跨平台免装 FFmpeg。</li>
   </ul>
   <ul class="clean" data-l="en">
-    <li><b>Images (PNG / JPG / WebP / GIF)</b>: Click <b>+</b> or paste in Chat, Work, or Design mode for vision understanding, UI debugging, or embedding assets; in Work mode, both the main agent and sub-agents can also inspect local images directly via the <code>Read</code> tool across Claude, GPT, and other vision models.</li>
-    <li><b>PDF documents &amp; papers</b>: Sent natively as multimodal PDF documents to Claude models, and automatically text-extracted locally for non-Claude models (GPT, SWE, etc.).</li>
-    <li><b>Word (.docx) &amp; office files</b>: Cross-platform (macOS &amp; Windows) parsing for <code>.docx</code>, <code>.pptx</code>, <code>.xlsx</code>, Markdown, CSV, and source code.</li>
+    <li><b>Images (PNG / JPG / WebP / GIF)</b>: Click <b>+</b> or paste in Chat, Work, or Design mode for vision understanding, UI debugging, or embedding assets; in Work mode, both the main agent and sub-agents can also inspect local images directly via the <code>Read</code> tool across vision models.</li>
+    <li><b>PDF documents &amp; papers (with embedded figures)</b>: Automatically extracts full page text AND renders/extracts embedded PDF figures &amp; pages as visual inputs so charts, diagrams, and scanned pages are all seen by the model.</li>
+    <li><b>Word (.docx) / PPT (.pptx) / Excel</b>: Cross-platform (macOS &amp; Windows) parsing for text &amp; tables plus <b>automatic extraction of embedded images</b> inside the document for multimodal vision models.</li>
+    <li><b>Videos (MP4 / MOV / WebM / MKV)</b>: Upload or drag-and-drop video files directly; keyframes, duration, and resolution are automatically extracted locally for vision models without requiring FFmpeg.</li>
   </ul>
 </div>
 
@@ -92,7 +94,27 @@ body[data-lang=en] span[data-l=en],body[data-lang=zh] span[data-l=zh]{display:in
 </div>
 
 <div class="card">
-  <h2><span data-l="zh">5. 用量、公告栏、语言切换与帮助</span><span data-l="en">5. Usage, Announcements, Language &amp; Help</span></h2>
+  <h2><span data-l="zh">5. 斜杠命令（内置 Agent 原生命令）</span><span data-l="en">5. Slash Commands (Native Agent Engine)</span></h2>
+  <ul class="clean" data-l="zh">
+    <li>在输入框键入 <b><code>/</code></b> 弹出命令与自定义技能面板（支持 <b>↑↓ 选择、Tab/Enter 填入</b>），工作模式下直接调用内置 Agent 原生命令：</li>
+    <li><b><code>/goal [--max N] &lt;目标&gt;</code></b>：直连原生 <code>/goal</code> 闭环引擎，持续执行与复核直到条件满足（默认上限 <b>45 轮</b>，可在「设置」自由修改 5–200 轮或用 <code>--max N</code> 单次覆盖）。</li>
+    <li><b><code>/plan &lt;需求&gt;</code></b>：启用原生只读规划模式，先调研给方案待确认后再修改。</li>
+    <li><b><code>/verify</code> · <code>/code-review</code> · <code>/simplify</code> · <code>/security-review</code> · <code>/debug</code></b>：原生端到端验证、代码审查、重构精简、安全审计与调试排错技能。</li>
+    <li><b><code>/deep-research</code> · <code>/compact</code> · <code>/context</code> · <code>/init</code></b>：原生深度研究、上下文压缩、Token 占用查看与项目指南初始化。</li>
+    <li><b><code>/team</code> · <code>/clear</code></b>：召唤鱼群并行子代理协同分工，或保留当前目录一键新开会话。</li>
+  </ul>
+  <ul class="clean" data-l="en">
+    <li>Type <b><code>/</code></b> at the start of the input box to open the command &amp; custom-skill palette (<b>↑↓ select · Tab/Enter insert</b>). Work mode connects directly to native Agent engine commands:</li>
+    <li><b><code>/goal [--max N] &lt;condition&gt;</code></b>: Native <code>/goal</code> loop engine—keeps working until the condition is met (default <b>45 turns</b>, customizable 5–200 in Settings or via <code>--max N</code>).</li>
+    <li><b><code>/plan &lt;task&gt;</code></b>: Native read-only planning mode before any edits.</li>
+    <li><b><code>/verify</code> · <code>/code-review</code> · <code>/simplify</code> · <code>/security-review</code> · <code>/debug</code></b>: Native verification, code review, simplification, security review, and debugging skills.</li>
+    <li><b><code>/deep-research</code> · <code>/compact</code> · <code>/context</code> · <code>/init</code></b>: Native deep research, context compaction, context inspector, and project guide generator.</li>
+    <li><b><code>/team</code> · <code>/clear</code></b>: Parallel Fish School teamwork or instant fresh session in the current folder.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2><span data-l="zh">6. 用量、公告栏、语言切换与帮助</span><span data-l="en">6. Usage, Announcements, Language &amp; Help</span></h2>
   <ul class="clean" data-l="zh">
     <li><b>用量与余额</b>：点击左侧栏 <b>用量</b> 或左下角菜单，实时查看账户余额、Pro 等级、最近 1/7/30 天费用与 Token 消耗分布。</li>
     <li><b>顶部公告栏</b>：页面顶部蓝色胶囊会展示最新活动与价格通知，点击可展开查看全文；也可在左下角菜单 → <b>公告栏</b>随时回看。</li>

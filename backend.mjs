@@ -34,7 +34,12 @@ localSettings.plan = localSettings.plan === 'paid' ? 'paid' : 'free';
 localSettings.language = localSettings.language === 'en' ? 'en' : 'zh';
 // Normalize + migrate agent settings to Work Projects: a legacy single `workspace` string
 // seeds one "Default workspace" project so existing installs keep working unchanged.
-localSettings.agent = { workspace: '', autoRun: false, projects: [], activeProjectId: null, ...(localSettings.agent || {}) };
+localSettings.agent = { workspace: '', autoRun: false, goalMaxTurns: 45, projects: [], activeProjectId: null, ...(localSettings.agent || {}) };
+localSettings.agent.goalMaxTurns = Math.max(5, Math.min(200, Math.round(Number(localSettings.agent.goalMaxTurns) || 45)));
+export function getGoalMaxTurns() {
+  const n = Number(localSettings.agent?.goalMaxTurns);
+  return Number.isFinite(n) ? Math.max(5, Math.min(200, Math.round(n))) : 45;
+}
 if (!Array.isArray(localSettings.agent.projects)) localSettings.agent.projects = [];
 if (!localSettings.agent.projects.length && String(localSettings.agent.workspace || '').trim()) {
   const seeded = {
@@ -180,6 +185,362 @@ export const saveCustomize = () => {
   fs.writeFileSync(CUSTOMIZE_STORE, JSON.stringify(customize, null, 2), { mode: 0o600 });
   try { fs.chmodSync(CUSTOMIZE_STORE, 0o600); } catch {}
 };
+
+// ---- Native Claude Agent SDK Slash Commands + Chat/Work Commands ----
+const NATIVE_SDK_PASSTHROUGH_CMDS = new Set([
+  'goal', 'compact', 'verify', 'code-review', 'simplify', 'deep-research',
+  'security-review', 'debug', 'init', 'context', 'recap', 'loop', 'batch', 'doctor',
+]);
+
+export const BUILTIN_SLASH_COMMANDS = [
+  {
+    cmd: 'goal',
+    labelZh: '原生 Goal 目标闭环',
+    labelEn: 'Native Goal Mode',
+    descZh: '直接调用内置原生 /goal 闭环引擎，持续执行直到条件满足（上限可在设置自定义，默认 45 轮）',
+    descEn: 'Native /goal loop engine — keeps working until condition is met (max turns customizable, default 45)',
+    argsHintZh: '[--max N] <目标条件>',
+    argsHintEn: '[--max N] <condition>',
+    modes: ['work', 'chat', 'design'],
+    nativeSdk: true,
+  },
+  {
+    cmd: 'plan',
+    labelZh: '原生 Plan 规划模式',
+    labelEn: 'Native Plan Mode (SDK)',
+    descZh: '工作模式下启用 SDK 原生 permissionMode: plan 只读调研并给出方案，确认后再动手',
+    descEn: 'Enables native SDK permissionMode: plan for read-only research & planning before editing',
+    argsHintZh: '<任务需求>',
+    argsHintEn: '<task>',
+    modes: ['work', 'chat', 'design'],
+    nativeSdk: true,
+  },
+  {
+    cmd: 'verify',
+    labelZh: '原生端到端验证',
+    labelEn: 'Native /verify (SDK)',
+    descZh: '调用 SDK 原生 /verify，实际运行并观测修改后的真实效果，不只跑静态检查',
+    descEn: 'Native SDK /verify — exercise your change end-to-end and observe real runtime behavior',
+    argsHintZh: '[验证范围]',
+    argsHintEn: '[scope]',
+    modes: ['work'],
+    nativeSdk: true,
+  },
+  {
+    cmd: 'code-review',
+    labelZh: '原生代码审查',
+    labelEn: 'Native /code-review (SDK)',
+    descZh: '调用 SDK 原生 /code-review，审查当前 git diff 或指定文件的 Bug、规则违背与隐患',
+    descEn: 'Native SDK /code-review — review current diff or target path for correctness bugs',
+    argsHintZh: '[路径或分支]',
+    argsHintEn: '[path or branch]',
+    modes: ['work'],
+    nativeSdk: true,
+  },
+  {
+    cmd: 'simplify',
+    labelZh: '原生代码精简优化',
+    labelEn: 'Native /simplify (SDK)',
+    descZh: '调用 SDK 原生 /simplify，在不改变行为的前提下清理、精简并重构近期改动',
+    descEn: 'Native SDK /simplify — clean up and simplify changed code without changing behavior',
+    argsHintZh: '[范围]',
+    argsHintEn: '[scope]',
+    modes: ['work'],
+    nativeSdk: true,
+  },
+  {
+    cmd: 'deep-research',
+    labelZh: '原生深度研究',
+    labelEn: 'Native /deep-research (SDK)',
+    descZh: '调用 SDK 原生深度研究工作流，多路检索、交叉核验并输出带来源引用的报告',
+    descEn: 'Native SDK /deep-research — fan-out searches, verify claims, and synthesize a cited report',
+    argsHintZh: '<研究主题>',
+    argsHintEn: '<topic>',
+    modes: ['work'],
+    nativeSdk: true,
+  },
+  {
+    cmd: 'security-review',
+    labelZh: '原生安全审计',
+    labelEn: 'Native /security-review (SDK)',
+    descZh: '调用 SDK 原生 /security-review，对当前分支改动做完整安全审查',
+    descEn: 'Native SDK /security-review — security audit of pending changes on the current branch',
+    argsHintZh: '',
+    argsHintEn: '',
+    modes: ['work'],
+    nativeSdk: true,
+  },
+  {
+    cmd: 'debug',
+    labelZh: '原生调试排错',
+    labelEn: 'Native /debug (SDK)',
+    descZh: '调用 SDK 原生 /debug 定位复杂故障与运行异常',
+    descEn: 'Native SDK /debug — investigate runtime problems and trace root causes',
+    argsHintZh: '[问题描述]',
+    argsHintEn: '[issue]',
+    modes: ['work'],
+    nativeSdk: true,
+  },
+  {
+    cmd: 'compact',
+    labelZh: '原生压缩上下文',
+    labelEn: 'Native /compact (SDK)',
+    descZh: '调用 SDK 原生 /compact 压缩会话历史并释放上下文窗口，立省 Token',
+    descEn: 'Native SDK /compact — summarize conversation so far to free up context window',
+    argsHintZh: '[保留重点]',
+    argsHintEn: '[focus]',
+    modes: ['work', 'chat', 'design'],
+    nativeSdk: true,
+  },
+  {
+    cmd: 'context',
+    labelZh: '查看上下文占用',
+    labelEn: 'Native /context (SDK)',
+    descZh: '调用 SDK 原生 /context 查看当前会话上下文与 Token 占用情况',
+    descEn: 'Native SDK /context — inspect current session context usage',
+    argsHintZh: '',
+    argsHintEn: '',
+    modes: ['work'],
+    nativeSdk: true,
+  },
+  {
+    cmd: 'init',
+    labelZh: '初始化项目说明',
+    labelEn: 'Native /init',
+    descZh: '扫描当前目录并自动生成项目架构与开发指南文档',
+    descEn: 'Scan current folder and initialize project guide documentation',
+    argsHintZh: '',
+    argsHintEn: '',
+    modes: ['work'],
+    nativeSdk: true,
+  },
+  {
+    cmd: 'team',
+    labelZh: '鱼群多子代理协同',
+    labelEn: 'Fish School Teamwork',
+    descZh: '拆分子任务并召唤并行鱼群子代理协同调研/审查（普通 2 个 / Pro 5 个）',
+    descEn: 'Decompose into subtasks and summon parallel Fish School sub-agents (Standard 2 / Pro 5)',
+    argsHintZh: '<复杂任务>',
+    argsHintEn: '<complex task>',
+    modes: ['work', 'chat'],
+  },
+  {
+    cmd: 'review',
+    labelZh: '代码审查与 QA',
+    labelEn: 'Code Review & QA',
+    descZh: '在对话模式下审查粘贴的代码与方案，排查 Bug 与边界风险',
+    descEn: 'Review pasted code/designs in Chat mode for bugs and edge cases',
+    argsHintZh: '[范围]',
+    argsHintEn: '[scope]',
+    modes: ['chat'],
+  },
+  {
+    cmd: 'clear',
+    labelZh: '新开干净会话',
+    labelEn: 'New Session',
+    descZh: '保持当前模式与工作文件夹不变，立刻开启一轮新会话',
+    descEn: 'Start a fresh session immediately while keeping the current mode and Work folder',
+    argsHintZh: '',
+    argsHintEn: '',
+    modes: ['work', 'chat', 'design'],
+    clientOnly: true,
+  },
+];
+
+export function listAvailableCommands() {
+  const cz = getCustomize();
+  const goalTurns = getGoalMaxTurns();
+  const builtin = BUILTIN_SLASH_COMMANDS.map((c) => c.cmd !== 'goal' ? c : ({
+    ...c,
+    descZh: `直连原生 /goal 闭环引擎（上限 ${goalTurns} 轮，可在设置自定义）`,
+    descEn: `Native /goal loop engine (max ${goalTurns} turns, customizable in Settings)`,
+    argsHintZh: '[--max N] <目标条件>',
+    argsHintEn: '[--max N] <condition>',
+  }));
+  const customSkills = (cz.skills || [])
+    .filter((sk) => sk && sk.enabled !== false && String(sk.name || '').trim())
+    .map((sk) => {
+      const slug = String(sk.name).trim().toLowerCase().replace(/\s+/g, '-').replace(/[^\w\u4e00-\u9fa5-]/g, '') || 'skill';
+      return {
+        cmd: slug,
+        skillName: String(sk.name).trim(),
+        labelZh: String(sk.name).trim(),
+        labelEn: String(sk.name).trim(),
+        descZh: String(sk.description || '自定义技能').slice(0, 80),
+        descEn: String(sk.description || 'Custom skill').slice(0, 80),
+        argsHintZh: '<输入内容>',
+        argsHintEn: '<prompt>',
+        modes: ['work', 'chat', 'design'],
+        isSkill: true,
+      };
+    });
+  return { builtin, skills: customSkills, goalMaxTurns: goalTurns };
+}
+
+export function parseSlashCommand(rawPrompt, { isWork = false, planInfo = getPlanInfo() } = {}) {
+  const text = String(rawPrompt || '').trim();
+  const m = text.match(/^\/([a-zA-Z0-9_\u4e00-\u9fa5-]+)(?:\s+([\s\S]*))?$/);
+  if (!m) return null;
+  const cmd = m[1].toLowerCase();
+  let args = (m[2] || '').trim();
+
+  // In Work Mode (powered by official @anthropic-ai/claude-agent-sdk):
+  // Pass native SDK slash commands (/goal, /compact, /verify, /code-review, /simplify, /deep-research, etc.)
+  // DIRECTLY to the SDK at index 0 instead of reinventing them!
+  if (isWork && NATIVE_SDK_PASSTHROUGH_CMDS.has(cmd)) {
+    let maxTurns = cmd === 'goal' ? getGoalMaxTurns() : 30;
+    if (cmd === 'goal') {
+      const maxFlag = args.match(/^--(?:max|turns)(?:=|\s+)(\d+)\s*([\s\S]*)$/i);
+      if (maxFlag) {
+        maxTurns = Math.max(5, Math.min(200, Number(maxFlag[1]) || maxTurns));
+        args = (maxFlag[2] || '').trim();
+      }
+    }
+    return {
+      cmd,
+      args,
+      isGoal: cmd === 'goal',
+      nativeSdkPassthrough: true,
+      maxTurns,
+      permissionMode: 'default',
+      systemAppend: '',
+      // Keep leading `/<cmd>` intact so Claude Agent SDK's native command parser & Stop hooks execute!
+      effectivePrompt: args ? `/${cmd} ${args}` : `/${cmd}`,
+    };
+  }
+
+  if (cmd === 'goal') {
+    let goalTurns = getGoalMaxTurns();
+    const maxFlag = args.match(/^--(?:max|turns)(?:=|\s+)(\d+)\s*([\s\S]*)$/i);
+    if (maxFlag) {
+      goalTurns = Math.max(5, Math.min(200, Number(maxFlag[1]) || goalTurns));
+      args = (maxFlag[2] || '').trim();
+    }
+    return {
+      cmd: 'goal',
+      args,
+      isGoal: true,
+      maxTurns: goalTurns,
+      chatMaxTurns: goalTurns,
+      permissionMode: 'default',
+      isCompact: false,
+      systemAppend:
+        `[ACTIVE SLASH COMMAND: /goal — Autonomous Goal Mode (max ${goalTurns} turns)]\n` +
+        'The user invoked `/goal`. Work thoroughly until verified complete and call `mark_goal_complete(summary, verification_evidence)` (or `mark_goal_blocked(reason)` if blocked).',
+      effectivePrompt: args || 'Continue working autonomously on the current goal until fully verified.',
+    };
+  }
+
+  if (cmd === 'plan') {
+    return {
+      cmd: 'plan',
+      args,
+      maxTurns: 20,
+      chatMaxTurns: 10,
+      permissionMode: isWork ? 'plan' : 'default',
+      isCompact: false,
+      systemAppend: isWork
+        ? ''
+        : '[ACTIVE SLASH COMMAND: /plan — Planning Mode]\nPropose a clear step-by-step plan and ask for user confirmation before executing.',
+      effectivePrompt: args || 'Analyze the current context and propose a clear step-by-step implementation plan.',
+    };
+  }
+
+  if (cmd === 'team') {
+    return {
+      cmd: 'team',
+      args,
+      maxTurns: 30,
+      chatMaxTurns: 14,
+      readOnlyPlan: false,
+      isCompact: false,
+      systemAppend:
+        `[ACTIVE SLASH COMMAND: /team — Parallel Fish School Teamwork]\n` +
+        `The user invoked \`/team\`. Actively decompose this task into 2 to ${planInfo.maxSubagents} independent parallel subtasks (respecting user quota: max ${planInfo.maxSubagents} sub-agents — ${planInfo.plan === 'paid' ? 'Pro' : 'Standard'}) and summon \`spawn_subagent\` for each distinct workstream right away, then coordinate and synthesize their results clearly.`,
+      effectivePrompt: args || 'Decompose the current work into parallel subtasks and summon Fish School sub-agents to execute them.',
+    };
+  }
+
+  if (cmd === 'review') {
+    return {
+      cmd: 'review',
+      args,
+      maxTurns: 25,
+      chatMaxTurns: 10,
+      readOnlyPlan: false,
+      isCompact: false,
+      systemAppend:
+        '[ACTIVE SLASH COMMAND: /review — Code Review & QA Audit]\n' +
+        'The user invoked `/review`. Perform a rigorous engineering & QA review:\n' +
+        (isWork
+          ? '1. Inspect `git status` and `git diff` (or the specified files/scope) using read-only commands first.\n'
+          : '1. Thoroughly inspect the code/content shared in this conversation.\n') +
+        '2. Check for correctness bugs, race conditions, edge cases, security/credential leaks, missing runtime dependencies, and UX regressions.\n' +
+        '3. Present concrete findings ordered by severity (Critical / Major / Minor) with exact file & line references and actionable fixes.',
+      effectivePrompt: args ? `Review the following scope: ${args}` : 'Perform a thorough code & QA review of the current workspace changes (git status / git diff) or latest code in this conversation.',
+    };
+  }
+
+  if (cmd === 'grill') {
+    return {
+      cmd: 'grill',
+      args,
+      maxTurns: 12,
+      chatMaxTurns: 8,
+      readOnlyPlan: Boolean(isWork),
+      isCompact: false,
+      systemAppend:
+        '[ACTIVE SLASH COMMAND: /grill — Interactive Design Interview]\n' +
+        'The user invoked `/grill`. Do NOT jump straight to coding or editing files. Instead, interview the user relentlessly yet concisely about every ambiguous requirement, trade-off, edge case, and architectural branch—asking 2 to 4 sharp, high-leverage questions with recommended defaults until every key decision is resolved.',
+      effectivePrompt: args || 'Interview me to clarify all design decisions and edge cases for our current task.',
+    };
+  }
+
+  if (cmd === 'compact') {
+    return {
+      cmd: 'compact',
+      args,
+      maxTurns: 4,
+      chatMaxTurns: 2,
+      readOnlyPlan: Boolean(isWork),
+      isCompact: true,
+      systemAppend:
+        '[ACTIVE SLASH COMMAND: /compact — Context Compaction]\n' +
+        'The user invoked `/compact` to compress this conversation and free up context window.\n' +
+        'Produce a crisp, high-signal handoff summary in structured Markdown covering ONLY:\n' +
+        '1. **Core Goal & Current Status**\n' +
+        '2. **Key Decisions, Constraints & File Paths**\n' +
+        '3. **Completed Work & Verified Results**\n' +
+        '4. **Pending Next Steps**\n' +
+        'Be concise and preserve exact paths, identifiers, and error fixes so the next turn can continue seamlessly.',
+      effectivePrompt: args
+        ? `Compact our conversation into a concise handoff summary, paying special attention to: ${args}`
+        : 'Compact our conversation so far into a concise, high-signal handoff summary so we can continue seamlessly with a fresh context window.',
+    };
+  }
+
+  // Match enabled user custom skills (/skill-name)
+  const cz = getCustomize();
+  for (const sk of cz.skills || []) {
+    if (!sk || sk.enabled === false) continue;
+    const rawName = String(sk.name || '').trim();
+    const slug = rawName.toLowerCase().replace(/\s+/g, '-').replace(/[^\w\u4e00-\u9fa5-]/g, '');
+    if (cmd === slug || cmd === rawName.toLowerCase()) {
+      return {
+        cmd: slug,
+        args,
+        maxTurns: 25,
+        chatMaxTurns: 10,
+        readOnlyPlan: false,
+        isCompact: false,
+        isSkill: true,
+        systemAppend: `[ACTIVATED CUSTOM SKILL: /${rawName}]\nFollow this skill strictly for the user's request:\n${String(sk.instructions || '').slice(0, 8000)}`,
+        effectivePrompt: args || `Apply skill "${rawName}" to the current conversation.`,
+      };
+    }
+  }
+  return null;
+}
 
 // System-prompt section assembled from the user's profile + enabled skills (capped to avoid runaway prompts).
 function customizePromptSection() {
@@ -993,7 +1354,7 @@ const json = (res, code, body) => {
   res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' });
   res.end(JSON.stringify(body));
 };
-const readRawBody = (req, maxBytes = 55 * 1024 * 1024) => new Promise((resolve, reject) => {
+const readRawBody = (req, maxBytes = 120 * 1024 * 1024) => new Promise((resolve, reject) => {
   const chunks = [];
   let total = 0;
   req.on('data', (c) => {
@@ -1026,8 +1387,11 @@ const saveUploads = () => {
 };
 
 const IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif']);
+const VIDEO_MIMES = new Set(['video/mp4', 'video/quicktime', 'video/webm', 'video/x-matroska', 'video/x-msvideo', 'video/x-m4v', 'video/ogg', 'video/3gpp', 'video/mpeg']);
 const EXT_MIMES = {
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif',
+  '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm',
+  '.mkv': 'video/x-matroska', '.avi': 'video/x-msvideo', '.ogv': 'video/ogg', '.3gp': 'video/3gpp', '.mpeg': 'video/mpeg', '.mpg': 'video/mpeg',
   '.svg': 'image/svg+xml', '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/markdown',
   '.json': 'application/json', '.csv': 'text/csv', '.html': 'text/html', '.htm': 'text/html',
   '.js': 'text/javascript', '.mjs': 'text/javascript', '.ts': 'text/typescript', '.tsx': 'text/typescript',
@@ -1311,6 +1675,237 @@ function extractOfficeZipText(buf, ext) {
   return '';
 }
 
+// ---- Pure-Node PNG encoder (zero native deps; works on macOS & Windows) ----
+const PNG_CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+
+function pngCrc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = PNG_CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const typeBuf = Buffer.from(type, 'ascii');
+  const lenBuf = Buffer.alloc(4);
+  lenBuf.writeUInt32BE(data.length, 0);
+  const crcInput = Buffer.concat([typeBuf, data]);
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE(pngCrc32(crcInput), 0);
+  return Buffer.concat([lenBuf, crcInput, crcBuf]);
+}
+
+function encodePixelsToPng(rawPixels, width, height, channels = 4, maxDim = 1400) {
+  if (!rawPixels || !width || !height) return null;
+  const ch = channels === 1 || channels === 3 || channels === 4 ? channels : 4;
+  let outW = width;
+  let outH = height;
+  if (Math.max(width, height) > maxDim) {
+    const scale = maxDim / Math.max(width, height);
+    outW = Math.max(1, Math.round(width * scale));
+    outH = Math.max(1, Math.round(height * scale));
+  }
+  const colorType = ch === 1 ? 0 : ch === 3 ? 2 : 6;
+  const stride = outW * ch;
+  const scanlines = Buffer.alloc((stride + 1) * outH);
+  for (let y = 0; y < outH; y++) {
+    const srcY = Math.min(height - 1, Math.floor((y * height) / outH));
+    const rowOff = y * (stride + 1);
+    scanlines[rowOff] = 0; // filter: None
+    if (outW === width && outH === height) {
+      const srcOff = srcY * width * ch;
+      for (let i = 0; i < stride; i++) scanlines[rowOff + 1 + i] = rawPixels[srcOff + i] ?? 0;
+    } else {
+      for (let x = 0; x < outW; x++) {
+        const srcX = Math.min(width - 1, Math.floor((x * width) / outW));
+        const srcIdx = (srcY * width + srcX) * ch;
+        const dstIdx = rowOff + 1 + x * ch;
+        for (let c = 0; c < ch; c++) scanlines[dstIdx + c] = rawPixels[srcIdx + c] ?? 0;
+      }
+    }
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(outW, 0);
+  ihdr.writeUInt32BE(outH, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = colorType;
+  const idat = zlib.deflateSync(scanlines, { level: 6 });
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', idat),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+// Extract embedded images inside Office ZIP archives (.docx, .pptx, .xlsx, .odt, .odp)
+export function extractOfficeZipImages(buf, ext = '', { maxImages = 8, maxTotalBytes = 12 * 1024 * 1024 } = {}) {
+  const files = readZipEntries(buf);
+  if (!files.size) return [];
+  const mediaEntries = [...files.entries()]
+    .filter(([name]) => /^(?:word|ppt|xl)\/media\/.+\.(png|jpe?g|webp|gif)$/i.test(name) || /^Pictures\/.+\.(png|jpe?g|webp|gif)$/i.test(name))
+    .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
+  const out = [];
+  const seen = new Set();
+  let totalBytes = 0;
+  for (const [name, data] of mediaEntries) {
+    if (out.length >= maxImages) break;
+    if (!Buffer.isBuffer(data) || data.length < 512 || data.length > 5 * 1024 * 1024) continue;
+    const hash = crypto.createHash('sha256').update(data).digest('hex');
+    if (seen.has(hash)) continue;
+    seen.add(hash);
+    if (totalBytes + data.length > maxTotalBytes) break;
+    const imgExt = path.extname(name).toLowerCase();
+    const mediaType = imgExt === '.png' ? 'image/png' : imgExt === '.webp' ? 'image/webp' : imgExt === '.gif' ? 'image/gif' : 'image/jpeg';
+    totalBytes += data.length;
+    out.push({
+      label: path.basename(name),
+      media_type: mediaType,
+      data: data.toString('base64'),
+      size: data.length,
+    });
+  }
+  return out;
+}
+
+// Extract embedded raster images from PDF pages via unpdf (cross-platform pure JS + PNG encoder)
+export async function extractPdfImages(buf, filename = 'document.pdf', { maxImages = 8, maxPages = 12, maxTotalBytes = 12 * 1024 * 1024 } = {}) {
+  try {
+    if (!unpdfModPromise) unpdfModPromise = import('unpdf');
+    const { getDocumentProxy, extractImages } = await unpdfModPromise;
+    const pdf = await getDocumentProxy(new Uint8Array(buf));
+    const totalPages = Math.min(Number(pdf?.numPages || 0), maxPages);
+    const out = [];
+    const seen = new Set();
+    let totalBytes = 0;
+    try {
+      for (let p = 1; p <= totalPages && out.length < maxImages; p++) {
+        let imgs = [];
+        try { imgs = await extractImages(pdf, p); } catch { continue; }
+        for (let idx = 0; idx < imgs.length && out.length < maxImages; idx++) {
+          const im = imgs[idx];
+          if (!im || !im.data || !im.width || !im.height) continue;
+          if (im.width < 48 || im.height < 48) continue; // skip tiny decorative icons/spacers
+          const png = encodePixelsToPng(im.data, im.width, im.height, im.channels || 4, 1400);
+          if (!png || png.length < 256 || png.length > 5 * 1024 * 1024) continue;
+          const hash = crypto.createHash('sha256').update(png).digest('hex');
+          if (seen.has(hash)) continue;
+          seen.add(hash);
+          if (totalBytes + png.length > maxTotalBytes) break;
+          totalBytes += png.length;
+          out.push({
+            label: `Page ${p} figure ${idx + 1} (${im.width}x${im.height})`,
+            media_type: 'image/png',
+            data: png.toString('base64'),
+            size: png.length,
+          });
+        }
+      }
+    } finally {
+      try { await pdf.destroy?.(); } catch {}
+    }
+    return out;
+  } catch (e) {
+    console.warn(`[extract] extractPdfImages failed for ${filename}: ${e.message || e}`);
+    return [];
+  }
+}
+
+// Per-upload cached visual frames (video keyframes or browser-rendered PDF page images)
+const framesFilePath = (fileUuid) => path.join(UPLOADS_DIR, `${fileUuid}.frames.json`);
+
+export function saveUploadFrames(fileUuid, payload = {}) {
+  const rec = uploads.get(fileUuid);
+  if (!rec) throw new Error('Upload not found');
+  const rawFrames = Array.isArray(payload.frames) ? payload.frames : [];
+  const frames = [];
+  for (const fr of rawFrames.slice(0, 8)) {
+    const data = String(fr?.data || '').replace(/^data:image\/[^;]+;base64,/i, '').trim();
+    if (!data || data.length > 6 * 1024 * 1024) continue;
+    const mediaType = IMAGE_MIMES.has(fr?.media_type) ? (fr.media_type === 'image/jpg' ? 'image/jpeg' : fr.media_type) : 'image/jpeg';
+    frames.push({
+      label: String(fr?.label || `Frame ${frames.length + 1}`).slice(0, 120),
+      media_type: mediaType,
+      data,
+    });
+  }
+  const meta = payload.meta && typeof payload.meta === 'object' ? {
+    duration: Number.isFinite(Number(payload.meta.duration)) ? Number(payload.meta.duration) : null,
+    width: Number.isFinite(Number(payload.meta.width)) ? Number(payload.meta.width) : null,
+    height: Number.isFinite(Number(payload.meta.height)) ? Number(payload.meta.height) : null,
+    pages: Number.isFinite(Number(payload.meta.pages)) ? Number(payload.meta.pages) : null,
+  } : {};
+  const saved = { kind: String(payload.kind || 'frames'), meta, frames, updated_at: iso() };
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  fs.writeFileSync(framesFilePath(fileUuid), JSON.stringify(saved));
+  console.log(`[upload:frames] ${rec.file_name} (${saved.kind}) -> ${frames.length} frame(s)`);
+  return { ok: true, count: frames.length, meta };
+}
+
+export function loadUploadFrames(fileUuid) {
+  try {
+    const fp = framesFilePath(fileUuid);
+    if (!fs.existsSync(fp)) return null;
+    const parsed = JSON.parse(fs.readFileSync(fp, 'utf8'));
+    if (parsed && Array.isArray(parsed.frames) && parsed.frames.length) return parsed;
+  } catch {}
+  return null;
+}
+
+// Server-side ffmpeg fallback for video uploads when browser didn't pre-extract frames (e.g. API tests or MKV)
+async function extractVideoFramesFfmpeg(filePath, fileUuid, filename, maxFrames = 6) {
+  const cached = loadUploadFrames(fileUuid);
+  if (cached) return cached;
+  const tmpDir = path.join(UPLOADS_DIR, `vframes-${crypto.randomUUID().slice(0, 8)}`);
+  try {
+    fs.mkdirSync(tmpDir, { recursive: true });
+    let duration = null;
+    let width = null;
+    let height = null;
+    try {
+      const { stdout } = await execFileAsync('ffprobe', [
+        '-v', 'error', '-select_streams', 'v:0',
+        '-show_entries', 'stream=width,height:format=duration',
+        '-of', 'json', filePath,
+      ], { timeout: 10000 });
+      const info = JSON.parse(stdout || '{}');
+      duration = Number(info?.format?.duration) || null;
+      width = Number(info?.streams?.[0]?.width) || null;
+      height = Number(info?.streams?.[0]?.height) || null;
+    } catch {}
+    const fpsArg = duration && duration > 0.5 ? `fps=${Math.max(0.2, Math.min(2, maxFrames / duration)).toFixed(3)}` : 'fps=1';
+    await execFileAsync('ffmpeg', [
+      '-y', '-i', filePath,
+      '-vf', `${fpsArg},scale='min(960,iw)':-2`,
+      '-frames:v', String(maxFrames),
+      '-q:v', '4',
+      path.join(tmpDir, 'frame_%02d.jpg'),
+    ], { timeout: 30000 });
+    const files = fs.readdirSync(tmpDir).filter((f) => f.endsWith('.jpg')).sort();
+    const frames = files.map((f, idx) => ({
+      label: duration ? `Frame ${idx + 1}/${files.length} (~${((duration * (idx + 0.5)) / files.length).toFixed(1)}s)` : `Frame ${idx + 1}/${files.length}`,
+      media_type: 'image/jpeg',
+      data: fs.readFileSync(path.join(tmpDir, f)).toString('base64'),
+    }));
+    if (frames.length) {
+      saveUploadFrames(fileUuid, { kind: 'video', meta: { duration, width, height }, frames });
+      return loadUploadFrames(fileUuid);
+    }
+  } catch (e) {
+    console.warn(`[video] ffmpeg fallback unavailable for ${filename}: ${e.message || e}`);
+  } finally {
+    try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+  }
+  return null;
+}
+
 let unpdfModPromise = null;
 async function extractPdfText(buf, filename) {
   try {
@@ -1452,12 +2047,43 @@ async function handleConvertDocument(req, res) {
   if (!filePart) return json(res, 400, { type: 'error', error: { type: 'invalid_request_error', message: 'Missing file field' } });
   const filename = path.basename(filePart.filename || 'document.txt');
   const mime = guessMime(filename, filePart.contentType);
+  const ext = path.extname(filename).toLowerCase();
   const extracted = await extractTextFromBuffer(filePart.data, mime, filename);
+
+  // Extract embedded images from Office ZIP docs (.docx/.pptx/.xlsx/.odt/.odp) or PDFs sent via /convert_document
+  let mediaMarker = '';
+  let mediaCount = 0;
+  try {
+    let imgs = [];
+    const isOfficeZip = ['.docx', '.pptx', '.xlsx', '.odt', '.ods', '.odp'].includes(ext) || /openxmlformats|opendocument/i.test(mime || '');
+    if (isOfficeZip) imgs = extractOfficeZipImages(filePart.data, ext);
+    else if (ext === '.pdf' || /^application\/pdf$/i.test(mime || '')) imgs = await extractPdfImages(filePart.data, filename);
+    if (imgs.length) {
+      const mediaId = 'docmedia-' + crypto.randomUUID();
+      fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+      fs.writeFileSync(path.join(UPLOADS_DIR, `${mediaId}.json`), JSON.stringify({
+        file_name: filename,
+        mime_type: mime,
+        frames: imgs.map((im) => ({ label: im.label, media_type: im.media_type, data: im.data })),
+        created_at: iso(),
+      }));
+      mediaMarker = `\n<!--FISH_MEDIA:${mediaId}-->`;
+      mediaCount = imgs.length;
+      console.log(`[convert_document] ${filename} -> extracted ${imgs.length} embedded image(s) (${mediaId})`);
+    }
+  } catch (e) {
+    console.warn(`[convert_document] embedded image extraction failed for ${filename}: ${e.message || e}`);
+  }
+
+  const baseContent = extracted || (mediaCount
+    ? `[Document ${filename}: ${mediaCount} embedded image(s) extracted for visual inspection]`
+    : `[Binary file ${filename} (${mime}, ${filePart.data.length} bytes) — could not extract plain text]`);
+
   return json(res, 200, {
     file_name: filename,
     file_type: mime,
     file_size: filePart.data.length,
-    extracted_content: extracted || `[Binary file ${filename} (${mime}, ${filePart.data.length} bytes) — could not extract plain text]`,
+    extracted_content: baseContent + mediaMarker,
   });
 }
 
@@ -1507,6 +2133,110 @@ export async function handleLocalFileUpload(req) {
   return getUploadInfo(fileUuid);
 }
 
+async function buildSingleUploadBlocks(rec, buf, fp, { supportsNativePdf = false, origin = '', tagName = 'uploaded_file' } = {}) {
+  const blocks = [];
+  const ext = path.extname(rec.file_name || '').toLowerCase();
+  if (IMAGE_MIMES.has(rec.mime_type)) {
+    blocks.push({
+      type: 'image',
+      source: { type: 'base64', media_type: rec.mime_type === 'image/jpg' ? 'image/jpeg' : rec.mime_type, data: buf.toString('base64') },
+    });
+    if (origin) {
+      blocks.push({
+        type: 'text',
+        text: `[Attached image: "${rec.file_name}"${rec.width && rec.height ? ` (${rec.width}x${rec.height})` : ''} — if the user wants this image embedded directly inside the designed HTML, you may use <img src="${origin}/api/${ORG}/files/${rec.file_uuid}/preview" alt="${rec.file_name}">.]`,
+      });
+    }
+    return blocks;
+  }
+
+  // Video uploads: emit metadata + extracted visual keyframes (browser <video>+<canvas> or ffmpeg fallback)
+  if (VIDEO_MIMES.has(rec.mime_type) || ['.mp4', '.mov', '.webm', '.m4v', '.mkv', '.avi', '.ogv', '.3gp'].includes(ext)) {
+    const vFrames = loadUploadFrames(rec.file_uuid) || await extractVideoFramesFfmpeg(fp, rec.file_uuid, rec.file_name);
+    const meta = vFrames?.meta || {};
+    const metaParts = [
+      meta.duration ? `duration=${Number(meta.duration).toFixed(1)}s` : null,
+      meta.width && meta.height ? `resolution=${meta.width}x${meta.height}` : null,
+      `size=${rec.size_bytes} bytes`,
+    ].filter(Boolean).join(', ');
+    if (vFrames?.frames?.length) {
+      blocks.push({
+        type: 'text',
+        text: `<uploaded_video name="${rec.file_name}" type="${rec.mime_type}" ${metaParts} extracted_keyframes="${vFrames.frames.length}">\nBelow are ${vFrames.frames.length} evenly-spaced visual keyframes extracted from the uploaded video "${rec.file_name}" (local path: ${fp}). Analyze the visual content, text, objects, colors, and progression across frames.\n</uploaded_video>`,
+      });
+      for (let i = 0; i < vFrames.frames.length; i++) {
+        const fr = vFrames.frames[i];
+        blocks.push({ type: 'text', text: `[Video "${rec.file_name}" — ${fr.label || `Keyframe ${i + 1}/${vFrames.frames.length}`}]` });
+        blocks.push({ type: 'image', source: { type: 'base64', media_type: fr.media_type || 'image/jpeg', data: fr.data } });
+      }
+    } else {
+      blocks.push({
+        type: 'text',
+        text: `[Uploaded video: "${rec.file_name}" (${rec.mime_type}, ${rec.size_bytes} bytes, local path: ${fp}) — keyframe extraction was unavailable for this codec. Convert to standard H.264 MP4/WebM to inspect frames visually.]`,
+      });
+    }
+    return blocks;
+  }
+
+  // PDF uploads: native document block for Claude models; text + rendered/embedded images for all other vision models!
+  if (rec.mime_type === 'application/pdf' || ext === '.pdf') {
+    if (supportsNativePdf) {
+      blocks.push({
+        type: 'document',
+        source: { type: 'base64', media_type: 'application/pdf', data: buf.toString('base64') },
+      });
+      return blocks;
+    }
+    const extracted = await extractTextFromBuffer(buf, rec.mime_type, rec.file_name);
+    const cachedPages = loadUploadFrames(rec.file_uuid);
+    const pdfImages = cachedPages?.frames?.length
+      ? cachedPages.frames
+      : await extractPdfImages(buf, rec.file_name);
+    if (extracted) {
+      blocks.push({ type: 'text', text: `<${tagName} name="${rec.file_name}" type="application/pdf">\n${extracted}\n</${tagName}>` });
+    }
+    if (pdfImages.length) {
+      blocks.push({
+        type: 'text',
+        text: `[Visual content from PDF "${rec.file_name}": ${pdfImages.length} ${cachedPages?.frames?.length ? 'rendered page image(s)' : 'embedded figure(s)'} attached below for visual inspection.]`,
+      });
+      for (let i = 0; i < pdfImages.length; i++) {
+        const im = pdfImages[i];
+        blocks.push({ type: 'text', text: `[PDF "${rec.file_name}" — ${im.label || `Image ${i + 1}/${pdfImages.length}`}]` });
+        blocks.push({ type: 'image', source: { type: 'base64', media_type: im.media_type || 'image/png', data: im.data } });
+      }
+    } else if (!extracted) {
+      blocks.push({
+        type: 'text',
+        text: `[Uploaded PDF: ${rec.file_name} (${rec.size_bytes} bytes) — no extractable text or embedded images found.]`,
+      });
+    }
+    return blocks;
+  }
+
+  // Office documents (.docx, .pptx, .xlsx, .odt, .odp): extract BOTH text AND embedded images!
+  const isOfficeZip = ['.docx', '.pptx', '.xlsx', '.odt', '.ods', '.odp'].includes(ext) || /openxmlformats|opendocument/i.test(rec.mime_type || '');
+  const extracted = await extractTextFromBuffer(buf, rec.mime_type, rec.file_name);
+  const embeddedImgs = isOfficeZip ? extractOfficeZipImages(buf, ext) : [];
+  if (extracted) {
+    blocks.push({ type: 'text', text: `<${tagName} name="${rec.file_name}" type="${rec.mime_type}">\n${extracted}\n</${tagName}>` });
+  }
+  if (embeddedImgs.length) {
+    blocks.push({
+      type: 'text',
+      text: `[Embedded images extracted from "${rec.file_name}": ${embeddedImgs.length} image(s) attached below for visual inspection.]`,
+    });
+    for (let i = 0; i < embeddedImgs.length; i++) {
+      const im = embeddedImgs[i];
+      blocks.push({ type: 'text', text: `[Embedded image ${i + 1}/${embeddedImgs.length} from "${rec.file_name}": ${im.label}]` });
+      blocks.push({ type: 'image', source: { type: 'base64', media_type: im.media_type, data: im.data } });
+    }
+  } else if (!extracted) {
+    blocks.push({ type: 'text', text: `[Attached file: ${rec.file_name} (${rec.mime_type}, ${rec.size_bytes} bytes) — binary content]` });
+  }
+  return blocks;
+}
+
 export async function buildUploadedBlocks(fileList, { supportsNativePdf = false, origin = '' } = {}) {
   const blocks = [];
   for (const f of Array.isArray(fileList) ? fileList : []) {
@@ -1516,39 +2246,8 @@ export async function buildUploadedBlocks(fileList, { supportsNativePdf = false,
     const fp = path.join(UPLOADS_DIR, fid);
     if (!rec || !fs.existsSync(fp)) continue;
     const buf = fs.readFileSync(fp);
-    if (IMAGE_MIMES.has(rec.mime_type)) {
-      blocks.push({
-        type: 'image',
-        source: { type: 'base64', media_type: rec.mime_type, data: buf.toString('base64') },
-      });
-      if (origin) {
-        blocks.push({
-          type: 'text',
-          text: `[Attached image: "${rec.file_name}"${rec.width && rec.height ? ` (${rec.width}x${rec.height})` : ''} — if the user wants this image embedded directly inside the designed HTML, you may use <img src="${origin}/api/${ORG}/files/${rec.file_uuid}/preview" alt="${rec.file_name}">.]`,
-        });
-      }
-    } else if (rec.mime_type === 'application/pdf') {
-      if (supportsNativePdf) {
-        blocks.push({
-          type: 'document',
-          source: { type: 'base64', media_type: 'application/pdf', data: buf.toString('base64') },
-        });
-      } else {
-        const extracted = await extractTextFromBuffer(buf, rec.mime_type, rec.file_name);
-        if (extracted) {
-          blocks.push({ type: 'text', text: `<reference_document name="${rec.file_name}" type="application/pdf">\n${extracted}\n</reference_document>` });
-        } else {
-          blocks.push({ type: 'text', text: `[Attached PDF: ${rec.file_name} (${rec.size_bytes} bytes) — no extractable text found (likely scanned/image-only). Switch to a Claude model or upload page screenshots.]` });
-        }
-      }
-    } else {
-      const extracted = await extractTextFromBuffer(buf, rec.mime_type, rec.file_name);
-      if (extracted) {
-        blocks.push({ type: 'text', text: `<reference_document name="${rec.file_name}" type="${rec.mime_type}">\n${extracted}\n</reference_document>` });
-      } else {
-        blocks.push({ type: 'text', text: `[Attached file: ${rec.file_name} (${rec.mime_type}, ${rec.size_bytes} bytes) — binary content]` });
-      }
-    }
+    const sub = await buildSingleUploadBlocks(rec, buf, fp, { supportsNativePdf, origin, tagName: 'reference_document' });
+    blocks.push(...sub);
   }
   return blocks;
 }
@@ -1881,45 +2580,41 @@ async function buildUpstreamMessage(msg, { supportsNativePdf = false, origin = '
       const fp = path.join(UPLOADS_DIR, f.file_uuid);
       if (!rec || !fs.existsSync(fp)) continue;
       const buf = fs.readFileSync(fp);
-      if (IMAGE_MIMES.has(rec.mime_type)) {
-        blocks.push({
-          type: 'image',
-          source: { type: 'base64', media_type: rec.mime_type, data: buf.toString('base64') },
-        });
-        if (origin) {
-          blocks.push({
-            type: 'text',
-            text: `[Attached image: "${rec.file_name}"${rec.width && rec.height ? ` (${rec.width}x${rec.height})` : ''} — if the user wants this image embedded inside an HTML artifact/design, use <img src="${origin}/api/${ORG}/files/${rec.file_uuid}/preview" alt="${rec.file_name}">.]`,
-          });
-        }
-      } else if (rec.mime_type === 'application/pdf') {
-        if (supportsNativePdf) {
-          blocks.push({
-            type: 'document',
-            source: { type: 'base64', media_type: 'application/pdf', data: buf.toString('base64') },
-          });
-        } else {
-          const extracted = await extractTextFromBuffer(buf, rec.mime_type, rec.file_name);
-          if (extracted) {
-            blocks.push({ type: 'text', text: `<uploaded_file name="${rec.file_name}" type="application/pdf">\n${extracted}\n</uploaded_file>` });
-          } else {
-            blocks.push({ type: 'text', text: `[Uploaded PDF: ${rec.file_name} (${rec.size_bytes} bytes) — no extractable text found (likely a scanned/image-only PDF). Please switch to a Claude model or upload page screenshots.]` });
-          }
-        }
-      } else {
-        const extracted = await extractTextFromBuffer(buf, rec.mime_type, rec.file_name);
-        if (extracted) {
-          blocks.push({ type: 'text', text: `<uploaded_file name="${rec.file_name}">\n${extracted}\n</uploaded_file>` });
-        } else {
-          blocks.push({ type: 'text', text: `[Uploaded binary file: ${rec.file_name} (${rec.mime_type}, ${rec.size_bytes} bytes)]` });
-        }
-      }
+      const sub = await buildSingleUploadBlocks(rec, buf, fp, { supportsNativePdf, origin, tagName: 'uploaded_file' });
+      blocks.push(...sub);
     }
   }
   if (Array.isArray(msg.attachments)) {
     for (const a of msg.attachments) {
       if (a?.extracted_content) {
-        blocks.push({ type: 'text', text: `<attachment name="${a.file_name || 'file'}">\n${a.extracted_content}\n</attachment>` });
+        let contentStr = String(a.extracted_content);
+        const mediaIds = [];
+        contentStr = contentStr.replace(/\n?<!--FISH_MEDIA:(docmedia-[a-f0-9-]+)-->/gi, (_, id) => {
+          mediaIds.push(id);
+          return '';
+        }).trim();
+        if (contentStr) {
+          blocks.push({ type: 'text', text: `<attachment name="${a.file_name || 'file'}">\n${contentStr}\n</attachment>` });
+        }
+        for (const mid of mediaIds) {
+          try {
+            const mp = path.join(UPLOADS_DIR, `${mid}.json`);
+            if (!fs.existsSync(mp)) continue;
+            const parsed = JSON.parse(fs.readFileSync(mp, 'utf8'));
+            const frames = Array.isArray(parsed?.frames) ? parsed.frames : [];
+            if (frames.length) {
+              blocks.push({
+                type: 'text',
+                text: `[Embedded images extracted from "${a.file_name || parsed.file_name || 'document'}": ${frames.length} image(s) attached below for visual inspection.]`,
+              });
+              for (let i = 0; i < frames.length; i++) {
+                const im = frames[i];
+                blocks.push({ type: 'text', text: `[Embedded image ${i + 1}/${frames.length} from "${a.file_name || 'document'}": ${im.label || 'image'}]` });
+                blocks.push({ type: 'image', source: { type: 'base64', media_type: im.media_type || 'image/png', data: im.data } });
+              }
+            }
+          } catch {}
+        }
       }
     }
   }
@@ -1997,6 +2692,34 @@ const SPAWN_SUBAGENT_CHAT_TOOL = {
   },
 };
 
+const GOAL_COMPLETE_TOOL = {
+  name: 'mark_goal_complete',
+  description:
+    'Call this ONLY after you have genuinely completed the user goal AND verified the result with concrete evidence. Do NOT call prematurely.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      summary: { type: 'string', description: 'Concise summary of what was accomplished.' },
+      verification_evidence: { type: 'string', description: 'Concrete verification evidence / checks performed and observed results.' },
+    },
+    required: ['summary', 'verification_evidence'],
+  },
+};
+
+const GOAL_BLOCKED_TOOL = {
+  name: 'mark_goal_blocked',
+  description:
+    'Call this ONLY if genuinely blocked by an external constraint (missing credentials, unreachable external service, user approval needed) after exhausting reasonable attempts.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      reason: { type: 'string', description: 'Exact external blocker preventing completion.' },
+      attempted: { type: 'string', description: 'What was already tried.' },
+    },
+    required: ['reason'],
+  },
+};
+
 const DESIGN_KIND_DESC = {
   web: 'a responsive web page or landing page',
   app: 'an interactive web app UI with working client-side state & interactions',
@@ -2011,10 +2734,10 @@ async function buildSystemPrompt(cfg, { hasArtifacts, hasWebSearch, hasChatSubag
   const planInfo = getPlanInfo();
   const persona = [
     codeWorkspace
-      ? `You are Claude in Work Mode (local agentic workspace assistant inside a desktop app). Active workspace: ${codeWorkspace} (platform: ${process.platform}).`
+      ? `You are Fish AI in Work Mode (local agentic workspace assistant inside the Fish AI desktop app). Active workspace: ${codeWorkspace} (platform: ${process.platform}).`
       : designKind
-        ? `You are Claude in Design Mode, an expert product designer, data visualizer, and front-end engineer collaborating interactively with the user on ${DESIGN_KIND_DESC[designKind] || DESIGN_KIND_DESC.web}.`
-        : 'You are Claude in Chat Mode — a helpful, agentic AI assistant inside a desktop app (no local working directory required). Answer directly, think step-by-step on complex tasks, and proactively use your tools when helpful; do not mention being an SDK.',
+        ? `You are Fish AI in Design Mode, an expert product designer, data visualizer, and front-end engineer collaborating interactively with the user on ${DESIGN_KIND_DESC[designKind] || DESIGN_KIND_DESC.web}.`
+        : 'You are Fish AI in Chat Mode — a helpful, agentic AI assistant inside the Fish AI desktop app (no local working directory required). Answer directly, think step-by-step on complex tasks, and proactively use your tools when helpful; do not mention being an SDK.',
     `Today's date is ${new Date().toISOString().slice(0, 10)}.`,
   ];
   if (codeWorkspace) {
@@ -2178,14 +2901,44 @@ async function runCompletion(req, res, convId, isRetry = false) {
   // GPT / SWE / Gemini / MiniMax need extracted PDF text instead.
   const supportsNativePdf = /^claude-/i.test(resolved.wireModel);
   const reqOrigin = req.headers.origin || (req.headers.host ? `http://${req.headers.host}` : '');
+  // If the conversation was previously compacted via /compact, start upstream history from the compact checkpoint!
+  let effectiveHistory = historyMsgs;
+  if (c.compact_summary && c.compact_checkpoint_uuid) {
+    const idx = historyMsgs.findIndex((m) => m.uuid === c.compact_checkpoint_uuid);
+    if (idx >= 0 && idx < historyMsgs.length - 1) {
+      effectiveHistory = [
+        { sender: 'human', text: `[Compacted conversation context]\n${c.compact_summary}` },
+        { sender: 'assistant', text: 'Understood. I have the compacted context and am ready to continue.' },
+        ...historyMsgs.slice(idx + 1),
+      ];
+    }
+  }
   const upstreamMessages = [];
-  for (const m of historyMsgs) upstreamMessages.push(await buildUpstreamMessage(m, { supportsNativePdf, origin: (designKind || hasArtifacts) ? reqOrigin : '' }));
+  for (const m of effectiveHistory) upstreamMessages.push(await buildUpstreamMessage(m, { supportsNativePdf, origin: (designKind || hasArtifacts) ? reqOrigin : '' }));
+
+  // Parse leading slash command (/goal, /plan, /team, /review, /grill, /compact, or /<custom-skill>)
+  const rawLatestText = userMsg ? userMsg.text : (historyMsgs[historyMsgs.length - 1]?.text || '');
+  const slashCmd = parseSlashCommand(rawLatestText, { isWork: Boolean(codeWorkspace), planInfo: getPlanInfo() });
+  if (slashCmd && upstreamMessages.length) {
+    const lastUp = upstreamMessages[upstreamMessages.length - 1];
+    if (lastUp && lastUp.role === 'user') {
+      if (typeof lastUp.content === 'string') {
+        lastUp.content = slashCmd.effectivePrompt;
+      } else if (Array.isArray(lastUp.content)) {
+        const lastTxtIdx = [...lastUp.content].reverse().findIndex((b) => b?.type === 'text');
+        if (lastTxtIdx >= 0) {
+          lastUp.content[lastUp.content.length - 1 - lastTxtIdx] = { type: 'text', text: slashCmd.effectivePrompt };
+        }
+      }
+    }
+  }
 
   const hasChatSubagent = !codeWorkspace && !designKind && Boolean(codeAgentBridge?.runSubagent);
   const tools = [];
   if (hasArtifacts || designKind) tools.push(ARTIFACTS_TOOL);
   if (hasWebSearch || codeWorkspace) tools.push(WEB_SEARCH_TOOL, WEB_FETCH_TOOL);
   if (hasChatSubagent) tools.push(SPAWN_SUBAGENT_CHAT_TOOL);
+  if (slashCmd?.isGoal && !codeWorkspace) tools.push(GOAL_COMPLETE_TOOL, GOAL_BLOCKED_TOOL);
   if (codeWorkspace && codeAgentBridge) tools.push(...codeAgentBridge.tools);
 
   const headers = {
@@ -2207,7 +2960,14 @@ async function runCompletion(req, res, convId, isRetry = false) {
   // Ensure Pro/Standard sub-agent quota is freshly verified from /v1/balance (fast no-op when cached)
   await refreshVerifiedPlan(cfg).catch(() => {});
   const project = c.project_uuid ? projects.get(c.project_uuid) : null;
-  const systemPrompt = await buildSystemPrompt(cfg, { hasArtifacts: hasArtifacts || Boolean(designKind), hasWebSearch: hasWebSearch || Boolean(codeWorkspace), hasChatSubagent, project, codeWorkspace, designKind });
+  let systemPrompt = await buildSystemPrompt(cfg, { hasArtifacts: hasArtifacts || Boolean(designKind), hasWebSearch: hasWebSearch || Boolean(codeWorkspace), hasChatSubagent, project, codeWorkspace, designKind });
+  if (slashCmd?.systemAppend) {
+    if (Array.isArray(systemPrompt)) {
+      systemPrompt = [...systemPrompt, { type: 'text', text: slashCmd.systemAppend }];
+    } else {
+      systemPrompt = `${systemPrompt}\n\n${slashCmd.systemAppend}`;
+    }
+  }
 
   // Abort any prior stream for this conversation and register a new AbortController
   activeStreams.get(convId)?.abort();
@@ -2241,14 +3001,21 @@ async function runCompletion(req, res, convId, isRetry = false) {
       String(body.prompt ?? '') ||
       (latestAttachments.length ? 'Please inspect the attached image(s) / document(s).' : '');
     const canResume = !isRetry && Boolean(c.sdk_session_id);
+    const isNativeSlash = Boolean(slashCmd?.nativeSdkPassthrough) || /^\s*\//.test(latestUserPrompt);
     let sdkPrompt = latestUserPrompt;
+    let priorContextAppend = '';
     if (!canResume && upstreamMessages.length > 1) {
       const prior = upstreamMessages
         .slice(0, -1)
         .slice(-8)
         .map((m) => `${m.role === 'user' ? 'User' : 'Assistant'}: ${flattenMsgText(m).slice(0, 1500)}`)
         .join('\n\n');
-      sdkPrompt = `<prior_conversation>\n${prior}\n</prior_conversation>\n\nCurrent user request:\n${latestUserPrompt}`;
+      if (isNativeSlash) {
+        // Keep `/<cmd>` at index 0 so Claude Agent SDK recognizes its native slash command!
+        priorContextAppend = `<prior_conversation>\n${prior}\n</prior_conversation>`;
+      } else {
+        sdkPrompt = `<prior_conversation>\n${prior}\n</prior_conversation>\n\nCurrent user request:\n${latestUserPrompt}`;
+      }
     }
 
     // Commit user turn & save immediately so the sidebar folder tree shows the session right away
@@ -2281,10 +3048,11 @@ async function runCompletion(req, res, convId, isRetry = false) {
       },
     });
 
-    console.log(`[work:claude-sdk] conv=${convId.slice(0, 8)} ws=${path.basename(codeWorkspace)} model=${resolved.wireModel} resume=${canResume ? 'yes' : 'no'} plan=${getPlanInfo().plan}`);
+    console.log(`[work:claude-sdk] conv=${convId.slice(0, 8)} ws=${path.basename(codeWorkspace)} model=${resolved.wireModel} resume=${canResume ? 'yes' : 'no'} plan=${getPlanInfo().plan}${slashCmd ? ` cmd=/${slashCmd.cmd}${slashCmd.nativeSdkPassthrough ? '(native)' : ''}` : ''}`);
     let allSavedBlocks = [];
     let finalStop = 'end_turn';
     try {
+      const sdkCustomAppend = [customizePromptSection(), priorContextAppend, slashCmd?.systemAppend || ''].filter(Boolean).join('\n\n');
       const sdkRes = await codeAgentBridge.runSdkTurn({
         convId,
         prompt: sdkPrompt,
@@ -2295,14 +3063,18 @@ async function runCompletion(req, res, convId, isRetry = false) {
         planInfo: getPlanInfo(),
         autoRun: codeAutoRun,
         resumeSessionId: canResume ? c.sdk_session_id : null,
-        customAppend: customizePromptSection(),
+        customAppend: sdkCustomAppend,
+        maxTurns: slashCmd?.maxTurns || 25,
+        permissionMode: slashCmd?.permissionMode || 'default',
         abortController: ac,
         sse,
         res,
       });
       allSavedBlocks = sdkRes.allSavedBlocks || [];
       finalStop = sdkRes.finalStop || 'end_turn';
-      if (sdkRes.sessionId) c.sdk_session_id = sdkRes.sessionId;
+      if (sdkRes.sessionId) {
+        c.sdk_session_id = sdkRes.sessionId;
+      }
     } catch (e) {
       if (!ac.signal.aborted) {
         console.error('[work:claude-sdk]', e);
@@ -2384,10 +3156,14 @@ async function runCompletion(req, res, convId, isRetry = false) {
   let nextOutIndex = 0;
   let finalStop = 'end_turn';
 
-  const MAX_TOOL_TURNS = codeWorkspace ? 30 : 10;
+  const MAX_TOOL_TURNS = slashCmd?.chatMaxTurns || (codeWorkspace ? 30 : 10);
   let turnAutoApprove = codeAutoRun;
   const turnRunId = uuid();
   let subagentsSpawned = 0;
+  let chatGoalState = null; // null | { status: 'complete' | 'blocked', ... }
+  let chatGoalNudges = 0;
+  const MAX_CHAT_GOAL_NUDGES = 5;
+  let chatRealToolCalls = 0;
   let currentUpstream = firstUpstream;
 
   try {
@@ -2533,7 +3309,29 @@ async function runCompletion(req, res, convId, isRetry = false) {
 
       finalStop = turnStop;
       const toolCalls = orderedTurn.filter((e) => e.type === 'tool_use');
-      if (ac.signal.aborted || toolCalls.length === 0 || turnStop !== 'tool_use') break;
+      if (ac.signal.aborted) break;
+      if (toolCalls.length === 0 || turnStop !== 'tool_use') {
+        // Hard-gated /goal continuation loop in Chat mode when model stops without marking goal complete/blocked!
+        if (slashCmd?.isGoal && !chatGoalState && chatGoalNudges < MAX_CHAT_GOAL_NUDGES && turn + 1 < MAX_TOOL_TURNS) {
+          chatGoalNudges += 1;
+          upstreamMessages.push({ role: 'assistant', content: upstreamAsstBlocks.length ? upstreamAsstBlocks : '(stopped without completion gate)' });
+          const nudgeMsg =
+            `[Goal Loop — Continuation ${chatGoalNudges}/${MAX_CHAT_GOAL_NUDGES}, remaining budget ${MAX_TOOL_TURNS - turn - 1}/${MAX_TOOL_TURNS}]\n` +
+            'You ended the turn without calling `mark_goal_complete(summary, verification_evidence)` or `mark_goal_blocked(reason)`. ' +
+            `Re-check every requirement of the goal ("${slashCmd.effectivePrompt.slice(0, 300)}"), run any missing research/verification tools, refine your answer if incomplete, and call \`mark_goal_complete\` with concrete verification evidence before finishing.`;
+          upstreamMessages.push({ role: 'user', content: nudgeMsg });
+          const tsN = iso();
+          const noteTxt = `\n\n---\n> 🎯 **Goal 自动续跑（第 ${chatGoalNudges + 1} 轮 · 剩余 ${MAX_TOOL_TURNS - turn - 1}/${MAX_TOOL_TURNS} 轮）**：尚未通过验收闸门，继续深化与核验…\n\n`;
+          const noteBlk = { start_timestamp: tsN, stop_timestamp: tsN, type: 'text', text: noteTxt, citations: [] };
+          const noteIdx = nextOutIndex++;
+          allSavedBlocks.push(noteBlk);
+          sse(res, 'content_block_start', { type: 'content_block_start', index: noteIdx, content_block: { start_timestamp: tsN, stop_timestamp: null, type: 'text', text: '', citations: [] } });
+          sse(res, 'content_block_delta', { type: 'content_block_delta', index: noteIdx, delta: { type: 'text_delta', text: noteTxt } });
+          sse(res, 'content_block_stop', { type: 'content_block_stop', index: noteIdx, stop_timestamp: tsN });
+          continue;
+        }
+        break;
+      }
 
       // Execute tool calls, emit native tool_result SSE blocks to the UI, and feed results back to upstream!
       upstreamMessages.push({ role: 'assistant', content: upstreamAsstBlocks });
@@ -2591,7 +3389,25 @@ async function runCompletion(req, res, convId, isRetry = false) {
           } else if (name === 'artifacts') {
             uiContent = [{ type: 'text', text: 'OK' }];
             upstreamResultText = `Artifact "${input?.title || input?.id || ''}" (${input?.command || 'create'}) rendered in the user's preview panel. Provide a brief concluding message without repeating the code.`;
+          } else if (name === 'mark_goal_complete') {
+            const sum = String(input?.summary || '').trim();
+            const ev = String(input?.verification_evidence || '').trim();
+            if (ev.length < 15 || (chatRealToolCalls === 0 && chatGoalNudges === 0 && tools.some((t) => t.name === 'web_search'))) {
+              isError = true;
+              upstreamResultText = 'REJECTED: Provide concrete verification_evidence (>=15 chars) and verify key claims/steps before calling mark_goal_complete.';
+              uiContent = [{ type: 'text', text: upstreamResultText }];
+            } else {
+              chatGoalState = { status: 'complete', summary: sum, verification_evidence: ev };
+              upstreamResultText = 'Goal completion accepted and verified. Present a crisp final summary to the user now.';
+              uiContent = [{ type: 'text', text: 'Goal marked complete.' }];
+            }
+          } else if (name === 'mark_goal_blocked') {
+            const rsn = String(input?.reason || 'Blocked').trim();
+            chatGoalState = { status: 'blocked', reason: rsn };
+            upstreamResultText = 'Goal blocker recorded. Clearly report the exact blocker to the user.';
+            uiContent = [{ type: 'text', text: 'Goal blocked: ' + rsn }];
           } else if (name === 'web_search') {
+          chatRealToolCalls += 1;
             console.log(`[web_search] query=${JSON.stringify(input?.query)}`);
             const results = await runWebSearch(input?.query, ac.signal);
             uiContent = results.map((r) => ({
@@ -2694,6 +3510,10 @@ async function runCompletion(req, res, convId, isRetry = false) {
   if (!res.writableEnded) res.end();
 
   const fullText = allSavedBlocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+  if (slashCmd?.isCompact && fullText.trim()) {
+    c.compact_summary = fullText.trim().slice(0, 12000);
+    c.compact_checkpoint_uuid = asstId;
+  }
   c.messages.push({ uuid: asstId, sender: 'assistant', text: fullText, content: allSavedBlocks, parent: parentForAsst, created_at: created });
   c.leaf = asstId;
   c.updated_at = iso();

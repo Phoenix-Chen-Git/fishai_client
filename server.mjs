@@ -29,7 +29,7 @@ const sandboxHtmlPath = path.join(ROOT, 'artifact-sandbox.html');
 const appShellPath = path.join(LOCAL_DIR, 'app-shell.html');
 const rawPageHtml = fs.readFileSync(fs.existsSync(appShellPath) ? appShellPath : path.join(ROOT, 'page.html'), 'utf8');
 
-const GUARD = `<style>[data-testid="user-menu-language"],[data-testid="user-menu-plans"],[data-testid="user-menu-logout"],[data-cds-overlay] a[href="/logout"],a[href^="/upgrade"],button[data-testid*="upgrade"],a[href*="resources/courses"],[data-cds-overlay] a[href*="anthropic.com"],[data-cds-overlay] a[href*="support.claude.com"],[data-cds-overlay] a[href*="support.anthropic.com"],[data-cds-overlay] a[href="/third-party-notices.txt"],a[href="/third-party-notices.txt"]{display:none!important}[data-cds="Spark"]{color:#2563eb!important;fill:#2563eb!important}@media(prefers-color-scheme:dark){[data-cds="Spark"]{color:#3b82f6!important;fill:#3b82f6!important}}</style><script src="/_local/bridge.js"></script><script>(()=>{try{localStorage.setItem('spa:locale',JSON.stringify('en-US'));document.cookie='locale=en-US; Path=/; SameSite=Lax';}catch{}
+const GUARD = `<style>[data-testid="user-menu-language"],[data-testid="user-menu-plans"],[data-testid="user-menu-logout"],[data-cds-overlay] a[href="/logout"],a[href^="/upgrade"],button[data-testid*="upgrade"],a[href*="resources/courses"],[data-cds-overlay] a[href*="anthropic.com"],[data-cds-overlay] a[href*="support.claude.com"],[data-cds-overlay] a[href*="support.anthropic.com"],[data-cds-overlay] a[href="/third-party-notices.txt"],a[href="/third-party-notices.txt"]{display:none!important}:root,html.cds-root,[data-theme],[data-mode="light"]{--cds-clay:#2563eb!important;--cds-clay-emphasized:#1d4ed8!important;--cds-fill-brand:#2563eb!important;--cds-fill-brand-hover:#3b82f6!important;--cds-fill-brand-icon-only:#2563eb!important;--cds-hsl-clay:221 83% 53%!important;--cds-hsl-clay-emphasized:224 76% 48%!important;--_brand-clay:221 83% 53%!important;--_brand-clay-emphasized:224 76% 48%!important;--accent-brand:221 83% 53%!important;--brand-000:224 76% 48%!important;--brand-100:221 83% 53%!important;--brand-200:217 91% 60%!important}[data-mode="dark"]{--cds-clay:#3b82f6!important;--cds-clay-emphasized:#2563eb!important;--cds-fill-brand:#3b82f6!important;--cds-fill-brand-hover:#60a5fa!important;--cds-fill-brand-icon-only:#3b82f6!important;--cds-hsl-clay:217 91% 60%!important;--cds-hsl-clay-emphasized:221 83% 53%!important;--_brand-clay:217 91% 60%!important;--_brand-clay-emphasized:221 83% 53%!important;--accent-brand:217 91% 60%!important;--brand-000:221 83% 53%!important;--brand-100:217 91% 60%!important;--brand-200:213 94% 68%!important}[data-cds="Spark"]{color:#2563eb!important;fill:#2563eb!important}@media(prefers-color-scheme:dark){[data-cds="Spark"]{color:#3b82f6!important;fill:#3b82f6!important}}</style><script src="/_local/bridge.js"></script><script>(()=>{try{localStorage.setItem('spa:locale',JSON.stringify('en-US'));document.cookie='locale=en-US; Path=/; SameSite=Lax';}catch{}
 const L=(u,d)=>{try{Promise.resolve(d&&d.text?d.text():d).then(t=>{if(typeof t==='string')navigator.sendBeacon('/api/v2/rum?local=1',t)})}catch{}};
 const b=u=>/datadoghq\\.com/.test(String(u&&u.url||u));
 const f=window.fetch;window.fetch=function(u,o){if(b(u)){L(u,o&&o.body);return Promise.resolve(new Response(null,{status:204}))}return f.apply(this,arguments)};
@@ -91,6 +91,11 @@ export async function startServer({
     // ---- app-level local features (settings, Design, Code agent) ----
     if (p.startsWith('/_local/api/')) {
       return handleLocal(req, res, url, LOCAL_GUARD).catch((e) => { console.error(e); if (!res.headersSent) send(res, 500, 'application/json', JSON.stringify({ error: String(e.message || e) })); else res.end(); });
+    }
+    if (p.startsWith('/_local/pdfjs/') && !p.includes('..')) {
+      const f = path.join(ROOT, 'node_modules', 'unpdf', 'dist', path.basename(p));
+      if (f.endsWith('.mjs') && fs.existsSync(f)) return send(res, 200, 'text/javascript; charset=utf-8', fs.readFileSync(f));
+      return send(res, 404, 'text/plain', 'not found');
     }
     if (p.startsWith('/_local/') && !p.includes('..')) {
       const f = path.join(LOCAL_DIR, path.basename(p));
@@ -183,7 +188,9 @@ export async function startServer({
     .replace(/\sdata-ion-entry-cache="[^"]*"/i, '')
     .replace(/\sdata-ion-served-at="[^"]*"/i, '')
     .replace(/<title[^>]*>[\s\S]*?<\/title>/i, '<title>Fish AI</title>')
+    .replace(/<meta[^>]*property="og:site_name"[^>]*>/i, '<meta property="og:site_name" content="Fish AI">')
     .replace(/<link[^>]*rel="icon"[^>]*>/i, '<link rel="icon" type="image/svg+xml" href="/_local/fish-icon.svg">')
+    .replace(/<link[^>]*rel="apple-touch-icon"[^>]*>/i, '<link rel="apple-touch-icon" href="/_local/fish-icon.svg">')
     .replace(/<head[^>]*>/, (m) => m + GUARD);
 
   console.log(`Serving capture at ${ORIGIN}`);

@@ -92,8 +92,8 @@
     'Latest Fable model': '最新 Fable 模型',
     'Extended thinking': '深度思考',
     'Web search': '联网搜索',
-    'Add files or photos': '上传文件或图片',
-    'Upload a file': '上传文件',
+    'Add files or photos': '上传文件、图片或视频',
+    'Upload a file': '上传文件或视频',
     'Add from Google Drive': '从 Google Drive 添加',
     'Add from GitHub': '从 GitHub 添加',
     'Use a style': '切换风格',
@@ -105,6 +105,11 @@
     'Reply...': '输入消息…',
     'Reply to Claude...': '输入消息…',
     'Message Claude...': '输入消息…',
+    'Write your prompt to Claude': '向 Fish AI 发送消息',
+    'Claude is AI and can make mistakes.': 'Fish AI 为人工智能助手，回复仅供参考。',
+    'Please double-check responses.': '请核实重要信息。',
+    'Claude is AI and can make mistakes. Please double-check responses.': 'Fish AI 为人工智能助手，回复内容仅供参考，请核实重要信息。',
+    'Claude can make mistakes. Please double-check responses.': 'Fish AI 为人工智能助手，回复内容仅供参考，请核实重要信息。',
     'Unified Relay': '统一中转',
     'Rename': '重命名',
     'Delete': '删除',
@@ -123,6 +128,10 @@
   const origTextMap = new WeakMap();
   const origAttrMap = new WeakMap();
 
+  const scrubBrand = (str) => String(str || '')
+    .replace(/\bClaude\b(?!-(?:sonnet|opus|haiku|3|4|5|6|code|agent))/gi, 'Fish AI')
+    .replace(/\bAnthropic\b/gi, 'Fish AI');
+
   function translateTextNode(node) {
     if (!node || !node.nodeValue) return;
     let orig = origTextMap.get(node);
@@ -133,12 +142,16 @@
       if (Object.prototype.hasOwnProperty.call(UI_ZH, trimmed)) {
         orig = cur;
         origTextMap.set(node, orig);
+      } else if (/\b(?:Claude|Anthropic)\b/i.test(trimmed) && !/\bclaude-(?:sonnet|opus|haiku|3|4|5|6)/i.test(trimmed)) {
+        const scrubbed = scrubBrand(cur);
+        if (scrubbed !== cur) node.nodeValue = scrubbed;
+        return;
       } else {
         return;
       }
     }
     const oTrim = orig.trim();
-    const target = appLang === 'zh' ? (UI_ZH[oTrim] || oTrim) : oTrim;
+    const target = appLang === 'zh' ? (UI_ZH[oTrim] || scrubBrand(oTrim)) : scrubBrand(oTrim);
     const lead = orig.slice(0, orig.indexOf(oTrim));
     const trail = orig.slice(orig.indexOf(oTrim) + oTrim.length);
     const next = lead + target + trail;
@@ -152,10 +165,14 @@
     if (rec[attr] === undefined) {
       const val = el.getAttribute(attr) || '';
       if (Object.prototype.hasOwnProperty.call(UI_ZH, val.trim())) rec[attr] = val;
-      else return;
+      else if (/\b(?:Claude|Anthropic)\b/i.test(val) && !/\bclaude-(?:sonnet|opus|haiku|3|4|5|6)/i.test(val)) {
+        const scrubbed = scrubBrand(val);
+        if (scrubbed !== val) el.setAttribute(attr, scrubbed);
+        return;
+      } else return;
     }
     const oVal = rec[attr];
-    const next = appLang === 'zh' ? (UI_ZH[oVal.trim()] || oVal) : oVal;
+    const next = appLang === 'zh' ? (UI_ZH[oVal.trim()] || scrubBrand(oVal)) : scrubBrand(oVal);
     if (el.getAttribute(attr) !== next) el.setAttribute(attr, next);
   }
 
@@ -172,18 +189,44 @@
       },
     });
     for (let n = tw.nextNode(); n; n = tw.nextNode()) translateTextNode(n);
-    root.querySelectorAll?.('[data-placeholder],[placeholder]').forEach((el) => {
+    root.querySelectorAll?.('[data-placeholder],[placeholder],[aria-label],[title]').forEach((el) => {
       translateAttr(el, 'data-placeholder');
       translateAttr(el, 'placeholder');
+      translateAttr(el, 'aria-label');
+      translateAttr(el, 'title');
     });
   }
 
   function translateNativeUi() {
     // Only translate UI chrome regions — never touch conversation messages
-    document.querySelectorAll('nav, aside, [data-cds-overlay], .rounded-composer, header').forEach(translateSubtree);
-    // Greeting heading on /new (could be h1 or div inside primary-pane)
-    document.querySelectorAll('[data-testid="primary-pane"] h1, [data-testid="primary-pane"] .font-claude-serif, [data-testid="primary-pane"] [class*="heading"], [data-testid="primary-pane"] [class*="greeting"]').forEach((h) => {
-      if (!h.closest('[data-testid="user-message"],.font-claude-response')) translateSubtree(h);
+    document.querySelectorAll('nav, aside, [data-cds-overlay], .rounded-composer, header, footer').forEach(translateSubtree);
+    // Greeting heading & footer disclaimers inside primary-pane (outside user/assistant messages)
+    document.querySelectorAll('[data-testid="primary-pane"] h1, [data-testid="primary-pane"] .font-claude-serif, [data-testid="primary-pane"] [class*="heading"], [data-testid="primary-pane"] [class*="greeting"], [data-testid="primary-pane"] [data-testid*="disclaimer"], [data-testid="primary-pane"] a, [data-testid="primary-pane"] p, [data-testid="primary-pane"] span').forEach((h) => {
+      if (!h.closest('[data-testid="user-message"],.font-claude-response,.font-claude-message,pre,code')) {
+        if (h.children.length === 0 || h.tagName === 'H1') translateSubtree(h);
+      }
+    });
+    // Global chrome brand scrub (catches footer disclaimers, aria-live announcements, sr-only headings outside messages)
+    const brandWalker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode(n) {
+        const p = n.parentElement;
+        if (!p || p.tagName === 'SCRIPT' || p.tagName === 'STYLE') return NodeFilter.FILTER_REJECT;
+        if (p.closest('pre,code,textarea,input,[contenteditable="true"],[data-testid="user-message"],.font-claude-response,.font-claude-message,#__lc_ann_pop,#__lc_sa_modal,#__lc_folder_sessions')) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        return /\b(?:Claude|Anthropic)\b/i.test(n.nodeValue || '') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      },
+    });
+    for (let n = brandWalker.nextNode(); n; n = brandWalker.nextNode()) translateTextNode(n);
+    // Scrub composer aria-label ("Write your prompt to Claude") & sr-only H1
+    document.querySelectorAll('h1').forEach((h) => {
+      if (h.textContent.trim() === 'Claude') h.textContent = 'Fish AI';
+    });
+    document.querySelectorAll('[aria-label*="Claude"],[aria-label*="Anthropic"],[placeholder*="Claude"],[data-placeholder*="Claude"],[title*="Claude"],[title*="Anthropic"]').forEach((el) => {
+      translateAttr(el, 'aria-label');
+      translateAttr(el, 'placeholder');
+      translateAttr(el, 'data-placeholder');
+      translateAttr(el, 'title');
     });
     // Sync our custom menu language label if open
     const langMenu = document.querySelector('[data-lc-lang-menu]');
@@ -252,10 +295,8 @@
         `<g transform="translate(0,1) scale(0.24)" fill="#2563eb"><path fill-rule="evenodd" d="${fishPath}"/></g>` +
         `<text x="29" y="18.5" fill="currentColor" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="16.5" font-weight="650" letter-spacing="-0.02em">Fish AI</text>`;
     });
-    if (document.title.endsWith(' - Claude')) {
-      document.title = document.title.replace(/ - Claude$/, ' - Fish AI');
-    } else if (document.title === 'Claude') {
-      document.title = 'Fish AI';
+    if (/\bClaude\b/.test(document.title)) {
+      document.title = document.title.replace(/\bClaude\b/g, 'Fish AI');
     }
     document.querySelectorAll('a[href*="resources/tutorials"]:not([data-lc-tut])').forEach((a) => {
       a.setAttribute('data-lc-tut', '1');
@@ -610,6 +651,24 @@
     /* Design toast */
     #__lc_design_toast{position:fixed;right:18px;top:18px;z-index:2147482400;display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:#fff;color:#1f1e1d;border:1px solid rgba(37,99,235,.5);box-shadow:0 10px 30px rgba(0,0,0,.18);font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;cursor:pointer}
     @media(prefers-color-scheme:dark){#__lc_design_toast{background:#2d2c2a;color:#f0eee6}}
+
+    /* Interactive / Slash Command Palette anchored right above composer */
+    #__lc_slash_pop{position:fixed;z-index:2147482700;max-height:min(340px,52vh);overflow:auto;border-radius:13px;border:1px solid rgba(0,0,0,.12);background:rgba(255,255,255,.98);color:rgba(0,0,0,.9);box-shadow:0 14px 40px rgba(0,0,0,.18);padding:5px;backdrop-filter:blur(10px);font:13px/1.4 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;user-select:none}
+    @media(prefers-color-scheme:dark){#__lc_slash_pop{border-color:rgba(255,255,255,.14);background:rgba(40,40,40,.98);color:rgba(255,255,255,.92);box-shadow:0 16px 48px rgba(0,0,0,.55)}}
+    #__lc_slash_pop .sp-head{display:flex;align-items:center;justify-content:space-between;padding:4px 9px 6px;font-size:11px;font-weight:560;opacity:.55;border-bottom:1px solid rgba(0,0,0,.07);margin-bottom:4px}
+    @media(prefers-color-scheme:dark){#__lc_slash_pop .sp-head{border-bottom-color:rgba(255,255,255,.09)}}
+    #__lc_slash_pop .sp-item{display:flex;align-items:flex-start;gap:9px;padding:7px 9px;border-radius:8px;cursor:pointer;transition:background .1s ease}
+    #__lc_slash_pop .sp-item:hover,#__lc_slash_pop .sp-item.on{background:rgba(37,99,235,.1)}
+    @media(prefers-color-scheme:dark){#__lc_slash_pop .sp-item:hover,#__lc_slash_pop .sp-item.on{background:rgba(96,165,250,.16)}}
+    #__lc_slash_pop .sp-cmd{flex:none;font:600 12.5px/1.3 "anthropic-mono",ui-monospace,Menlo,Consolas,monospace;color:#2563eb;background:rgba(37,99,235,.1);padding:2px 7px;border-radius:6px;white-space:nowrap}
+    @media(prefers-color-scheme:dark){#__lc_slash_pop .sp-cmd{color:#60a5fa;background:rgba(96,165,250,.16)}}
+    #__lc_slash_pop .sp-meta{min-width:0;flex:1}
+    #__lc_slash_pop .sp-top{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+    #__lc_slash_pop .sp-lbl{font-weight:580;font-size:13px}
+    #__lc_slash_pop .sp-hint{font-size:11.5px;opacity:.48;font-family:"anthropic-mono",ui-monospace,Menlo,Consolas,monospace}
+    #__lc_slash_pop .sp-tag{margin-left:auto;font-size:10.5px;padding:1px 6px;border-radius:999px;background:rgba(0,0,0,.06);opacity:.7}
+    @media(prefers-color-scheme:dark){#__lc_slash_pop .sp-tag{background:rgba(255,255,255,.1)}}
+    #__lc_slash_pop .sp-desc{font-size:12px;opacity:.68;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   `;
   (document.head || document.documentElement).appendChild(style);
 
@@ -861,8 +920,240 @@
         syncRouteConversation();
       })
       .catch(() => {});
+    localApi('/commands')
+      .then((r) => {
+        if (r && (Array.isArray(r.builtin) || Array.isArray(r.skills))) {
+          slashCatalog = { builtin: r.builtin || [], skills: r.skills || [] };
+        }
+      })
+      .catch(() => {});
   };
   loadSettings();
+
+  // ---- Interactive / Slash Command Palette (/goal, /plan, /team, /review, /grill, /compact, /clear + custom skills) ----
+  let slashCatalog = { builtin: [], skills: [] };
+  let slashFiltered = [];
+  let slashActiveIdx = 0;
+  let lastSlashQuery = null;
+
+  function closeSlashPop() {
+    document.getElementById('__lc_slash_pop')?.remove();
+    slashFiltered = [];
+    slashActiveIdx = 0;
+    lastSlashQuery = null;
+  }
+
+  function getComposerInputEl() {
+    return document.querySelector('[data-testid="chat-input"]');
+  }
+
+  function getComposerPlainText(el) {
+    if (!el) return '';
+    return String(el.innerText || el.textContent || '').replace(/\u200B/g, '').replace(/\r/g, '');
+  }
+
+  function replaceComposerText(el, nextText) {
+    if (!el) return;
+    el.focus();
+    const sel = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    sel.removeAllRanges();
+    sel.addRange(range);
+    try {
+      document.execCommand('insertText', false, nextText);
+    } catch {
+      el.textContent = nextText;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }
+
+  const ZERO_ARG_SLASH_CMDS = new Set(['compact', 'context', 'init', 'security-review', 'recap', 'doctor']);
+
+  function applySlashSelection(item) {
+    if (!item) return;
+    const inp = getComposerInputEl();
+    closeSlashPop();
+    if (item.cmd === 'clear') {
+      replaceComposerText(inp, '');
+      checkedConvId = null;
+      spaNavigate('/new');
+      return;
+    }
+    const suffix = ZERO_ARG_SLASH_CMDS.has(item.cmd) ? '' : ' ';
+    replaceComposerText(inp, '/' + item.cmd + suffix);
+  }
+
+  function renderSlashPop(anchorInput, queryStr) {
+    const modeKey = appMode === 'code' ? 'work' : appMode;
+    const all = [...(slashCatalog.builtin || []), ...(slashCatalog.skills || [])].filter(
+      (c) => !Array.isArray(c.modes) || c.modes.includes(modeKey)
+    );
+    const q = String(queryStr || '').toLowerCase();
+    const scoreOf = (c) => {
+      if (!q) return 0;
+      const cmd = String(c.cmd || '').toLowerCase();
+      if (cmd === q) return 0;
+      if (cmd.startsWith(q)) return 1;
+      if (cmd.includes(q)) return 2;
+      if (String(c.labelZh || '').toLowerCase().includes(q) || String(c.labelEn || '').toLowerCase().includes(q)) return 3;
+      if (String(c.descZh || '').toLowerCase().includes(q) || String(c.descEn || '').toLowerCase().includes(q)) return 4;
+      return -1;
+    };
+    const matched = all
+      .map((c, origIdx) => ({ c, s: scoreOf(c), origIdx }))
+      .filter((x) => x.s >= 0)
+      .sort((a, b) => (a.s - b.s) || (a.origIdx - b.origIdx))
+      .map((x) => x.c);
+    if (!matched.length) {
+      closeSlashPop();
+      return;
+    }
+    if (q !== lastSlashQuery) {
+      slashActiveIdx = 0;
+      lastSlashQuery = q;
+    }
+    slashFiltered = matched;
+    if (slashActiveIdx >= matched.length) slashActiveIdx = 0;
+
+    const card = anchorInput.closest('.rounded-composer') || anchorInput;
+    const rect = card.getBoundingClientRect();
+    let pop = document.getElementById('__lc_slash_pop');
+    if (!pop) {
+      pop = document.createElement('div');
+      pop.id = '__lc_slash_pop';
+      pop.addEventListener('mousedown', (e) => {
+        e.preventDefault(); // preserve focus inside ProseMirror
+        e.stopPropagation();
+      });
+      document.body.appendChild(pop);
+    }
+
+    const rowsHtml = matched.map((c, idx) => {
+      const lbl = appLang === 'zh' ? (c.labelZh || c.cmd) : (c.labelEn || c.cmd);
+      const desc = appLang === 'zh' ? (c.descZh || '') : (c.descEn || '');
+      const hint = appLang === 'zh' ? (c.argsHintZh || '') : (c.argsHintEn || '');
+      return `
+        <div class="sp-item ${idx === slashActiveIdx ? 'on' : ''}" data-sidx="${idx}">
+          <span class="sp-cmd">/${esc(c.cmd)}</span>
+          <div class="sp-meta">
+            <div class="sp-top">
+              <span class="sp-lbl">${esc(lbl)}</span>
+              ${hint ? `<span class="sp-hint">${esc(hint)}</span>` : ''}
+              ${c.nativeSdk ? `<span class="sp-tag">SDK</span>` : ''}
+              ${c.isSkill ? `<span class="sp-tag">${L('Skill', '技能')}</span>` : ''}
+            </div>
+            <div class="sp-desc">${esc(desc)}</div>
+          </div>
+        </div>`;
+    }).join('');
+
+    pop.innerHTML = `
+      <div class="sp-head">
+        <span>${L('Slash Commands & Skills', '斜杠命令与自定义技能')}</span>
+        <span>${L('↑↓ select · Tab/Enter insert · Esc close', '↑↓ 选择 · Tab/Enter 填入 · Esc 关闭')}</span>
+      </div>
+      ${rowsHtml}
+    `;
+
+    const spaceAbove = rect.top - 14;
+    const spaceBelow = window.innerHeight - rect.bottom - 14;
+    const placeAbove = spaceAbove >= 260 || spaceAbove >= spaceBelow;
+    pop.style.maxHeight = Math.max(160, Math.min(310, Math.floor(placeAbove ? spaceAbove : spaceBelow))) + 'px';
+    pop.style.width = Math.min(Math.max(rect.width, 320), window.innerWidth - 24) + 'px';
+    const popH = pop.offsetHeight || 240;
+    const left = Math.max(12, Math.min(rect.left, window.innerWidth - pop.offsetWidth - 12));
+    const top = placeAbove ? Math.max(12, rect.top - popH - 8) : (rect.bottom + 8);
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+
+    pop.onclick = (e) => {
+      const row = e.target.closest('.sp-item[data-sidx]');
+      if (!row) return;
+      const idx = Number(row.dataset.sidx);
+      if (slashFiltered[idx]) applySlashSelection(slashFiltered[idx]);
+    };
+  }
+
+  function updateSlashPalette() {
+    const inp = getComposerInputEl();
+    if (!inp || (!inp.contains(document.activeElement) && document.activeElement !== inp)) {
+      closeSlashPop();
+      return;
+    }
+    const raw = getComposerPlainText(inp).replace(/^\s+/, '').replace(/\n+$/, '');
+    const m = raw.match(/^\/([^\s\n]*)$/);
+    if (!m) {
+      closeSlashPop();
+      return;
+    }
+    renderSlashPop(inp, m[1] || '');
+  }
+
+  document.addEventListener('input', (e) => {
+    const inp = getComposerInputEl();
+    if (inp && (e.target === inp || inp.contains(e.target))) {
+      requestAnimationFrame(updateSlashPalette);
+    }
+  }, true);
+
+  document.addEventListener('keydown', (e) => {
+    const inp = getComposerInputEl();
+    if (!inp || (e.target !== inp && !inp.contains(e.target))) return;
+
+    const pop = document.getElementById('__lc_slash_pop');
+    if (pop && slashFiltered.length) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+        slashActiveIdx = (slashActiveIdx + 1) % slashFiltered.length;
+        renderSlashPop(inp, (getComposerPlainText(inp).trim().slice(1) || ''));
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+        slashActiveIdx = (slashActiveIdx - 1 + slashFiltered.length) % slashFiltered.length;
+        renderSlashPop(inp, (getComposerPlainText(inp).trim().slice(1) || ''));
+        return;
+      }
+      if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && !e.isComposing)) {
+        const chosen = slashFiltered[slashActiveIdx];
+        const curRaw = getComposerPlainText(inp).trim();
+        // If user already typed an exact zero-arg command (e.g. /compact, /context, /init) and presses Enter, let it submit!
+        if (e.key === 'Enter' && chosen && curRaw === '/' + chosen.cmd && ZERO_ARG_SLASH_CMDS.has(chosen.cmd)) {
+          closeSlashPop();
+          return;
+        }
+        e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+        if (chosen) applySlashSelection(chosen);
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+        closeSlashPop();
+        return;
+      }
+    }
+
+    // Intercept bare `/clear` submission even when palette was closed
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+      const curRaw = getComposerPlainText(inp).trim();
+      if (curRaw === '/clear') {
+        e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+        replaceComposerText(inp, '');
+        checkedConvId = null;
+        spaNavigate('/new');
+      }
+    }
+  }, true);
+
+  document.addEventListener('mousedown', (e) => {
+    const pop = document.getElementById('__lc_slash_pop');
+    if (!pop) return;
+    const inp = getComposerInputEl();
+    if (!pop.contains(e.target) && (!inp || !inp.contains(e.target))) {
+      closeSlashPop();
+    }
+  }, true);
 
   // ---- Patch history.pushState / replaceState so SPA navigation keeps sidebar & composer in sync ----
   for (const fnName of ['pushState', 'replaceState']) {
@@ -887,15 +1178,311 @@
     }, 0);
   });
 
-  // ---- Patch window.fetch to attach Work Mode or Design Mode headers when active ----
+  // ---- Video Upload + Keyframe Extraction & Browser PDF Page Rendering (macOS & Windows zero-dep!) ----
+  const VIDEO_EXT_RE = /\.(mp4|mov|webm|m4v|mkv|avi|ogv|3gp|mpeg|mpg)$/i;
+  const isVideoFile = (f) => Boolean(f && (/^video\//i.test(f.type || '') || VIDEO_EXT_RE.test(f.name || '')));
+  const isPdfFile = (f) => Boolean(f && (/^application\/pdf$/i.test(f.type || '') || /\.pdf$/i.test(f.name || '')));
+  const pendingVideoUploads = []; // [{ id, file_uuid, name, size, thumbUrl, status, duration, framesCount }]
+  const pendingFramePromises = new Set();
+  let pdfjsModPromise = null;
+
+  function ensureVideoTrayStyle() {
+    if (document.getElementById('__lc_vtray_css')) return;
+    const st = document.createElement('style');
+    st.id = '__lc_vtray_css';
+    st.textContent = `
+      #__lc_video_tray{display:flex;flex-wrap:wrap;gap:8px;padding:8px 12px 2px;align-items:center}
+      #__lc_video_tray:empty{display:none}
+      .lc-vchip{display:inline-flex;align-items:center;gap:8px;padding:5px 9px 5px 6px;border-radius:10px;border:1px solid rgba(37,99,235,.22);background:rgba(37,99,235,.06);font-size:12px;max-width:280px;color:inherit}
+      .lc-vchip .vt{width:40px;height:28px;border-radius:6px;object-fit:cover;background:#0f172a;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px}
+      .lc-vchip .vm{min-width:0;display:flex;flex-direction:column;gap:1px}
+      .lc-vchip .vn{font-weight:560;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .lc-vchip .vs{font-size:11px;opacity:.68;white-space:nowrap}
+      .lc-vchip .vx{border:0;background:transparent;color:inherit;opacity:.6;cursor:pointer;font-size:15px;line-height:1;padding:2px 4px;border-radius:6px}
+      .lc-vchip .vx:hover{opacity:1;background:rgba(0,0,0,.08)}
+    `;
+    document.head.appendChild(st);
+  }
+
+  function renderVideoTray() {
+    ensureVideoTrayStyle();
+    const card = document.querySelector('.rounded-composer');
+    if (!card) return;
+    let tray = document.getElementById('__lc_video_tray');
+    if (!pendingVideoUploads.length) {
+      if (tray) tray.remove();
+      return;
+    }
+    if (!tray) {
+      tray = document.createElement('div');
+      tray.id = '__lc_video_tray';
+      card.insertBefore(tray, card.firstChild);
+    }
+    tray.innerHTML = pendingVideoUploads.map((v) => {
+      const thumb = v.thumbUrl
+        ? `<img class="vt" src="${esc(v.thumbUrl)}" alt="">`
+        : `<span class="vt">🎬</span>`;
+      const stat = v.status === 'ready'
+        ? L(`${v.framesCount || 0} frames${v.duration ? ' · ' + v.duration.toFixed(1) + 's' : ''}`, `${v.framesCount || 0} 关键帧${v.duration ? ' · ' + v.duration.toFixed(1) + 's' : ''}`)
+        : v.status === 'error'
+          ? L('Upload failed', '上传失败')
+          : L('Extracting frames…', '正在抽取关键帧…');
+      return `<div class="lc-vchip" data-vid="${esc(v.id)}">${thumb}<div class="vm"><span class="vn" title="${esc(v.name)}">${esc(v.name)}</span><span class="vs">${esc(stat)}</span></div><button type="button" class="vx" data-vrm="${esc(v.id)}" title="${L('Remove', '移除')}">×</button></div>`;
+    }).join('');
+    tray.onclick = (e) => {
+      const rm = e.target.closest('button[data-vrm]');
+      if (!rm) return;
+      const idx = pendingVideoUploads.findIndex((x) => x.id === rm.dataset.vrm);
+      if (idx >= 0) pendingVideoUploads.splice(idx, 1);
+      renderVideoTray();
+    };
+  }
+
+  async function extractVideoFramesInBrowser(file, maxFrames = 6) {
+    const objUrl = URL.createObjectURL(file);
+    try {
+      const video = document.createElement('video');
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = 'auto';
+      video.src = objUrl;
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('video metadata timeout')), 12000);
+        video.onloadedmetadata = () => { clearTimeout(timer); resolve(); };
+        video.onerror = () => { clearTimeout(timer); reject(new Error('unsupported video codec')); };
+      });
+      const duration = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+      const vw = video.videoWidth || 640;
+      const vh = video.videoHeight || 360;
+      const scale = Math.min(1, 960 / Math.max(vw, vh));
+      const cw = Math.max(1, Math.round(vw * scale));
+      const ch = Math.max(1, Math.round(vh * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext('2d');
+      const count = duration > 1.2 ? maxFrames : duration > 0.3 ? Math.min(4, maxFrames) : 1;
+      const times = count === 1
+        ? [Math.min(0.1, duration * 0.5)]
+        : Array.from({ length: count }, (_, i) => Math.max(0.05, Math.min(duration - 0.05, duration * (0.06 + (0.88 * i) / (count - 1)))));
+      const frames = [];
+      let thumbUrl = '';
+      for (let i = 0; i < times.length; i++) {
+        const t = times[i];
+        await new Promise((resolve) => {
+          const timer = setTimeout(resolve, 2500);
+          const onSeeked = () => { clearTimeout(timer); video.removeEventListener('seeked', onSeeked); resolve(); };
+          video.addEventListener('seeked', onSeeked);
+          try { video.currentTime = t; } catch { clearTimeout(timer); resolve(); }
+        });
+        ctx.drawImage(video, 0, 0, cw, ch);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        if (!thumbUrl) thumbUrl = dataUrl;
+        const b64 = dataUrl.split(',')[1] || '';
+        if (b64) {
+          frames.push({
+            label: `Frame ${i + 1}/${times.length} at ${t.toFixed(1)}s`,
+            media_type: 'image/jpeg',
+            data: b64,
+          });
+        }
+      }
+      return { meta: { duration, width: vw, height: vh }, frames, thumbUrl };
+    } finally {
+      URL.revokeObjectURL(objUrl);
+    }
+  }
+
+  async function renderPdfPagesInBrowser(file, maxPages = 6) {
+    try {
+      if (!pdfjsModPromise) pdfjsModPromise = import('/_local/pdfjs/pdfjs.mjs');
+      const pdfjs = await pdfjsModPromise;
+      const buf = new Uint8Array(await file.arrayBuffer());
+      const loadingTask = pdfjs.getDocument({ data: buf, useSystemFonts: true, isEvalSupported: false });
+      const pdf = await loadingTask.promise;
+      const totalPages = Number(pdf.numPages || 0);
+      const limit = Math.min(totalPages, maxPages);
+      const frames = [];
+      for (let p = 1; p <= limit; p++) {
+        const page = await pdf.getPage(p);
+        const baseVp = page.getViewport({ scale: 1 });
+        const scale = Math.min(1.8, 1280 / Math.max(baseVp.width || 800, baseVp.height || 1000));
+        const vp = page.getViewport({ scale: Math.max(0.8, scale) });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(vp.width));
+        canvas.height = Math.max(1, Math.round(vp.height));
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport: vp }).promise;
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
+        const b64 = dataUrl.split(',')[1] || '';
+        if (b64) {
+          frames.push({
+            label: `Page ${p}/${totalPages}`,
+            media_type: 'image/jpeg',
+            data: b64,
+          });
+        }
+      }
+      try { await pdf.destroy?.(); } catch {}
+      return { meta: { pages: totalPages }, frames };
+    } catch (e) {
+      console.warn('[Fish AI] browser PDF render fallback to server extractor:', e?.message || e);
+      return null;
+    }
+  }
+
+  function trackFramePromise(p) {
+    pendingFramePromises.add(p);
+    p.finally(() => pendingFramePromises.delete(p));
+    return p;
+  }
+
+  function handleVideoUpload(file) {
+    const item = {
+      id: 'vid_' + Math.random().toString(36).slice(2, 10),
+      file_uuid: null,
+      name: file.name || 'video.mp4',
+      size: file.size || 0,
+      thumbUrl: '',
+      status: 'uploading',
+      duration: 0,
+      framesCount: 0,
+    };
+    pendingVideoUploads.push(item);
+    renderVideoTray();
+
+    const job = (async () => {
+      try {
+        const fd = new FormData();
+        fd.append('file', file, file.name);
+        const [upRes, extracted] = await Promise.all([
+          origFetch('/api/00000000-0000-4000-8000-000000000001/upload', { method: 'POST', body: fd }).then((r) => r.json()),
+          extractVideoFramesInBrowser(file).catch(() => null),
+        ]);
+        if (!upRes?.file_uuid) throw new Error('upload missing file_uuid');
+        item.file_uuid = upRes.file_uuid;
+        if (extracted?.frames?.length) {
+          item.thumbUrl = extracted.thumbUrl || '';
+          item.duration = extracted.meta?.duration || 0;
+          item.framesCount = extracted.frames.length;
+          await localApi(`/uploads/${encodeURIComponent(upRes.file_uuid)}/frames`, {
+            method: 'POST',
+            body: { kind: 'video', meta: extracted.meta, frames: extracted.frames },
+          }).catch(() => {});
+        }
+        item.status = 'ready';
+      } catch (e) {
+        console.error('[Fish AI] video upload failed:', e);
+        item.status = 'error';
+      }
+      renderVideoTray();
+    })();
+    trackFramePromise(job);
+  }
+
+  function patchFileInputs() {
+    document.querySelectorAll('input[type="file"][data-testid="file-upload"], input[type="file"][accept*=".pdf"]').forEach((inp) => {
+      const acc = inp.getAttribute('accept') || '';
+      if (acc && !acc.includes('.mp4')) {
+        inp.setAttribute('accept', acc + ',.mp4,.mov,.webm,.m4v,.mkv,.avi,.ogv,.3gp,video/*');
+      }
+    });
+  }
+
+  document.addEventListener('change', (e) => {
+    const inp = e.target;
+    if (!(inp instanceof HTMLInputElement) || inp.type !== 'file' || !inp.files?.length) return;
+    const all = Array.from(inp.files);
+    const videos = all.filter(isVideoFile);
+    if (!videos.length) return;
+    const others = all.filter((f) => !isVideoFile(f));
+    videos.forEach(handleVideoUpload);
+    if (!others.length) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      try { inp.value = ''; } catch {}
+    } else {
+      try {
+        const dt = new DataTransfer();
+        others.forEach((f) => dt.items.add(f));
+        inp.files = dt.files;
+      } catch {}
+    }
+  }, true);
+
+  document.addEventListener('drop', (e) => {
+    if (!e.target?.closest?.('.rounded-composer,[data-testid="chat-input"]')) return;
+    const files = Array.from(e.dataTransfer?.files || []);
+    const videos = files.filter(isVideoFile);
+    if (!videos.length) return;
+    videos.forEach(handleVideoUpload);
+    if (videos.length === files.length) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }, true);
+
+  // ---- Patch window.fetch to attach Work/Design headers, video attachments, and PDF visual rendering ----
   const origFetch = window.fetch.bind(window);
   window.fetch = function (input, init) {
     try {
       const url = typeof input === 'string' ? input : input?.url || '';
       const method = (init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
+      const isUpload = method === 'POST' && /\/api\/(?:organizations\/)?[^/]+(?:\/projects\/[^/]+)?\/upload(\?|$)/.test(url);
       const isCreateConv = method === 'POST' && /\/chat_conversations(\?|$)/.test(url);
       const isCompletion = /\/chat_conversations\/[^/]+\/(retry_)?completion2?(\?|$)/.test(url);
       const isTitle = method === 'POST' && /\/chat_conversations\/[^/]+\/title(\?|$)/.test(url);
+
+      // Hook PDF uploads to automatically render page images in Chromium canvas (for embedded charts/photos/scans!)
+      if (isUpload && init?.body instanceof FormData) {
+        let pdfFile = null;
+        for (const [, val] of init.body.entries()) {
+          if (val instanceof File && isPdfFile(val)) { pdfFile = val; break; }
+        }
+        if (pdfFile) {
+          const pdfRenderPromise = renderPdfPagesInBrowser(pdfFile);
+          const upPromise = origFetch.apply(this, arguments);
+          const syncJob = upPromise.then(async (resp) => {
+            if (!resp.ok) return;
+            const j = await resp.clone().json().catch(() => null);
+            const rendered = await pdfRenderPromise;
+            if (j?.file_uuid && rendered?.frames?.length) {
+              await localApi(`/uploads/${encodeURIComponent(j.file_uuid)}/frames`, {
+                method: 'POST',
+                body: { kind: 'pdf', meta: rendered.meta, frames: rendered.frames },
+              }).catch(() => {});
+            }
+          }).catch(() => {});
+          trackFramePromise(syncJob);
+          return upPromise;
+        }
+      }
+
+      const prepareCompletionInit = async (baseInit) => {
+        if (pendingFramePromises.size) {
+          await Promise.race([
+            Promise.allSettled([...pendingFramePromises]),
+            new Promise((r) => setTimeout(r, 15000)),
+          ]);
+        }
+        const readyVids = pendingVideoUploads.filter((v) => v.file_uuid).map((v) => v.file_uuid);
+        if (!readyVids.length) return baseInit;
+        const nextInit = baseInit ? { ...baseInit } : {};
+        try {
+          const rawBody = typeof nextInit.body === 'string' ? nextInit.body : null;
+          if (rawBody) {
+            const parsed = JSON.parse(rawBody);
+            const prevFiles = Array.isArray(parsed.files) ? parsed.files : [];
+            parsed.files = [...new Set([...prevFiles, ...readyVids])];
+            nextInit.body = JSON.stringify(parsed);
+          }
+        } catch {}
+        pendingVideoUploads.length = 0;
+        renderVideoTray();
+        return nextInit;
+      };
 
       if (isWorkMode() && (isCompletion || isCreateConv)) {
         const wsPath = effectiveWorkspacePath();
@@ -912,7 +1499,9 @@
         nextInit.headers = hdrs;
         currentConvWorkspace = wsPath;
         currentConvDesignKind = null;
-        const p = origFetch(input, nextInit);
+        const p = isCompletion
+          ? prepareCompletionInit(nextInit).then((finalInit) => origFetch(input, finalInit))
+          : origFetch(input, nextInit);
         p.then(() => scheduleSessionRefresh(isCreateConv ? 250 : 600)).catch(() => {});
         return p;
       }
@@ -924,7 +1513,12 @@
         hdrs.set('x-local-app', '1');
         nextInit.headers = hdrs;
         currentConvDesignKind = designKind;
-        return origFetch(input, nextInit);
+        return isCompletion
+          ? prepareCompletionInit(nextInit).then((finalInit) => origFetch(input, finalInit))
+          : origFetch(input, nextInit);
+      }
+      if (isCompletion && (pendingFramePromises.size || pendingVideoUploads.length)) {
+        return prepareCompletionInit(init).then((finalInit) => origFetch(input, finalInit));
       }
       if (isWorkMode() && isTitle) {
         const p = origFetch.apply(this, arguments);
@@ -2135,6 +2729,8 @@
     safeRun(renderAnnouncementBar);
     safeRun(decorateModelSelectorBubbles);
     safeRun(renderComposerModeBar);
+    safeRun(patchFileInputs);
+    safeRun(renderVideoTray);
     if (isWorkMode()) {
       safeRun(renderSidebarFolderSessions);
     }

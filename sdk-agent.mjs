@@ -35,7 +35,7 @@ function resolveUnpackedClaudeExecutable() {
 
 const SAFE_READ_TOOLS = new Set([
   'Read', 'Glob', 'Grep', 'LS', 'TodoWrite', 'ToolSearch', 'WebSearch', 'WebFetch',
-  'Skill', 'ListMcpResourcesTool', 'ReadMcpResourceTool',
+  'Skill', 'ListMcpResourcesTool', 'ReadMcpResourceTool', 'SetGoal', 'EnterPlanMode', 'ExitPlanMode',
   'mcp__work_subagents__spawn_subagent',
   'mcp__work_subagents__get_subagent_results',
 ]);
@@ -869,6 +869,8 @@ export async function runClaudeSdkTurn({
   autoRun,
   resumeSessionId,
   customAppend,
+  maxTurns = 25,
+  permissionMode = 'default',
   abortController,
   sse,
   res,
@@ -885,9 +887,12 @@ export async function runClaudeSdkTurn({
 
   const env = await buildSdkEnv(cfg);
 
-  // Inject live background sub-agent status & newly finished reports into this turn's prompt
+  // IMPORTANT: If the user invoked a native Claude Agent SDK slash command (`/goal`, `/compact`,
+  // `/verify`, `/code-review`, `/simplify`, `/deep-research`, etc.), `prompt` MUST start with `/`
+  // at index 0 so the SDK's native command parser & Stop-hook engine handle it directly!
+  const isLeadingSlash = /^\s*\//.test(String(prompt || ''));
   const subCtx = buildSubagentsContextBlock(convId);
-  const effectivePrompt = subCtx ? `${subCtx}\n\nUser message:\n${prompt}` : prompt;
+  const effectivePrompt = (!isLeadingSlash && subCtx) ? `${subCtx}\n\nUser message:\n${prompt}` : String(prompt || '').trimStart();
 
   const appendLines = [
     `Active workspace folder: ${workspace}.`,
@@ -897,6 +902,7 @@ export async function runClaudeSdkTurn({
     '- IMPORTANT: After launching background sub-agents, DO NOT stall or wait for them — immediately reply to the user confirming what sub-agents are running and start discussing/clarifying with the user right away! When sub-agents finish, their reports are automatically delivered to you in <background_subagents> (or via `get_subagent_results`).',
     `- If the user asks for more than ${planInfo.maxSubagents} sub-agents, launch at most ${planInfo.maxSubagents} and briefly mention the ${planInfo.plan === 'paid' ? 'Pro (5)' : 'Standard (2; cumulative recharge > ¥100 RMB unlocks Pro with up to 5)'} limit.`,
   ];
+  if (isLeadingSlash && subCtx) appendLines.push(subCtx);
   if (customAppend) appendLines.push(customAppend);
 
   // Create in-process SDK MCP server for non-blocking background sub-agents
@@ -1019,20 +1025,62 @@ export async function runClaudeSdkTurn({
     openEntry = null;
   };
 
+  const totalTurnBudget = Math.max(5, Math.min(200, Number(maxTurns) || 25));
+  const effectivePermMode = permissionMode === 'plan' ? 'plan' : 'default';
+  const disallowed = ['ScheduleWakeup', 'Agent', 'Task'];
+  const allowedToolsList = [
+    'mcp__work_subagents__spawn_subagent',
+    'mcp__work_subagents__get_subagent_results',
+  ];
+
+  const emitInlineNote = (noteText) => {
+    flushOpenBlocks();
+    const ts = iso();
+    const outIdx = nextOutIndex++;
+    const block = { start_timestamp: ts, stop_timestamp: ts, type: 'text', text: noteText, citations: [] };
+    allSavedBlocks.push(block);
+    sse(res, 'content_block_start', { type: 'content_block_start', index: outIdx, content_block: { start_timestamp: ts, stop_timestamp: null, type: 'text', text: '', citations: [] } });
+    sse(res, 'content_block_delta', { type: 'content_block_delta', index: outIdx, delta: { type: 'text_delta', text: noteText } });
+    sse(res, 'content_block_stop', { type: 'content_block_stop', index: outIdx, stop_timestamp: ts });
+    emittedAnyText = true;
+  };
+
+  let emittedAnyText = false;
+  let lastResultError = '';
+  let sawNativeGoal = false;
+  let nativeGoalIterations = 0;
+
+  const mediaBlocks = Array.isArray(attachments)
+    ? attachments.filter((b) => b && (b.type === 'image' || b.type === 'document'))
+    : [];
+  const sdkInput = mediaBlocks.length
+    ? (async function* () {
+        yield {
+          type: 'user',
+          message: {
+            role: 'user',
+            content: [
+              ...mediaBlocks,
+              { type: 'text', text: effectivePrompt || 'Please inspect the attached image(s) / document(s).' },
+            ],
+          },
+          parent_tool_use_id: null,
+          ...(resumeSessionId ? { session_id: resumeSessionId } : {}),
+        };
+      })()
+    : effectivePrompt;
+
   const options = {
     cwd: workspace,
     model,
     env,
-    maxTurns: 25,
+    maxTurns: totalTurnBudget,
     abortController,
     includePartialMessages: true,
-    disallowedTools: ['ScheduleWakeup', 'Agent', 'Task'],
+    disallowedTools: disallowed,
     mcpServers: { work_subagents: subagentMcp },
-    allowedTools: [
-      'mcp__work_subagents__spawn_subagent',
-      'mcp__work_subagents__get_subagent_results',
-    ],
-    permissionMode: 'default',
+    allowedTools: allowedToolsList,
+    permissionMode: effectivePermMode,
     ...(resolveUnpackedClaudeExecutable() ? { pathToClaudeCodeExecutable: resolveUnpackedClaudeExecutable() } : {}),
     systemPrompt: {
       type: 'preset',
@@ -1064,34 +1112,42 @@ export async function runClaudeSdkTurn({
     },
   };
 
-  let emittedAnyText = false;
-  let lastResultError = '';
-
-  const mediaBlocks = Array.isArray(attachments)
-    ? attachments.filter((b) => b && (b.type === 'image' || b.type === 'document'))
-    : [];
-  const sdkInput = mediaBlocks.length
-    ? (async function* () {
-        yield {
-          type: 'user',
-          message: {
-            role: 'user',
-            content: [
-              ...mediaBlocks,
-              { type: 'text', text: effectivePrompt || 'Please inspect the attached image(s) / document(s).' },
-            ],
-          },
-          parent_tool_use_id: null,
-          ...(resumeSessionId ? { session_id: resumeSessionId } : {}),
-        };
-      })()
-    : effectivePrompt;
-
   const q = query({ prompt: sdkInput, options });
   try {
     for await (const msg of q) {
       if (abortController.signal.aborted) break;
       if (msg.session_id) capturedSessionId = msg.session_id;
+
+      // Native Claude Agent SDK /goal Stop-hook progress updates (`active_goal` event)
+      if (msg.type === 'active_goal') {
+        sawNativeGoal = true;
+        if (msg.value && typeof msg.value === 'object') {
+          const iters = Number(msg.value.iterations || 0);
+          if (iters > nativeGoalIterations) {
+            nativeGoalIterations = iters;
+            const reason = msg.value.last_reason ? `：${String(msg.value.last_reason).slice(0, 180)}` : '';
+            emitInlineNote(`\n\n> 🎯 **Goal 持续推进中（第 ${iters} 次检查未满足）**${reason}\n\n`);
+          }
+        } else if (msg.value === null && sawNativeGoal) {
+          emitInlineNote('\n\n> ✅ **Goal 条件已达成**\n\n');
+        }
+        continue;
+      }
+
+      // Synthetic / command informational responses emitted directly by native SDK slash commands (e.g. /goal, /compact, /context)
+      if (msg.type === 'assistant' && msg.parent_tool_use_id === null && msg.message?.model === '<synthetic>') {
+        const synTxt = (msg.message?.content || [])
+          .filter((b) => b?.type === 'text' && b.text)
+          .map((b) => b.text)
+          .join('\n')
+          .trim();
+        if (synTxt) emitInlineNote(synTxt + '\n\n');
+        continue;
+      }
+      if (msg.type === 'system' && msg.subtype === 'informational' && typeof msg.content === 'string' && msg.content.trim()) {
+        emitInlineNote(`\n\n> ℹ️ ${msg.content.trim()}\n\n`);
+        continue;
+      }
 
       // Main-thread raw Anthropic streaming events
       if (msg.type === 'stream_event' && msg.parent_tool_use_id === null) {
@@ -1165,14 +1221,7 @@ export async function runClaudeSdkTurn({
         if (msg.is_error) {
           lastResultError = String(msg.result || (Array.isArray(msg.errors) ? msg.errors.join('; ') : '') || 'Agent SDK error');
         } else if (!emittedAnyText && typeof msg.result === 'string' && msg.result.trim()) {
-          const ts = iso();
-          const outIdx = nextOutIndex++;
-          const block = { start_timestamp: ts, stop_timestamp: ts, type: 'text', text: msg.result, citations: [] };
-          allSavedBlocks.push(block);
-          sse(res, 'content_block_start', { type: 'content_block_start', index: outIdx, content_block: block });
-          sse(res, 'content_block_delta', { type: 'content_block_delta', index: outIdx, delta: { type: 'text_delta', text: msg.result } });
-          sse(res, 'content_block_stop', { type: 'content_block_stop', index: outIdx, stop_timestamp: ts });
-          emittedAnyText = true;
+          emitInlineNote(msg.result);
         }
       }
     }
@@ -1188,5 +1237,5 @@ export async function runClaudeSdkTurn({
   if (lastResultError && !emittedAnyText) {
     throw new Error(lastResultError);
   }
-  return { allSavedBlocks, finalStop, sessionId: capturedSessionId };
+  return { allSavedBlocks, finalStop, sessionId: capturedSessionId, sawNativeGoal, nativeGoalIterations };
 }

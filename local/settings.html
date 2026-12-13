@@ -41,11 +41,11 @@ section{margin-bottom:18px}.prof{display:flex;gap:10px;align-items:center;paddin
 <div id="profiles"></div>
 <div class="row" style="margin-top:10px"><button id="add">+ Add API key</button><span id="effective" class="muted"></span></div>
 <form id="form" hidden style="margin-top:14px;border-top:1px solid var(--line);padding-top:6px">
-<div class="grid"><div><label class="f" id="l-name">Name</label><input id="f-name" placeholder="My relay or Anthropic" required></div>
-<div><label class="f" id="l-type">Type</label><select id="f-type"><option value="relay" id="opt-relay">Relay / unified API (Bearer token)</option><option value="anthropic" id="opt-anth">Anthropic API (x-api-key)</option></select></div></div>
+<div class="grid"><div><label class="f" id="l-name">Name</label><input id="f-name" placeholder="My Fish AI relay" required></div>
+<div><label class="f" id="l-type">Type</label><select id="f-type"><option value="relay" id="opt-relay">Relay / unified API (Bearer token)</option><option value="anthropic" id="opt-anth">Direct API (x-api-key)</option></select></div></div>
 <label class="f" id="l-url">Base URL</label><input id="f-url" placeholder="https://fishapi.kdns.fr">
 <label class="f"><span id="l-key">API key</span> <span id="f-hint" class="muted"></span></label><input id="f-token" type="password" autocomplete="off" placeholder="paste key">
-<label class="f" id="l-model">Default model (optional)</label><input id="f-model" placeholder="claude-sonnet-5-5-medium">
+<label class="f" id="l-model">Default model (optional)</label><input id="f-model" placeholder="gpt-6.2-sol">
 <div class="row" style="margin-top:12px"><button class="primary" type="submit" id="saveProfBtn">Save</button><button type="button" id="cancel">Cancel</button><span id="msg" class="muted"></span></div></form></section>
 
 <section class="card"><h2 id="h-models">Models</h2>
@@ -54,8 +54,18 @@ section{margin-bottom:18px}.prof{display:flex;gap:10px;align-items:center;paddin
 
 <section class="card"><h2 id="h-work">Work agent</h2>
 <label class="f" id="l-ws">Default workspace folder</label><input id="ws" placeholder="/Users/you/projects/my-app">
-<label class="f" id="l-plan">Plan (Sub-agent limit)</label>
-<select id="plan"><option value="free" id="opt-free">Free — up to 2 sub-agents</option><option value="paid" id="opt-paid">Paid (Pro) — up to 5 sub-agents</option></select>
+<div class="grid">
+  <div>
+    <label class="f" id="l-goal-turns">/goal max turns</label>
+    <input id="goalTurns" type="number" min="5" max="200" step="1" value="45">
+    <div id="d-goal-turns" class="muted" style="font-size:11.5px;margin-top:4px">Default: 45 (range 5–200; override per run with <code>/goal --max N</code>)</div>
+  </div>
+  <div>
+    <label class="f" id="l-plan">Account tier (Sub-agent limit)</label>
+    <div id="planReadout" style="padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;background:rgba(128,128,128,.05)">—</div>
+    <div id="d-plan" class="muted" style="font-size:11.5px;margin-top:4px">Verified from balance: Pro (5 sub-agents) unlocks automatically over ¥100 RMB</div>
+  </div>
+</div>
 <label class="row" style="margin-top:10px;gap:8px"><input id="auto" type="checkbox" style="width:auto"> <span id="l-auto">Run file edits and shell commands without asking (off = ask each time)</span></label>
 <div class="row" style="margin-top:10px"><button id="saveAgent">Save</button></div></section>
 
@@ -77,10 +87,10 @@ function applyStaticI18n(){
   :'Choose which API key the whole app uses (Chat, Design, and Work). Keys are stored locally on this computer only (<code>data/local-settings.json</code>).';
  $('add').textContent=zh?'+ 添加 API 密钥':'+ Add API key';
  $('l-name').textContent=zh?'名称':'Name';
- $('f-name').placeholder=zh?'我的中转站或 Anthropic':'My relay or Anthropic';
+ $('f-name').placeholder=zh?'我的中转站 / 自定义接口':'My Fish AI relay';
  $('l-type').textContent=zh?'接口类型':'Type';
  $('opt-relay').textContent=zh?'中转站 / 统一接口 (Bearer Token)':'Relay / unified API (Bearer token)';
- $('opt-anth').textContent=zh?'Anthropic 官方接口 (x-api-key)':'Anthropic API (x-api-key)';
+ $('opt-anth').textContent=zh?'直连接口 (x-api-key)':'Direct API (x-api-key)';
  $('l-url').textContent=zh?'接口地址 (Base URL)':'Base URL';
  $('l-key').textContent=zh?'API 密钥':'API key';
  $('f-token').placeholder=zh?'粘贴密钥':'paste key';
@@ -89,11 +99,12 @@ function applyStaticI18n(){
  $('cancel').textContent=zh?'取消':'Cancel';
  $('h-models').textContent=zh?'模型列表与检测':'Models';
  if(!$('mrefresh').disabled)$('mrefresh').textContent=zh?'刷新并全部测试':'Refresh & test all';
- $('h-work').textContent=zh?'工作模式代理 (Work Agent)':'Work agent';
+ $('h-work').textContent=zh?'工作模式与 /goal 代理设置':'Work & /goal agent';
  $('l-ws').textContent=zh?'默认工作目录':'Default workspace folder';
- $('l-plan').textContent=zh?'套餐等级（子代理上限）':'Plan (Sub-agent limit)';
- $('opt-free').textContent=zh?'免费版 — 最多 2 个子代理':'Free — up to 2 sub-agents';
- $('opt-paid').textContent=zh?'专业版 (Pro) — 最多 5 个子代理':'Paid (Pro) — up to 5 sub-agents';
+ $('l-goal-turns').textContent=zh?'/goal 最大执行轮数':'/goal max turns';
+ $('d-goal-turns').innerHTML=zh?'默认 45 轮（可设 5–200；单次可用 <code>/goal --max 80</code> 临时覆盖）':'Default: 45 (5–200; override per run with <code>/goal --max 80</code>)';
+ $('l-plan').textContent=zh?'当前等级（子代理上限）':'Account tier (Sub-agent limit)';
+ $('d-plan').textContent=zh?'按余额自动核验：累计充值超 ¥100 自动解锁 Pro 5 个子代理':'Verified via balance: Pro (5 sub-agents) unlocks automatically over ¥100 RMB';
  $('l-auto').textContent=zh?'自动执行文件修改和终端命令（关闭则每次运行前询问确认）':'Run file edits and shell commands without asking (off = ask each time)';
  $('saveAgent').textContent=zh?'保存':'Save';
  $('h-contact').textContent=zh?'联系作者（获取帮助）':'Contact the author (Get help)';
@@ -118,7 +129,10 @@ function render(){
  <div class="muted">${esc(p.baseUrl||(zh?'默认地址':'default URL'))} · ${zh?'密钥':'key'} ${p.hasToken?esc(p.tokenHint):(zh?'未配置':'missing')}${p.model?' · '+esc(p.model):''}</div></div>
  <button data-test="${p.id}">${zh?'测试':'Test'}</button><button data-edit="${p.id}">${zh?'编辑':'Edit'}</button><button class="danger" data-del="${p.id}">${zh?'删除':'Delete'}</button></div>`).join('');
  $('profiles').innerHTML=envRow+rows;
- $('ws').value=S.agent.workspace||'';$('plan').value=S.plan==='paid'?'paid':'free';$('auto').checked=!!S.agent.autoRun;$('email').value=S.authorEmail||'';
+ $('ws').value=S.agent.workspace||'';
+ $('goalTurns').value=S.agent.goalMaxTurns||45;
+ $('planReadout').textContent=S.plan==='paid'?(zh?`Pro 会员 · 最多 ${S.maxSubagents||5} 个并行子代理`:`Pro Tier · max ${S.maxSubagents||5} sub-agents`):(zh?`普通版 · 最多 ${S.maxSubagents||2} 个并行子代理`:`Standard · max ${S.maxSubagents||2} sub-agents`);
+ $('auto').checked=!!S.agent.autoRun;$('email').value=S.authorEmail||'';
  renderModels();
 }
 function renderModels(){
@@ -177,7 +191,7 @@ $('profiles').addEventListener('click',async e=>{const t=e.target;const zh=getAp
 function openForm(p){const zh=getAppLang()==='zh';editing=p||null;$('form').hidden=false;$('f-name').value=p?p.name:'Fish API';$('f-type').value=p?p.type:'relay';$('f-url').value=p?p.baseUrl:'https://fishapi.kdns.fr';$('f-token').value='';$('f-model').value=p?p.model:'';$('f-hint').textContent=p&&p.hasToken?(zh?'（留空则保留 '+p.tokenHint+'）':'(leave blank to keep '+p.tokenHint+')'):'';$('msg').textContent='';$('f-token').focus()}
 $('add').onclick=()=>openForm(null);$('cancel').onclick=()=>$('form').hidden=true;
 $('form').onsubmit=async e=>{e.preventDefault();try{S=await api('/settings/profiles',{method:'POST',body:{id:editing?.id,name:$('f-name').value,type:$('f-type').value,baseUrl:$('f-url').value,token:$('f-token').value,model:$('f-model').value}});$('form').hidden=true;render();toast(t('Saved','已保存'))}catch(x){$('msg').textContent=x.message}};
-$('saveAgent').onclick=async()=>{try{S=await api('/settings',{method:'PUT',body:{plan:$('plan').value,agent:{workspace:$('ws').value,autoRun:$('auto').checked}}});toast(t('Saved','已保存'))}catch(x){toast(x.message)}};
+$('saveAgent').onclick=async()=>{try{const gt=Math.max(5,Math.min(200,Math.round(Number($('goalTurns').value)||45)));$('goalTurns').value=gt;S=await api('/settings',{method:'PUT',body:{agent:{workspace:$('ws').value,autoRun:$('auto').checked,goalMaxTurns:gt}}});toast(t('Saved','已保存'))}catch(x){toast(x.message)}};
 $('mrefresh').onclick=async()=>{const zh=getAppLang()==='zh';try{$('mrefresh').disabled=true;$('mrefresh').textContent=zh?'测试中…':'Testing…';$('mstat').textContent=zh?'正在向所有模型发送 "hi" 验证可用性…':'Sending "hi" to every model to verify availability…';S=await api('/settings/models/refresh',{method:'POST'});render();const d=S.modelDiscovery||{};toast(zh?`模型测试完成：${d.passedCount??0} 可用，${d.failedCount??0} 失败`:`Model test complete: ${d.passedCount??0} OK, ${d.failedCount??0} failed`)}catch(x){toast(x.message)}finally{$('mrefresh').disabled=false;$('mrefresh').textContent=zh?'刷新并全部测试':'Refresh & test all'}};
 $('mlist').addEventListener('click',async e=>{const b=e.target.closest('button[data-mtest]');if(!b)return;const id=b.dataset.mtest;const zh=getAppLang()==='zh';try{b.disabled=true;b.textContent='…';const r=await api('/settings/models/test',{method:'POST',body:{id}});S=r.settings;render();toast(r.result.ok?`${r.result.name}: ${zh?'可用':'OK'} (${r.result.ms}ms, “${r.result.reply}”)`:`${r.result.name}: ${zh?'失败':'Failed'} (${r.result.error})`)}catch(x){toast(x.message)}finally{b.disabled=false;b.textContent=zh?'测试':'Test'}});
 $('saveEmail').onclick=async()=>{try{S=await api('/settings',{method:'PUT',body:{authorEmail:$('email').value}});toast(t('Saved','已保存'))}catch(x){toast(x.message)}};

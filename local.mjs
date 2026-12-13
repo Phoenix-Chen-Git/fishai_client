@@ -12,9 +12,9 @@ import {
   getLocalSettings, saveLocalSettings, getConfig, getPlanInfo, updateVerifiedPlanFromBalance, refreshVerifiedPlan, upstreamStream, readBody,
   runWebSearch, runWebFetch, getModelSelectorConfig, getModelSelectorState,
   registerCodeAgentBridge, extractTextFromBuffer, getModelDiscovery, refreshModelCatalog, testSingleModel,
-  getCustomize, saveCustomize,
+  getCustomize, saveCustomize, listAvailableCommands,
   listFolderSessions, listAllFolderSessions, getConversationInfo, updateFolderSession, deleteFolderSession,
-  getUploadInfo, handleLocalFileUpload, buildUploadedBlocks, resolveWireModel,
+  getUploadInfo, handleLocalFileUpload, buildUploadedBlocks, resolveWireModel, saveUploadFrames,
 } from './backend.mjs';
 import {
   runClaudeSdkTurn,
@@ -189,6 +189,10 @@ async function handleSettings(req, res, p, m, url) {
     if (b.agent && typeof b.agent === 'object') {
       if (typeof b.agent.workspace === 'string') ls.agent.workspace = b.agent.workspace.trim();
       if (typeof b.agent.autoRun === 'boolean') ls.agent.autoRun = b.agent.autoRun;
+      if (b.agent.goalMaxTurns !== undefined) {
+        const gt = Number(b.agent.goalMaxTurns);
+        if (Number.isFinite(gt)) ls.agent.goalMaxTurns = Math.max(5, Math.min(200, Math.round(gt)));
+      }
     }
     saveLocalSettings();
     return json(res, 200, settingsOut());
@@ -1551,6 +1555,17 @@ const customizeOut = () => {
 
 async function handleCustomize(req, res, p, m) {
   const cz = getCustomize();
+  const framesMatch = p.match(/^\/uploads\/([^/]+)\/frames$/);
+  if (framesMatch && m === 'POST') {
+    const fileUuid = decodeURIComponent(framesMatch[1]);
+    const b = (await readBody(req)) || {};
+    try {
+      return json(res, 200, saveUploadFrames(fileUuid, b));
+    } catch (e) {
+      return err(res, 404, String(e?.message || e));
+    }
+  }
+  if (p === '/commands' && m === 'GET') return json(res, 200, listAvailableCommands());
   if (p === '/customize' && m === 'GET') return json(res, 200, customizeOut());
   if (p === '/customize' && m === 'PUT') {
     const b = (await readBody(req)) || {};
