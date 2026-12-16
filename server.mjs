@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handle, ORG, startModelDiscovery } from './backend.mjs';
-import { handleLocal, LOCAL_DIR } from './local.mjs';
+import { handleLocal, LOCAL_DIR, registerDesktopHooks } from './local.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const LOG_DIR = process.env.APP_DATA_DIR ? path.join(path.resolve(process.env.APP_DATA_DIR), 'logs') : path.join(ROOT, 'logs');
@@ -45,7 +45,9 @@ export async function startServer({
   port = Number(process.env.PORT ?? 3100),
   sandboxPort = Number(process.env.SANDBOX_PORT ?? (port ? port + 1 : 0)),
   host = process.env.HOST || '127.0.0.1',
+  desktopHooks = null,
 } = {}) {
+  if (desktopHooks) registerDesktopHooks(desktopHooks);
   fs.mkdirSync(LOG_DIR, { recursive: true });
   const apiLog = fs.createWriteStream(path.join(LOG_DIR, 'api-requests.log'), { flags: 'a' });
   const rumLog = fs.createWriteStream(path.join(LOG_DIR, 'rum.log'), { flags: 'a' });

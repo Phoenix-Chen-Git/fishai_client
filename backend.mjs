@@ -2172,7 +2172,7 @@ async function buildSingleUploadBlocks(rec, buf, fp, { supportsNativePdf = false
     } else {
       blocks.push({
         type: 'text',
-        text: `[Uploaded video: "${rec.file_name}" (${rec.mime_type}, ${rec.size_bytes} bytes, local path: ${fp}) — keyframe extraction was unavailable for this codec. Convert to standard H.264 MP4/WebM to inspect frames visually.]`,
+        text: `[Uploaded video: "${rec.file_name}" (${rec.mime_type}, ${rec.size_bytes} bytes, local path: ${fp}) — the selected model does not have native video enabled on this relay and local keyframe extraction was unavailable (missing H.264 decoder / FFmpeg). Switch to a native-video model (e.g. Gemini) or install FFmpeg to inspect video frames.]`,
       });
     }
     return blocks;
@@ -2797,6 +2797,90 @@ async function buildSystemPrompt(cfg, { hasArtifacts, hasWebSearch, hasChatSubag
   return persona.join(' ');
 }
 
+// ---- Native Video Routing via OpenAI /v1/chat/completions (bypasses Anthropic protocol for video!) ----
+const NATIVE_VIDEO_CACHE_TTL = 10 * 60 * 1000;
+const nativeVideoSupportCache = new Map(); // `${baseUrl}|${wireModel}` -> { supported, ts }
+const VIDEO_EXT_SET = new Set(['.mp4', '.mov', '.webm', '.m4v', '.mkv', '.avi', '.ogv', '.3gp', '.mpeg', '.mpg']);
+
+function isVideoUploadRec(rec) {
+  if (!rec) return false;
+  if (VIDEO_MIMES.has(rec.mime_type)) return true;
+  return VIDEO_EXT_SET.has(path.extname(rec.file_name || '').toLowerCase());
+}
+
+function historyHasInlineVideo(msgs, maxInlineBytes = 25 * 1024 * 1024) {
+  for (const m of msgs || []) {
+    if (m?.sender !== 'human' || !Array.isArray(m.files_v2)) continue;
+    for (const f of m.files_v2) {
+      const rec = uploads.get(f?.file_uuid);
+      if (rec && isVideoUploadRec(rec) && rec.size_bytes <= maxInlineBytes) return true;
+    }
+  }
+  return false;
+}
+
+async function buildOpenAINativeVideoMessages(historyMsgs, systemPrompt) {
+  const out = [];
+  const sysText = Array.isArray(systemPrompt)
+    ? systemPrompt.map((b) => b?.text || '').filter((t) => t && !/You are a Claude agent/i.test(t)).join('\n\n')
+    : String(systemPrompt || '');
+  if (sysText.trim()) out.push({ role: 'system', content: sysText.trim() });
+
+  for (const msg of historyMsgs) {
+    if (msg.sender === 'assistant') {
+      const parts = [];
+      if (Array.isArray(msg.content) && msg.content.length) {
+        for (const b of msg.content) {
+          if (b.type === 'text' && b.text) parts.push(b.text);
+        }
+      }
+      out.push({ role: 'assistant', content: parts.join('\n\n') || msg.text || '(empty)' });
+      continue;
+    }
+    const content = [];
+    if (Array.isArray(msg.files_v2)) {
+      for (const f of msg.files_v2) {
+        const rec = uploads.get(f.file_uuid);
+        const fp = path.join(UPLOADS_DIR, f.file_uuid);
+        if (!rec || !fs.existsSync(fp)) continue;
+        const buf = fs.readFileSync(fp);
+        if (isVideoUploadRec(rec)) {
+          const mime = rec.mime_type && rec.mime_type.startsWith('video/') ? rec.mime_type : 'video/mp4';
+          content.push({
+            type: 'file',
+            file: {
+              filename: rec.file_name || 'video.mp4',
+              file_data: `data:${mime};base64,${buf.toString('base64')}`,
+            },
+          });
+        } else if (IMAGE_MIMES.has(rec.mime_type)) {
+          const mime = rec.mime_type === 'image/jpg' ? 'image/jpeg' : rec.mime_type;
+          content.push({ type: 'image_url', image_url: { url: `data:${mime};base64,${buf.toString('base64')}` } });
+        } else {
+          const sub = await buildSingleUploadBlocks(rec, buf, fp, { supportsNativePdf: false, origin: '', tagName: 'uploaded_file' });
+          for (const b of sub) {
+            if (b.type === 'text' && b.text) content.push({ type: 'text', text: b.text });
+            else if (b.type === 'image' && b.source?.data) {
+              content.push({ type: 'image_url', image_url: { url: `data:${b.source.media_type || 'image/png'};base64,${b.source.data}` } });
+            }
+          }
+        }
+      }
+    }
+    if (Array.isArray(msg.attachments)) {
+      for (const a of msg.attachments) {
+        if (a?.extracted_content) {
+          const clean = String(a.extracted_content).replace(/\n?<!--FISH_MEDIA:docmedia-[a-f0-9-]+-->/gi, '').trim();
+          if (clean) content.push({ type: 'text', text: `<attachment name="${a.file_name || 'file'}">\n${clean}\n</attachment>` });
+        }
+      }
+    }
+    content.push({ type: 'text', text: msg.text || 'Please analyze the uploaded video.' });
+    out.push({ role: 'user', content });
+  }
+  return out;
+}
+
 // Active AbortControllers per conversation so Stop button genuinely aborts upstream requests.
 const activeStreams = new Map();
 
@@ -3094,6 +3178,134 @@ async function runCompletion(req, res, convId, isRetry = false) {
     c.updated_at = iso();
     save();
     return;
+  }
+
+  // ---- Native Video Direct Route (bypasses Anthropic /v1/messages when video is attached!) ----
+  // Sends raw video bytes via OpenAI /v1/chat/completions (`type: "file"`) for native-video models
+  // (e.g. Gemini 4, or any model with native protocol enabled on the relay); automatically falls back
+  // to Anthropic /v1/messages + extracted keyframes if the model/relay rejects native protocol.
+  if (!codeWorkspace && !slashCmd?.isGoal && historyHasInlineVideo(effectiveHistory) && !/^claude-/i.test(resolved.wireModel)) {
+    const cacheKey = `${cfg.baseUrl}|${resolved.wireModel}`;
+    const cached = nativeVideoSupportCache.get(cacheKey);
+    const shouldTryNative = !cached || cached.supported || (Date.now() - cached.ts > NATIVE_VIDEO_CACHE_TTL);
+    if (shouldTryNative) {
+      const oaiEndpoint = cfg.baseUrl.replace(/\/$/, '') + '/v1/chat/completions';
+      const oaiMessages = await buildOpenAINativeVideoMessages(effectiveHistory, systemPrompt);
+      const oaiHeaders = { 'content-type': 'application/json' };
+      if (cfg.token) oaiHeaders.authorization = `Bearer ${cfg.token}`;
+      console.log(`[video:native] conv=${convId.slice(0, 8)} model=${resolved.wireModel} -> ${oaiEndpoint}`);
+      let oaiResp = null;
+      try {
+        oaiResp = await fetch(oaiEndpoint, {
+          method: 'POST',
+          headers: oaiHeaders,
+          body: JSON.stringify({ model: resolved.wireModel, stream: true, max_tokens: 16384, messages: oaiMessages }),
+          signal: ac.signal,
+        });
+      } catch (e) {
+        console.warn(`[video:native] fetch error for ${resolved.wireModel}: ${e.message || e}`);
+      }
+      if (oaiResp && oaiResp.ok && oaiResp.body) {
+        nativeVideoSupportCache.set(cacheKey, { supported: true, ts: Date.now() });
+        const asstId = crypto.randomUUID();
+        const created = iso();
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
+        sse(res, 'message_start', {
+          type: 'message_start',
+          message: { id: 'msg_' + asstId.replace(/-/g, '').slice(0, 24), type: 'message', role: 'assistant', model: resolved.uiModel, parent_uuid: parentForAsst, uuid: asstId, content: [], stop_reason: null, stop_sequence: null },
+        });
+        const savedBlocks = [];
+        let outIdx = 0;
+        let openKind = null; // 'thinking' | 'text'
+        let openBlock = null;
+        let openBlockIdx = -1;
+        let finalStop = 'end_turn';
+        const closeOpen = () => {
+          if (!openBlock) return;
+          const ts = iso();
+          openBlock.stop_timestamp = ts;
+          sse(res, 'content_block_stop', { type: 'content_block_stop', index: openBlockIdx, stop_timestamp: ts });
+          openBlock = null;
+          openKind = null;
+        };
+        const ensureKind = (kind) => {
+          if (openKind === kind && openBlock) return;
+          closeOpen();
+          const ts = iso();
+          openKind = kind;
+          openBlockIdx = outIdx++;
+          openBlock = kind === 'thinking'
+            ? { start_timestamp: ts, stop_timestamp: null, type: 'thinking', thinking: '', summaries: [], cut_off: false }
+            : { start_timestamp: ts, stop_timestamp: null, type: 'text', text: '', citations: [] };
+          savedBlocks.push(openBlock);
+          sse(res, 'content_block_start', { type: 'content_block_start', index: openBlockIdx, content_block: openBlock });
+        };
+
+        try {
+          const reader = oaiResp.body.getReader();
+          const dec = new TextDecoder();
+          let bufStr = '';
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            bufStr += dec.decode(value, { stream: true });
+            const lines = bufStr.split('\n');
+            bufStr = lines.pop() || '';
+            for (const rawLine of lines) {
+              const line = rawLine.trim();
+              if (!line.startsWith('data:')) continue;
+              const payloadStr = line.slice(5).trim();
+              if (!payloadStr || payloadStr === '[DONE]') continue;
+              let chunk;
+              try { chunk = JSON.parse(payloadStr); } catch { continue; }
+              const choice = chunk?.choices?.[0];
+              const delta = choice?.delta;
+              if (delta) {
+                const thinkTxt = typeof delta.reasoning_content === 'string' ? delta.reasoning_content : (typeof delta.reasoning === 'string' ? delta.reasoning : '');
+                if (thinkTxt) {
+                  ensureKind('thinking');
+                  openBlock.thinking += thinkTxt;
+                  sse(res, 'content_block_delta', { type: 'content_block_delta', index: openBlockIdx, delta: { type: 'thinking_delta', thinking: thinkTxt } });
+                }
+                if (typeof delta.content === 'string' && delta.content) {
+                  ensureKind('text');
+                  openBlock.text += delta.content;
+                  sse(res, 'content_block_delta', { type: 'content_block_delta', index: openBlockIdx, delta: { type: 'text_delta', text: delta.content } });
+                }
+              }
+              if (choice?.finish_reason) {
+                finalStop = choice.finish_reason === 'length' ? 'max_tokens' : 'end_turn';
+              }
+            }
+          }
+          closeOpen();
+        } catch (e) {
+          if (!ac.signal.aborted) {
+            console.error('[video:native] stream error:', e);
+            sse(res, 'error', { type: 'error', error: { type: 'api_error', message: String(e?.message || e) } });
+          }
+        } finally {
+          if (activeStreams.get(convId) === ac) activeStreams.delete(convId);
+        }
+
+        sse(res, 'message_delta', { type: 'message_delta', delta: { stop_reason: finalStop, stop_sequence: null } });
+        sse(res, 'message_stop', { type: 'message_stop' });
+        if (!res.writableEnded) res.end();
+
+        const fullText = savedBlocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+        c.messages.push({ uuid: asstId, sender: 'assistant', text: fullText, content: savedBlocks, parent: parentForAsst, created_at: created });
+        c.leaf = asstId;
+        c.updated_at = iso();
+        save();
+        return;
+      } else if (oaiResp) {
+        const errSnippet = (await oaiResp.text().catch(() => '')).slice(0, 180);
+        console.log(`[video:native] ${resolved.wireModel} HTTP ${oaiResp.status} (${errSnippet}) -> falling back to /v1/messages keyframes`);
+        if (oaiResp.status >= 400 && oaiResp.status < 500) {
+          nativeVideoSupportCache.set(cacheKey, { supported: false, ts: Date.now() });
+        }
+      }
+    }
   }
 
   const callUpstream = async () => {

@@ -17,6 +17,22 @@ import { query, createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk'
 
 const require = createRequire(import.meta.url);
 
+// Expose mounted Windows data drives (D:\, E:\, etc.) as additionalDirectories so Work mode can read/work across drives.
+function getWindowsAdditionalDrives(workspace) {
+  if (process.platform !== 'win32') return [];
+  const wsUpper = String(workspace || '').toUpperCase();
+  const sysDrive = String(process.env.SystemDrive || 'C:').toUpperCase() + '\\';
+  const extras = [];
+  for (let code = 65; code <= 90; code++) {
+    const root = `${String.fromCharCode(code)}:\\`;
+    if (root === sysDrive || wsUpper.startsWith(root)) continue;
+    try {
+      if (fs.existsSync(root) && fs.statSync(root).isDirectory()) extras.push(root);
+    } catch {}
+  }
+  return extras;
+}
+
 // When packaged inside Electron app.asar, resolve the unpacked native Claude binary in app.asar.unpacked.
 function resolveUnpackedClaudeExecutable() {
   try {
@@ -716,6 +732,7 @@ function launchBackgroundSubagent({
         prompt: subPrompt,
         options: {
           cwd: workspace,
+          ...(getWindowsAdditionalDrives(workspace).length ? { additionalDirectories: getWindowsAdditionalDrives(workspace) } : {}),
           model,
           env,
           maxTurns: 12,
@@ -1070,8 +1087,10 @@ export async function runClaudeSdkTurn({
       })()
     : effectivePrompt;
 
+  const winExtras = getWindowsAdditionalDrives(workspace);
   const options = {
     cwd: workspace,
+    ...(winExtras.length ? { additionalDirectories: winExtras } : {}),
     model,
     env,
     maxTurns: totalTurnBudget,

@@ -69,13 +69,13 @@ body[data-lang=en] span[data-l=en],body[data-lang=zh] span[data-l=zh]{display:in
     <li><b>图片（PNG / JPG / WebP / GIF）</b>：在对话、工作、设计三种模式均可点击输入框左下角 <b>+</b> 上传或粘贴图片；工作模式中主助手与子代理通过 <code>Read</code> 工具直接读取本地图片也可在各类视觉模型中完整识别。</li>
     <li><b>PDF 论文与文档（含内嵌图片与图表）</b>：自动解析完整分页文本，并同步渲染/提取 PDF 中的图片与页面视觉画面发给模型，论文插图、扫描页与图表都能看见。</li>
     <li><b>Word（.docx）/ PPT（.pptx）/ Excel</b>：跨平台（macOS &amp; Windows）解析文档文字与表格，并<b>自动提取文档内嵌图片</b>一并传给多模态模型识别。</li>
-    <li><b>视频（MP4 / MOV / WebM / MKV 等）</b>：支持直接上传或拖拽视频文件，本地自动抽取关键帧与时长/分辨率信息传给视觉模型，跨平台免装 FFmpeg。</li>
+    <li><b>视频（MP4 / MOV / WebM / MKV 等）</b>：支持直接上传或拖拽视频文件。遇到支持原生视频的模型（如 Gemini 系列等）时自动绕过 Anthropic 协议，<b>直传原始视频文件</b>（完整保留时间轴与音轨，Windows 零解码依赖）；不支持原生视频的模型则自动降级为本地关键帧抽取。</li>
   </ul>
   <ul class="clean" data-l="en">
     <li><b>Images (PNG / JPG / WebP / GIF)</b>: Click <b>+</b> or paste in Chat, Work, or Design mode for vision understanding, UI debugging, or embedding assets; in Work mode, both the main agent and sub-agents can also inspect local images directly via the <code>Read</code> tool across vision models.</li>
     <li><b>PDF documents &amp; papers (with embedded figures)</b>: Automatically extracts full page text AND renders/extracts embedded PDF figures &amp; pages as visual inputs so charts, diagrams, and scanned pages are all seen by the model.</li>
     <li><b>Word (.docx) / PPT (.pptx) / Excel</b>: Cross-platform (macOS &amp; Windows) parsing for text &amp; tables plus <b>automatic extraction of embedded images</b> inside the document for multimodal vision models.</li>
-    <li><b>Videos (MP4 / MOV / WebM / MKV)</b>: Upload or drag-and-drop video files directly; keyframes, duration, and resolution are automatically extracted locally for vision models without requiring FFmpeg.</li>
+    <li><b>Videos (MP4 / MOV / WebM / MKV)</b>: Upload or drag-and-drop video files directly. For native-video models (such as Gemini), raw video is routed directly via the native OpenAI-compatible protocol (full timeline &amp; audio, zero local codec dependency); other models automatically fall back to extracted keyframes.</li>
   </ul>
 </div>
 
@@ -114,7 +114,19 @@ body[data-lang=en] span[data-l=en],body[data-lang=zh] span[data-l=zh]{display:in
 </div>
 
 <div class="card">
-  <h2><span data-l="zh">6. 用量、公告栏、语言切换与帮助</span><span data-l="en">6. Usage, Announcements, Language &amp; Help</span></h2>
+  <h2><span data-l="zh">6. 版本显示、自动更新与全盘文件夹浏览</span><span data-l="en">6. Version Badge, Auto-Update &amp; All-Drives Folder Browser</span></h2>
+  <ul class="clean" data-l="zh">
+    <li><b>版本号与自动更新</b>：左侧栏 Fish AI 图标旁及 <b>设置 → 版本与自动更新</b> 会实时显示当前版本号；启动后自动检查腾讯云高速更新源，发现新版本后可一键下载进度条可视化安装并自动重启（macOS 自动替换应用且免拖 DMG，Windows 自动拉起安装器升级）。</li>
+    <li><b>全盘可见与极简浏览</b>：点击选择工作文件夹时，桌面端可直接点右上角 <b>📂 系统窗口选择</b> 打开原生 Finder / 资源管理器；内置浏览器顶部提供 <b>常用位置（桌面/文档/下载/主目录）</b> 与 <b>全部磁盘（Windows 的 C:/D:/E: 及 macOS 外置卷）</b> 一键切换、可点击面包屑路径、实时搜索过滤、新建文件夹，以及每行右侧 <b>选择</b> 按钮一步选中。</li>
+  </ul>
+  <ul class="clean" data-l="en">
+    <li><b>Version &amp; Auto-Update</b>: The current version badge is always shown next to the sidebar Fish AI logo and in <b>Settings → Version &amp; Updates</b>. The app checks automatically on startup and lets you download &amp; install updates in one click with live progress.</li>
+    <li><b>All Drives &amp; Simple Browser</b>: The workspace folder picker includes a 1-click <b>System Picker</b> (native Finder / Explorer dialog in the desktop app), <b>Quick Access</b> (Desktop, Documents, Downloads, Home), <b>All Drives</b> (C:, D:, E: on Windows &amp; external volumes on macOS), clickable breadcrumbs, instant search filter, New Folder, and 1-click Select buttons.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2><span data-l="zh">7. 用量、公告栏、语言切换与帮助</span><span data-l="en">7. Usage, Announcements, Language &amp; Help</span></h2>
   <ul class="clean" data-l="zh">
     <li><b>用量与余额</b>：点击左侧栏 <b>用量</b> 或左下角菜单，实时查看账户余额、Pro 等级、最近 1/7/30 天费用与 Token 消耗分布。</li>
     <li><b>顶部公告栏</b>：页面顶部蓝色胶囊会展示最新活动与价格通知，点击可展开查看全文；也可在左下角菜单 → <b>公告栏</b>随时回看。</li>

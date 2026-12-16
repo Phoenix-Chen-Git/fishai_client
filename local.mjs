@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   getLocalSettings, saveLocalSettings, getConfig, getPlanInfo, updateVerifiedPlanFromBalance, refreshVerifiedPlan, upstreamStream, readBody,
@@ -27,6 +27,22 @@ import {
 } from './sdk-agent.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const PKG_INFO = (() => {
+  try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')); } catch { return {}; }
+})();
+export const APP_VERSION = String(PKG_INFO.version || '0.0.0');
+const UPDATE_MANIFEST_URL = process.env.FISHAI_UPDATE_URL || 'https://fish-1308876012.cos.ap-beijing.myqcloud.com/latest/version.json';
+const GITHUB_RELEASE_API = 'https://api.github.com/repos/Phoenix-Chen-Git/fishai_client/releases/latest';
+const GITHUB_MIRROR_PREFIX = 'https://edgeone.gh-proxy.org/';
+
+let desktopHooks = { pickFolder: null, quitAndInstall: null };
+export function registerDesktopHooks(hooks = {}) {
+  desktopHooks = {
+    pickFolder: typeof hooks.pickFolder === 'function' ? hooks.pickFolder : null,
+    quitAndInstall: typeof hooks.quitAndInstall === 'function' ? hooks.quitAndInstall : null,
+  };
+}
+
 const DATA_DIR = process.env.APP_DATA_DIR ? path.resolve(process.env.APP_DATA_DIR) : path.join(ROOT, 'data');
 const DESIGNS_PATH = path.join(DATA_DIR, 'designs.json');
 const ANN_CACHE_PATH = path.join(DATA_DIR, 'announcements-cache.json');
@@ -141,6 +157,11 @@ function settingsOut() {
   const catalog = getModelSelectorConfig()[0]?.models || [];
   const state = getModelSelectorState().find((s) => s.id === 'chat');
   return {
+    appVersion: APP_VERSION,
+    platform: process.platform,
+    arch: process.arch,
+    isDesktop: Boolean(process.versions.electron),
+    hasNativePicker: Boolean(desktopHooks.pickFolder),
     profiles: ls.profiles.map(publicProfile),
     activeId: ls.activeId,
     authorEmail: ls.authorEmail || '',
@@ -897,12 +918,28 @@ const SKIP_DIRS = new Set(['node_modules', '.git', '.next', 'dist', 'build', '__
 const MAX_OUT = 30000;
 const clip = (s, n = MAX_OUT) => (s.length > n ? s.slice(0, n) + `\n… [truncated ${s.length - n} chars]` : s);
 
+function normalizeDriveInput(raw) {
+  let s = String(raw || '').trim().replace(/^~(?=$|[\\/])/, os.homedir());
+  if (process.platform === 'win32' && /^[a-zA-Z]:$/.test(s)) s += '\\';
+  return s;
+}
+
+function isProtectedRoot(ws) {
+  const root = path.parse(ws).root;
+  if (ws !== root) return false;
+  if (process.platform === 'win32') {
+    const sysDrive = String(process.env.SystemDrive || 'C:').toUpperCase() + '\\';
+    return ws.toUpperCase() === sysDrive;
+  }
+  return true;
+}
+
 function validateFolder(expanded0) {
-  const expanded = String(expanded0 || '').trim().replace(/^~(?=$|\/)/, os.homedir());
+  const expanded = normalizeDriveInput(expanded0);
   if (!expanded) throw new Error('No folder selected. Choose a folder in the chat bar first.');
   let ws;
   try { ws = fs.realpathSync(path.resolve(expanded)); if (!fs.statSync(ws).isDirectory()) throw 0; } catch { throw new Error(`Folder does not exist: ${expanded}`); }
-  if (ws === path.parse(ws).root) throw new Error('Refusing to use the filesystem root as a workspace.');
+  if (isProtectedRoot(ws)) throw new Error('Refusing to use the system root drive as a workspace.');
   return ws;
 }
 
@@ -1530,12 +1567,485 @@ async function handleAgent(req, res, p, m, url) {
   }
   if (p === '/agent/dirs' && m === 'POST') {
     const b = (await readBody(req)) || {};
-    let dir = path.resolve(String(b.path || '').replace(/^~(?=$|\/)/, os.homedir()) || os.homedir());
+    const rawInput = String(b.path || '').trim();
+    const showHidden = Boolean(b.showHidden);
+    const drives = listSystemDrives();
+    const quick = listQuickPlaces();
+    const baseMeta = {
+      platform: process.platform,
+      sep: path.sep,
+      drives,
+      quick,
+      hasNativePicker: Boolean(desktopHooks.pickFolder),
+    };
+
+    if (rawInput === '__drives__') {
+      const items = drives.map((d) => ({
+        name: d.name,
+        label: d.label || d.name,
+        path: d.path,
+        type: 'drive',
+      }));
+      return json(res, 200, {
+        ...baseMeta,
+        path: '__drives__',
+        parent: '__drives__',
+        isRoot: true,
+        isDrivesView: true,
+        breadcrumbs: [],
+        entries: items.map((x) => x.name),
+        items,
+        totalDirs: items.length,
+        totalFiles: 0,
+      });
+    }
+
+    let dir = rawInput
+      ? path.resolve(normalizeDriveInput(rawInput))
+      : os.homedir();
     if (!fs.existsSync(dir)) dir = os.homedir();
     try {
-      const entries = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && !e.name.startsWith('.')).map((e) => e.name).sort();
-      return json(res, 200, { path: dir, parent: path.dirname(dir), entries });
+      const st = fs.statSync(dir);
+      if (!st.isDirectory()) dir = path.dirname(dir);
+    } catch { dir = os.homedir(); }
+
+    try {
+      const dirents = fs.readdirSync(dir, { withFileTypes: true });
+      const dirs = [];
+      const files = [];
+      for (const e of dirents) {
+        if (!showHidden && e.name.startsWith('.')) continue;
+        if (process.platform === 'win32' && /^(\$Recycle\.Bin|System Volume Information|Recovery|Config\.Msi)$/i.test(e.name)) continue;
+        const full = path.join(dir, e.name);
+        let isDir = e.isDirectory();
+        if (!isDir && e.isSymbolicLink()) {
+          try { isDir = fs.statSync(full).isDirectory(); } catch {}
+        }
+        if (isDir) {
+          dirs.push({ name: e.name, path: full, type: 'dir' });
+        } else {
+          let size = 0;
+          try { size = fs.statSync(full).size || 0; } catch {}
+          files.push({ name: e.name, path: full, type: 'file', size });
+        }
+      }
+      const cmp = (a, b2) => a.name.localeCompare(b2.name, undefined, { numeric: true, sensitivity: 'base' });
+      dirs.sort(cmp);
+      files.sort(cmp);
+      const rawParent = path.dirname(dir);
+      const isRoot = rawParent === dir;
+      const parent = isRoot && (process.platform === 'win32' || drives.length > 1) ? '__drives__' : rawParent;
+      const items = [...dirs, ...files.slice(0, 80)];
+      return json(res, 200, {
+        ...baseMeta,
+        path: dir,
+        parent,
+        isRoot,
+        isDrivesView: false,
+        breadcrumbs: buildBreadcrumbs(dir),
+        entries: dirs.map((d) => d.name),
+        items,
+        totalDirs: dirs.length,
+        totalFiles: files.length,
+      });
     } catch { return err(res, 400, 'Cannot read directory'); }
+  }
+  if (p === '/agent/dirs/mkdir' && m === 'POST') {
+    const b = (await readBody(req)) || {};
+    const parentRaw = String(b.parent || '').trim();
+    const name = String(b.name || '').trim();
+    if (!parentRaw || parentRaw === '__drives__') return err(res, 400, 'Choose a valid drive or folder first');
+    if (!name || /[\\/:*?"<>|]/.test(name) || name === '.' || name === '..') return err(res, 400, 'Invalid folder name');
+    const parentDir = path.resolve(parentRaw.replace(/^~(?=$|[\\/])/, os.homedir()));
+    if (!fs.existsSync(parentDir)) return err(res, 404, 'Parent directory does not exist');
+    const target = path.join(parentDir, name);
+    try {
+      if (!fs.existsSync(target)) fs.mkdirSync(target);
+      return json(res, 200, { ok: true, path: target, name });
+    } catch (e) {
+      return err(res, 400, String(e?.message || 'Cannot create folder'));
+    }
+  }
+  if (p === '/agent/dirs/native' && m === 'POST') {
+    if (!desktopHooks.pickFolder) return err(res, 501, 'Native folder picker is only available in the desktop app');
+    const b = (await readBody(req)) || {};
+    try {
+      const picked = await desktopHooks.pickFolder({ defaultPath: String(b.path || '').trim() });
+      return json(res, 200, { canceled: !picked, path: picked || '' });
+    } catch (e) {
+      return err(res, 500, String(e?.message || e));
+    }
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
+// Cross-platform drives, quick-access places & breadcrumbs helpers
+// ---------------------------------------------------------------------------
+function listSystemDrives() {
+  const drives = [];
+  if (process.platform === 'win32') {
+    for (let code = 65; code <= 90; code++) {
+      const letter = String.fromCharCode(code);
+      const root = `${letter}:\\`;
+      try {
+        if (fs.existsSync(root)) {
+          drives.push({ name: `${letter}:`, label: `${letter}:\\`, path: root, kind: 'drive' });
+        }
+      } catch {}
+    }
+    return drives;
+  }
+  if (process.platform === 'darwin') {
+    let rootReal = '/';
+    try { rootReal = fs.realpathSync('/'); } catch {}
+    drives.push({ name: 'Macintosh HD', label: '/', path: '/', kind: 'system' });
+    try {
+      const vols = fs.readdirSync('/Volumes', { withFileTypes: true });
+      for (const v of vols) {
+        if (v.name.startsWith('.')) continue;
+        const full = path.join('/Volumes', v.name);
+        try {
+          const real = fs.realpathSync(full);
+          if (real === rootReal) {
+            drives[0].name = v.name;
+            continue;
+          }
+          if (fs.statSync(full).isDirectory()) {
+            drives.push({ name: v.name, label: full, path: full, kind: 'volume' });
+          }
+        } catch {}
+      }
+    } catch {}
+    return drives;
+  }
+  drives.push({ name: '/', label: '/', path: '/', kind: 'system' });
+  for (const base of ['/mnt', '/media', path.join('/media', os.userInfo().username || '')]) {
+    try {
+      if (!fs.existsSync(base)) continue;
+      for (const e of fs.readdirSync(base, { withFileTypes: true })) {
+        if (e.name.startsWith('.')) continue;
+        const full = path.join(base, e.name);
+        if (!drives.some((d) => d.path === full)) {
+          try { if (fs.statSync(full).isDirectory()) drives.push({ name: e.name, label: full, path: full, kind: 'volume' }); } catch {}
+        }
+      }
+    } catch {}
+  }
+  return drives;
+}
+
+function listQuickPlaces() {
+  const home = os.homedir();
+  const candidates = [
+    { id: 'desktop', name: 'Desktop', nameZh: '桌面', path: path.join(home, 'Desktop') },
+    { id: 'documents', name: 'Documents', nameZh: '文档', path: path.join(home, 'Documents') },
+    { id: 'downloads', name: 'Downloads', nameZh: '下载', path: path.join(home, 'Downloads') },
+    { id: 'home', name: 'Home', nameZh: '主目录', path: home },
+  ];
+  return candidates.filter((c) => {
+    try { return fs.existsSync(c.path) && fs.statSync(c.path).isDirectory(); } catch { return false; }
+  });
+}
+
+function buildBreadcrumbs(dir) {
+  const resolved = path.resolve(dir);
+  const parsed = path.parse(resolved);
+  const root = parsed.root;
+  const rel = resolved.slice(root.length);
+  const parts = rel ? rel.split(/[\\/]+/).filter(Boolean) : [];
+  const crumbs = [{ name: process.platform === 'win32' ? root.replace(/\\$/, '') : '/', path: root }];
+  let acc = root;
+  for (const part of parts) {
+    acc = path.join(acc, part);
+    crumbs.push({ name: part, path: acc });
+  }
+  return crumbs;
+}
+
+// ---------------------------------------------------------------------------
+// App Version & Auto-Update (Tencent COS Beijing primary + GitHub Releases fallback)
+// ---------------------------------------------------------------------------
+function compareSemver(a, b) {
+  const pa = String(a || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b || '').replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length, 3); i++) {
+    const da = pa[i] || 0;
+    const db = pb[i] || 0;
+    if (da > db) return 1;
+    if (da < db) return -1;
+  }
+  return 0;
+}
+
+const updateState = {
+  state: 'idle', // idle | checking | up_to_date | available | downloading | downloaded | installing | error
+  currentVersion: APP_VERSION,
+  latestVersion: '',
+  hasUpdate: false,
+  publishedAt: '',
+  releaseNotes: '',
+  downloadUrl: '',
+  fileName: '',
+  source: '',
+  checkedAt: 0,
+  downloadedBytes: 0,
+  totalBytes: 0,
+  percent: 0,
+  speedBps: 0,
+  downloadedPath: '',
+  error: '',
+};
+let updateDownloadAc = null;
+
+function publicUpdateState() {
+  return {
+    state: updateState.state,
+    currentVersion: APP_VERSION,
+    latestVersion: updateState.latestVersion || APP_VERSION,
+    hasUpdate: updateState.hasUpdate,
+    publishedAt: updateState.publishedAt,
+    releaseNotes: updateState.releaseNotes,
+    downloadUrl: updateState.downloadUrl,
+    fileName: updateState.fileName,
+    source: updateState.source,
+    checkedAt: updateState.checkedAt ? new Date(updateState.checkedAt).toISOString() : null,
+    downloadedBytes: updateState.downloadedBytes,
+    totalBytes: updateState.totalBytes,
+    percent: updateState.percent,
+    speedBps: updateState.speedBps,
+    downloadedPath: updateState.downloadedPath,
+    error: updateState.error,
+    platform: process.platform,
+    arch: process.arch,
+    isDesktop: Boolean(process.versions.electron),
+  };
+}
+
+async function fetchUpdateManifest() {
+  const isWin = process.platform === 'win32';
+  const isMac = process.platform === 'darwin';
+  // 1. Primary: Tencent Cloud COS Beijing latest/version.json (fast & reliable in Mainland China)
+  try {
+    const r = await fetch(`${UPDATE_MANIFEST_URL}?t=${Date.now()}`, {
+      signal: AbortSignal.timeout(10000),
+      headers: { 'cache-control': 'no-cache' },
+    });
+    if (r.ok) {
+      const j = await r.json();
+      const ver = String(j.version || j.tag || '').replace(/^v/i, '').trim();
+      if (ver) {
+        const downloadUrl = isWin
+          ? (j.win_url || j.latest_win_url || '')
+          : isMac
+            ? (j.mac_url || j.latest_mac_url || '')
+            : '';
+        const fileName = isWin
+          ? (j.win_file || `Fish.AI.Setup.${ver}.exe`)
+          : isMac
+            ? (j.mac_file || `Fish.AI-${ver}-arm64.dmg`)
+            : '';
+        return {
+          version: ver,
+          publishedAt: String(j.published_at || ''),
+          releaseNotes: String(j.notes || j.release_notes || ''),
+          downloadUrl,
+          fileName,
+          source: 'cos',
+        };
+      }
+    }
+  } catch {}
+
+  // 2. Fallback: GitHub Releases API
+  const r2 = await fetch(GITHUB_RELEASE_API, {
+    signal: AbortSignal.timeout(12000),
+    headers: { accept: 'application/vnd.github+json', 'user-agent': `FishAI/${APP_VERSION}` },
+  });
+  if (!r2.ok) throw new Error(`Update check failed (HTTP ${r2.status})`);
+  const rel = await r2.json();
+  const ver = String(rel.tag_name || '').replace(/^v/i, '').trim();
+  const assets = Array.isArray(rel.assets) ? rel.assets : [];
+  const asset = assets.find((a) => isWin ? /\.exe$/i.test(a.name || '') : isMac ? /\.dmg$/i.test(a.name || '') : false);
+  const rawUrl = asset?.browser_download_url || '';
+  return {
+    version: ver,
+    publishedAt: String(rel.published_at || ''),
+    releaseNotes: String(rel.body || '').slice(0, 1500),
+    downloadUrl: rawUrl ? `${GITHUB_MIRROR_PREFIX}${rawUrl}` : '',
+    fileName: asset?.name || (isWin ? `Fish.AI.Setup.${ver}.exe` : `Fish.AI-${ver}-arm64.dmg`),
+    source: 'github',
+  };
+}
+
+async function checkForUpdates(force = false) {
+  if (updateState.state === 'downloading' || updateState.state === 'installing') {
+    return publicUpdateState();
+  }
+  const fresh = updateState.checkedAt && (Date.now() - updateState.checkedAt) < 15 * 60 * 1000;
+  if (!force && fresh && updateState.state !== 'idle' && updateState.state !== 'error') {
+    return publicUpdateState();
+  }
+  const prevState = updateState.state;
+  updateState.state = 'checking';
+  updateState.error = '';
+  try {
+    const m = await fetchUpdateManifest();
+    updateState.latestVersion = m.version || APP_VERSION;
+    updateState.publishedAt = m.publishedAt || '';
+    updateState.releaseNotes = m.releaseNotes || '';
+    updateState.downloadUrl = m.downloadUrl || '';
+    updateState.fileName = m.fileName || '';
+    updateState.source = m.source || '';
+    updateState.checkedAt = Date.now();
+    updateState.hasUpdate = Boolean(m.version && compareSemver(m.version, APP_VERSION) > 0);
+    if (
+      updateState.hasUpdate &&
+      prevState === 'downloaded' &&
+      updateState.downloadedPath &&
+      fs.existsSync(updateState.downloadedPath) &&
+      path.basename(updateState.downloadedPath) === updateState.fileName
+    ) {
+      updateState.state = 'downloaded';
+    } else {
+      updateState.state = updateState.hasUpdate ? 'available' : 'up_to_date';
+    }
+  } catch (e) {
+    updateState.state = 'error';
+    updateState.error = String(e?.message || e);
+  }
+  return publicUpdateState();
+}
+
+async function startUpdateDownload() {
+  if (updateState.state === 'downloading') return publicUpdateState();
+  if (!updateState.downloadUrl || !updateState.hasUpdate) {
+    await checkForUpdates(true);
+  }
+  if (!updateState.downloadUrl) {
+    updateState.state = 'error';
+    updateState.error = 'No installer available for this platform';
+    return publicUpdateState();
+  }
+
+  const updDir = path.join(os.tmpdir(), 'fishai-updates');
+  fs.mkdirSync(updDir, { recursive: true });
+  const safeName = path.basename(updateState.fileName || (process.platform === 'win32' ? 'Fish-AI-Setup.exe' : 'Fish-AI.dmg'));
+  const destPath = path.join(updDir, safeName);
+  const partPath = `${destPath}.part`;
+
+  updateState.state = 'downloading';
+  updateState.error = '';
+  updateState.downloadedBytes = 0;
+  updateState.totalBytes = 0;
+  updateState.percent = 0;
+  updateState.speedBps = 0;
+  updateState.downloadedPath = '';
+
+  const ac = new AbortController();
+  updateDownloadAc = ac;
+
+  (async () => {
+    let out = null;
+    try {
+      const r = await fetch(updateState.downloadUrl, { signal: ac.signal, redirect: 'follow' });
+      if (!r.ok || !r.body) throw new Error(`Download failed (HTTP ${r.status})`);
+      const total = Number(r.headers.get('content-length') || 0);
+      updateState.totalBytes = total;
+      out = fs.createWriteStream(partPath);
+      const startedAt = Date.now();
+      const reader = r.body.getReader();
+      let received = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        received += value.byteLength;
+        updateState.downloadedBytes = received;
+        if (total > 0) updateState.percent = Math.min(99, Math.round((received / total) * 100));
+        const elapsedSec = Math.max(0.2, (Date.now() - startedAt) / 1000);
+        updateState.speedBps = Math.round(received / elapsedSec);
+        if (!out.write(Buffer.from(value))) {
+          await new Promise((resolve) => out.once('drain', resolve));
+        }
+      }
+      await new Promise((resolve, reject) => {
+        out.on('finish', resolve);
+        out.on('error', reject);
+        out.end();
+      });
+      out = null;
+      if (received < 1024 * 1024) throw new Error('Downloaded installer is unexpectedly small');
+      fs.renameSync(partPath, destPath);
+      updateState.downloadedPath = destPath;
+      updateState.percent = 100;
+      updateState.state = 'downloaded';
+    } catch (e) {
+      try { out?.destroy(); } catch {}
+      try { if (fs.existsSync(partPath)) fs.unlinkSync(partPath); } catch {}
+      if (ac.signal.aborted) {
+        updateState.state = updateState.hasUpdate ? 'available' : 'idle';
+        updateState.error = '';
+      } else {
+        updateState.state = 'error';
+        updateState.error = String(e?.message || e);
+      }
+    } finally {
+      if (updateDownloadAc === ac) updateDownloadAc = null;
+    }
+  })();
+
+  return publicUpdateState();
+}
+
+async function installDownloadedUpdate() {
+  const filePath = updateState.downloadedPath;
+  if (!filePath || !fs.existsSync(filePath)) {
+    throw new Error('Installer file not found. Please download the update again.');
+  }
+  updateState.state = 'installing';
+
+  if (desktopHooks.quitAndInstall) {
+    setTimeout(() => {
+      try { desktopHooks.quitAndInstall(filePath); } catch (e) { console.error('[Fish AI] quitAndInstall failed:', e); }
+    }, 350);
+    return { ok: true, mode: 'desktop', path: filePath };
+  }
+
+  // Dev server fallback: reveal/open the downloaded installer safely
+  if (process.platform === 'darwin') {
+    spawn('open', ['-R', filePath], { detached: true, stdio: 'ignore' }).unref();
+  } else if (process.platform === 'win32') {
+    spawn('explorer.exe', [`/select,${filePath}`], { detached: true, stdio: 'ignore' }).unref();
+  }
+  updateState.state = 'downloaded';
+  return { ok: true, mode: 'reveal', path: filePath };
+}
+
+async function handleAppUpdate(req, res, p, m, url) {
+  if (p === '/app/update' && m === 'GET') {
+    const refresh = url?.searchParams?.get('refresh') === '1';
+    const check = url?.searchParams?.get('check') === '1' || refresh;
+    if (check) return json(res, 200, await checkForUpdates(refresh));
+    return json(res, 200, publicUpdateState());
+  }
+  if (p === '/app/update/download' && m === 'POST') {
+    return json(res, 200, await startUpdateDownload());
+  }
+  if (p === '/app/update/cancel' && m === 'POST') {
+    try { updateDownloadAc?.abort(); } catch {}
+    updateDownloadAc = null;
+    updateState.state = updateState.hasUpdate ? 'available' : 'idle';
+    updateState.error = '';
+    return json(res, 200, publicUpdateState());
+  }
+  if (p === '/app/update/install' && m === 'POST') {
+    try {
+      return json(res, 200, await installDownloadedUpdate());
+    } catch (e) {
+      updateState.state = 'error';
+      updateState.error = String(e?.message || e);
+      return err(res, 400, updateState.error);
+    }
   }
   return false;
 }
@@ -1632,7 +2142,7 @@ export async function handleLocal(req, res, url, origins) {
   const customOk = m === 'GET' ? true : req.headers['x-local-app'] === '1';
   if (!hostOk || !originOk || !customOk) return err(res, 403, 'Forbidden'), true;
 
-  for (const h of [handleSettings, handleDesign, handleAgent, handleCustomize]) {
+  for (const h of [handleSettings, handleAppUpdate, handleDesign, handleAgent, handleCustomize]) {
     const r = await h(req, res, p, m, url);
     if (r !== false) return true;
   }

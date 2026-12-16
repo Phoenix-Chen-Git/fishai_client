@@ -182,7 +182,7 @@
       acceptNode(n) {
         const p = n.parentElement;
         if (!p) return NodeFilter.FILTER_REJECT;
-        if (p.closest('pre,code,textarea,input,[contenteditable="true"],[data-testid="user-message"],.font-claude-response,.font-claude-message,#__lc_ann_pop,#__lc_sa_modal,#__lc_folder_sessions')) {
+        if (p.closest('pre,code,textarea,input,[contenteditable="true"],[data-testid="user-message"],.font-claude-response,.font-claude-message,#__lc_ann_pop,#__lc_sa_modal,#__lc_folder_sessions,#__lc_wspick,#__lc_upd_modal,#__lc_ver_pill')) {
           return NodeFilter.FILTER_REJECT;
         }
         return NodeFilter.FILTER_ACCEPT;
@@ -211,7 +211,7 @@
       acceptNode(n) {
         const p = n.parentElement;
         if (!p || p.tagName === 'SCRIPT' || p.tagName === 'STYLE') return NodeFilter.FILTER_REJECT;
-        if (p.closest('pre,code,textarea,input,[contenteditable="true"],[data-testid="user-message"],.font-claude-response,.font-claude-message,#__lc_ann_pop,#__lc_sa_modal,#__lc_folder_sessions')) {
+        if (p.closest('pre,code,textarea,input,[contenteditable="true"],[data-testid="user-message"],.font-claude-response,.font-claude-message,#__lc_ann_pop,#__lc_sa_modal,#__lc_folder_sessions,#__lc_wspick,#__lc_upd_modal,#__lc_ver_pill')) {
           return NodeFilter.FILTER_REJECT;
         }
         return /\b(?:Claude|Anthropic)\b/i.test(n.nodeValue || '') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
@@ -554,27 +554,83 @@
     .__lc_acard button.no{color:#a42528}
     @media(prefers-color-scheme:dark){.__lc_acard button.no{color:#fa8080}}
 
-    /* Folder browser dialog */
-    #__lc_wspick{position:fixed;inset:0;z-index:2147483100;background:rgba(0,0,0,.4);display:grid;place-items:center;font:14px/1.5 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;backdrop-filter:blur(3px)}
-    #__lc_wspick .box{width:min(560px,93vw);max-height:84vh;display:flex;flex-direction:column;gap:11px;background:#fff;color:rgba(0,0,0,.9);border:1px solid rgba(0,0,0,.1);border-radius:16px;padding:20px;box-shadow:0 24px 70px rgba(0,0,0,.3);overflow:auto}
-    @media(prefers-color-scheme:dark){#__lc_wspick .box{background:#2d2d2d;color:rgba(255,255,255,.93);border-color:rgba(255,255,255,.1)}}
-    #__lc_wspick h3{margin:0;font-size:16px;font-weight:580}
-    #__lc_wspick input{padding:8px 10px;border-radius:8px;border:1px solid rgba(0,0,0,.14);background:rgba(0,0,0,.02);color:inherit;font:inherit;width:100%;outline:none;box-sizing:border-box}
+    /* Folder browser dialog (Simple All-Drives Explorer) */
+    #__lc_wspick{position:fixed;inset:0;z-index:2147483100;background:rgba(0,0,0,.44);display:grid;place-items:center;font:14px/1.45 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;backdrop-filter:blur(3px)}
+    #__lc_wspick .box{width:min(680px,95vw);max-height:88vh;display:flex;flex-direction:column;gap:10px;background:#fff;color:rgba(0,0,0,.9);border:1px solid rgba(0,0,0,.1);border-radius:16px;padding:18px 20px;box-shadow:0 24px 70px rgba(0,0,0,.32);overflow:hidden}
+    @media(prefers-color-scheme:dark){#__lc_wspick .box{background:#2a2a2a;color:rgba(255,255,255,.93);border-color:rgba(255,255,255,.1)}}
+    #__lc_wspick h3{margin:0;font-size:16px;font-weight:600}
+    #__lc_wspick .ws-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+    #__lc_wspick .ws-top-acts{display:flex;align-items:center;gap:6px}
+    #__lc_wspick .ws-native{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:9px;border:1px solid rgba(37,99,235,.35);background:rgba(37,99,235,.09);color:#2563eb;font-size:12.5px;font-weight:580;cursor:pointer}
+    #__lc_wspick .ws-native:hover{background:rgba(37,99,235,.16);border-color:#2563eb}
+    @media(prefers-color-scheme:dark){#__lc_wspick .ws-native{background:rgba(59,130,246,.16);color:#60a5fa;border-color:rgba(96,165,250,.4)}}
+    #__lc_wspick .ws-strip{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+    #__lc_wspick .ws-slabel{font-size:11.5px;font-weight:600;opacity:.52;margin-right:2px;user-select:none}
+    #__lc_wspick .ws-chip{display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:999px;border:1px solid rgba(0,0,0,.11);background:rgba(0,0,0,.025);color:inherit;font-size:12px;cursor:pointer;transition:all .12s ease}
+    @media(prefers-color-scheme:dark){#__lc_wspick .ws-chip{border-color:rgba(255,255,255,.13);background:rgba(255,255,255,.045)}}
+    #__lc_wspick .ws-chip:hover{border-color:#2563eb;color:#2563eb}
+    #__lc_wspick .ws-chip.on{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:560}
+    #__lc_wspick .ws-nav{display:flex;align-items:center;gap:6px;background:rgba(0,0,0,.03);border:1px solid rgba(0,0,0,.09);border-radius:10px;padding:4px 8px;min-height:34px}
+    @media(prefers-color-scheme:dark){#__lc_wspick .ws-nav{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.11)}}
+    #__lc_wspick .ws-crumbs{display:flex;align-items:center;gap:2px;flex:1;min-width:0;overflow-x:auto;white-space:nowrap;scrollbar-width:none}
+    #__lc_wspick .ws-crumbs::-webkit-scrollbar{display:none}
+    #__lc_wspick .ws-crumb{border:0;background:transparent;padding:3px 6px;border-radius:6px;font-size:12.5px;color:inherit;cursor:pointer;max-width:160px;overflow:hidden;text-overflow:ellipsis}
+    #__lc_wspick .ws-crumb:hover{background:rgba(37,99,235,.1);color:#2563eb}
+    #__lc_wspick .ws-crumb.cur{font-weight:600}
+    #__lc_wspick .ws-sep{opacity:.38;font-size:11px;user-select:none}
+    #__lc_wspick .ws-tools{display:flex;align-items:center;gap:6px}
+    #__lc_wspick input{padding:7px 10px;border-radius:8px;border:1px solid rgba(0,0,0,.14);background:rgba(0,0,0,.02);color:inherit;font:inherit;font-size:13px;width:100%;outline:none;box-sizing:border-box}
     @media(prefers-color-scheme:dark){#__lc_wspick input{border-color:rgba(255,255,255,.16);background:rgba(255,255,255,.04)}}
     #__lc_wspick input:focus{border-color:#2563eb}
-    #__lc_wspick .dirs{overflow:auto;min-height:200px;max-height:42vh;border:1px solid rgba(0,0,0,.1);border-radius:10px;padding:5px;background:rgba(0,0,0,.02)}
-    @media(prefers-color-scheme:dark){#__lc_wspick .dirs{border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.03)}}
-    #__lc_wspick .drow{padding:6px 9px;border-radius:7px;cursor:pointer;font-size:13.5px;display:flex;align-items:center;gap:7px}
-    #__lc_wspick .drow:hover{background:rgba(0,0,0,.05)}
-    @media(prefers-color-scheme:dark){#__lc_wspick .drow:hover{background:rgba(255,255,255,.08)}}
-    #__lc_wspick .foot{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-    #__lc_wspick button{padding:7px 13px;border-radius:8px;border:1px solid rgba(0,0,0,.14);background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:13px}
+    #__lc_wspick .dirs{overflow:auto;min-height:220px;max-height:42vh;border:1px solid rgba(0,0,0,.1);border-radius:10px;padding:5px;background:rgba(0,0,0,.015);display:flex;flex-direction:column;gap:2px}
+    @media(prefers-color-scheme:dark){#__lc_wspick .dirs{border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.025)}}
+    #__lc_wspick .drow{padding:6px 9px;border-radius:8px;cursor:pointer;font-size:13.5px;display:flex;align-items:center;gap:8px;transition:background .1s ease}
+    #__lc_wspick .drow:hover{background:rgba(37,99,235,.07)}
+    @media(prefers-color-scheme:dark){#__lc_wspick .drow:hover{background:rgba(96,165,250,.12)}}
+    #__lc_wspick .drow .dname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #__lc_wspick .drow .dsub{font-size:11.5px;opacity:.5;white-space:nowrap}
+    #__lc_wspick .drow .dpick{flex:none;padding:2px 9px;border-radius:6px;border:1px solid rgba(37,99,235,.32);background:rgba(37,99,235,.08);color:#2563eb;font-size:11.5px;font-weight:560;opacity:.85;cursor:pointer}
+    #__lc_wspick .drow:hover .dpick{opacity:1;background:#2563eb;color:#fff;border-color:#2563eb}
+    @media(prefers-color-scheme:dark){#__lc_wspick .drow .dpick{color:#93c5fd;border-color:rgba(96,165,250,.35)}}
+    #__lc_wspick .drow.file{cursor:default;opacity:.55;font-size:12.5px;padding:4px 9px}
+    #__lc_wspick .drow.file:hover{background:transparent}
+    #__lc_wspick .dsec{padding:6px 9px 2px;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;opacity:.45;user-select:none}
+    #__lc_wspick .foot{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding-top:4px;border-top:1px solid rgba(0,0,0,.07)}
+    @media(prefers-color-scheme:dark){#__lc_wspick .foot{border-top-color:rgba(255,255,255,.08)}}
+    #__lc_wspick button{padding:6px 12px;border-radius:8px;border:1px solid rgba(0,0,0,.14);background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:13px}
     @media(prefers-color-scheme:dark){#__lc_wspick button{border-color:rgba(255,255,255,.16)}}
     #__lc_wspick button:hover{border-color:#2563eb}
-    #__lc_wspick button.ok{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:500}
+    #__lc_wspick button.ok{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:550}
     #__lc_wspick button.ok:hover{background:#1d4ed8}
+    #__lc_wspick button.ok:disabled{opacity:.45;cursor:not-allowed}
     #__lc_wspick button.linklike{border:0;padding:2px 6px;font-size:17px;opacity:.6}
     #__lc_wspick button.linklike:hover{opacity:1}
+
+    /* Sidebar version badge & Auto-Update modal */
+    #__lc_ver_pill{display:inline-flex;align-items:center;gap:4px;margin-left:7px;padding:2px 7px;border-radius:999px;border:1px solid rgba(0,0,0,.11);background:rgba(0,0,0,.035);color:inherit;font:11px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;cursor:pointer;opacity:.72;transition:all .15s ease;vertical-align:middle;white-space:nowrap}
+    @media(prefers-color-scheme:dark){#__lc_ver_pill{border-color:rgba(255,255,255,.14);background:rgba(255,255,255,.06)}}
+    #__lc_ver_pill:hover{opacity:1;border-color:#2563eb;color:#2563eb}
+    #__lc_ver_pill.has-upd{opacity:1;background:rgba(37,99,235,.12);border-color:rgba(37,99,235,.4);color:#2563eb;font-family:"anthropic-sans",system-ui,sans-serif;font-weight:600}
+    @media(prefers-color-scheme:dark){#__lc_ver_pill.has-upd{background:rgba(59,130,246,.2);border-color:rgba(96,165,250,.48);color:#60a5fa}}
+    #__lc_ver_pill .vdot{width:6px;height:6px;border-radius:999px;background:#22c55e;flex:none}
+    #__lc_upd_modal{position:fixed;inset:0;z-index:2147483150;background:rgba(0,0,0,.44);display:grid;place-items:center;font:14px/1.5 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;backdrop-filter:blur(3px)}
+    #__lc_upd_modal .ubox{width:min(460px,92vw);display:flex;flex-direction:column;gap:12px;background:#fff;color:rgba(0,0,0,.9);border:1px solid rgba(0,0,0,.1);border-radius:16px;padding:20px;box-shadow:0 24px 70px rgba(0,0,0,.32)}
+    @media(prefers-color-scheme:dark){#__lc_upd_modal .ubox{background:#2a2a2a;color:rgba(255,255,255,.93);border-color:rgba(255,255,255,.1)}}
+    #__lc_upd_modal .uhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+    #__lc_upd_modal .uhead h3{margin:0;font-size:16px;font-weight:600;display:inline-flex;align-items:center;gap:8px}
+    #__lc_upd_modal .uver{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;background:rgba(37,99,235,.06);border:1px solid rgba(37,99,235,.16);font-size:13px}
+    @media(prefers-color-scheme:dark){#__lc_upd_modal .uver{background:rgba(59,130,246,.12);border-color:rgba(96,165,250,.22)}}
+    #__lc_upd_modal .upbar{height:8px;border-radius:999px;background:rgba(0,0,0,.09);overflow:hidden}
+    @media(prefers-color-scheme:dark){#__lc_upd_modal .upbar{background:rgba(255,255,255,.12)}}
+    #__lc_upd_modal .upfill{height:100%;background:#2563eb;border-radius:999px;transition:width .2s ease}
+    #__lc_upd_modal .unotes{max-height:150px;overflow:auto;padding:9px 11px;border-radius:9px;background:rgba(0,0,0,.03);border:1px solid rgba(0,0,0,.07);font-size:12.5px;white-space:pre-wrap;line-height:1.5}
+    @media(prefers-color-scheme:dark){#__lc_upd_modal .unotes{background:rgba(255,255,255,.04);border-color:rgba(255,255,255,.09)}}
+    #__lc_upd_modal .ufoot{display:flex;justify-content:flex-end;gap:8px;align-items:center;margin-top:2px}
+    #__lc_upd_modal button{padding:7px 14px;border-radius:8px;border:1px solid rgba(0,0,0,.14);background:transparent;color:inherit;cursor:pointer;font:inherit;font-size:13px}
+    @media(prefers-color-scheme:dark){#__lc_upd_modal button{border-color:rgba(255,255,255,.16)}}
+    #__lc_upd_modal button.ok{background:#2563eb;border-color:#2563eb;color:#fff;font-weight:560}
+    #__lc_upd_modal button.ok:hover{background:#1d4ed8}
+    #__lc_upd_modal button:disabled{opacity:.5;cursor:not-allowed}
 
     /* Ultra-slim top announcement pill centered inside the main pane's existing 45px header */
     @keyframes __lc_ann_scroll{0%,18%{transform:translateX(0)}82%,100%{transform:translateX(var(--ann-shift,0px))}}
@@ -890,10 +946,225 @@
   }
 
   let promptedKey = false;
+  let appVersion = '';
+  let hasNativePicker = false;
+  let updateInfo = null;
+  let lastVerSig = '';
+  let updatePollTimer = null;
+
+  const fmtBytes = (n) => {
+    const v = Number(n || 0);
+    if (v >= 1024 * 1024 * 1024) return (v / (1024 * 1024 * 1024)).toFixed(2) + ' GB';
+    if (v >= 1024 * 1024) return (v / (1024 * 1024)).toFixed(1) + ' MB';
+    if (v >= 1024) return (v / 1024).toFixed(0) + ' KB';
+    return v + ' B';
+  };
+
+  function renderVersionBadge() {
+    if (!appVersion) return;
+    const logo = document.querySelector('svg[data-cds="ClaudeLogo"]');
+    const host = logo?.closest('a,button,div');
+    if (!host) return;
+    const hasUpd = Boolean(updateInfo?.hasUpdate && updateInfo?.latestVersion);
+    const label = hasUpd
+      ? (updateInfo.state === 'downloading'
+        ? `${L('Updating', '更新中')} ${updateInfo.percent || 0}%`
+        : updateInfo.state === 'downloaded'
+          ? L(`Install v${updateInfo.latestVersion}`, `安装 v${updateInfo.latestVersion}`)
+          : `↑ v${updateInfo.latestVersion}`)
+      : `v${appVersion}`;
+    const sig = `${appLang}|${appVersion}|${hasUpd}|${label}`;
+    let pill = document.getElementById('__lc_ver_pill');
+    if (pill && pill.isConnected && lastVerSig === sig) return;
+    lastVerSig = sig;
+    if (!pill) {
+      pill = document.createElement('button');
+      pill.id = '__lc_ver_pill';
+      pill.type = 'button';
+      pill.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openUpdateModal();
+      };
+    }
+    if (pill.parentElement !== host.parentElement) {
+      host.parentElement?.insertBefore(pill, host.nextSibling);
+    }
+    pill.className = hasUpd ? 'has-upd' : '';
+    pill.title = hasUpd
+      ? L(`Fish AI v${appVersion} — v${updateInfo.latestVersion} available (click to update)`, `当前 Fish AI v${appVersion}，发现新版本 v${updateInfo.latestVersion}（点击更新）`)
+      : L(`Fish AI v${appVersion} — Click to check for updates`, `当前版本 Fish AI v${appVersion} · 点击检查更新`);
+    pill.innerHTML = hasUpd ? `<span class="vdot"></span><span>${esc(label)}</span>` : esc(label);
+  }
+
+  async function checkAppUpdate(refresh = false) {
+    try {
+      const r = await localApi(`/app/update?check=1${refresh ? '&refresh=1' : ''}`);
+      if (r && r.currentVersion) {
+        appVersion = r.currentVersion;
+        updateInfo = r;
+        lastVerSig = '';
+        renderVersionBadge();
+        renderUpdateModalIfOpen();
+      }
+      return r;
+    } catch { return null; }
+  }
+
+  function startUpdatePolling() {
+    if (updatePollTimer) return;
+    updatePollTimer = setInterval(async () => {
+      try {
+        const r = await localApi('/app/update');
+        if (r) {
+          updateInfo = r;
+          lastVerSig = '';
+          renderVersionBadge();
+          renderUpdateModalIfOpen();
+          if (r.state !== 'downloading' && r.state !== 'checking' && r.state !== 'installing') {
+            clearInterval(updatePollTimer);
+            updatePollTimer = null;
+          }
+        }
+      } catch {}
+    }, 600);
+  }
+
+  function renderUpdateModalIfOpen() {
+    const wrap = document.getElementById('__lc_upd_modal');
+    if (!wrap) return;
+    const u = updateInfo || { currentVersion: appVersion || '—', latestVersion: appVersion || '—', state: 'idle', hasUpdate: false };
+    const statusLine = u.state === 'checking'
+      ? L('Checking for updates…', '正在检查更新…')
+      : u.state === 'downloading'
+        ? L(`Downloading v${u.latestVersion}… ${u.percent || 0}% (${fmtBytes(u.downloadedBytes)}${u.totalBytes ? ' / ' + fmtBytes(u.totalBytes) : ''}${u.speedBps ? ' · ' + fmtBytes(u.speedBps) + '/s' : ''})`,
+            `正在下载 v${u.latestVersion}… ${u.percent || 0}%（${fmtBytes(u.downloadedBytes)}${u.totalBytes ? ' / ' + fmtBytes(u.totalBytes) : ''}${u.speedBps ? ' · ' + fmtBytes(u.speedBps) + '/s' : ''}）`)
+        : u.state === 'downloaded'
+          ? L(`v${u.latestVersion} downloaded and ready to install.`, `v${u.latestVersion} 已下载完成，点击下方按钮立即安装。`)
+          : u.state === 'installing'
+            ? L('Installing update and restarting Fish AI…', '正在安装更新并重启 Fish AI…')
+            : u.state === 'error'
+              ? `${L('Update error:', '更新失败：')} ${u.error || ''}`
+              : u.hasUpdate
+                ? L(`New version v${u.latestVersion} is available!`, `发现新版本 v${u.latestVersion}，可一键自动更新！`)
+                : L('You are already on the latest version.', '当前已是最新版本。');
+
+    const progressHtml = (u.state === 'downloading' || u.state === 'downloaded')
+      ? `<div class="upbar"><div class="upfill" style="width:${Math.max(2, Math.min(100, u.percent || 0))}%"></div></div>`
+      : '';
+    const notesHtml = u.releaseNotes
+      ? `<div class="unotes">${esc(u.releaseNotes)}</div>`
+      : '';
+    const srcLabel = u.source === 'cos'
+      ? L('Source: Tencent Cloud Beijing (Fast)', '加速源：腾讯云北京高速节点')
+      : u.source === 'github'
+        ? L('Source: GitHub Releases Mirror', '加速源：GitHub 加速镜像')
+        : '';
+
+    let primaryBtn = '';
+    if (u.state === 'downloaded') {
+      primaryBtn = `<button type="button" class="ok" id="__lc_upd_install">${L('Install & Restart', '立即安装并重启')}</button>`;
+    } else if (u.state === 'downloading') {
+      primaryBtn = `<button type="button" id="__lc_upd_cancel">${L('Cancel download', '取消下载')}</button>`;
+    } else if (u.state === 'installing') {
+      primaryBtn = `<button type="button" class="ok" disabled>${L('Installing…', '正在安装…')}</button>`;
+    } else if (u.hasUpdate) {
+      primaryBtn = `<button type="button" class="ok" id="__lc_upd_dl">${L('Download Update', '立即下载更新')}</button>`;
+    }
+
+    wrap.innerHTML = `
+      <div class="ubox">
+        <div class="uhead">
+          <h3><img src="/_local/fish-icon.svg" width="20" height="20" alt=""> ${L('Fish AI Version & Update', 'Fish AI 版本与更新')}</h3>
+          <button type="button" style="border:0;font-size:18px;padding:2px 7px;opacity:.65" id="__lc_upd_x">×</button>
+        </div>
+        <div class="uver">
+          <div>
+            <div><b>${L('Current:', '当前版本：')}</b> <code>v${esc(u.currentVersion || appVersion)}</code>${u.hasUpdate ? ` &nbsp;→&nbsp; <b style="color:#2563eb">${L('Latest:', '最新版本：')} v${esc(u.latestVersion)}</b>` : ''}</div>
+            <div style="font-size:12px;opacity:.65;margin-top:2px">${esc(statusLine)}</div>
+            ${srcLabel ? `<div style="font-size:11px;opacity:.5;margin-top:2px">${esc(srcLabel)}</div>` : ''}
+          </div>
+        </div>
+        ${progressHtml}
+        ${notesHtml}
+        <div class="ufoot">
+          <button type="button" id="__lc_upd_chk" ${u.state === 'checking' || u.state === 'downloading' || u.state === 'installing' ? 'disabled' : ''}>${L('Check again', '重新检查')}</button>
+          ${primaryBtn}
+          <button type="button" id="__lc_upd_close">${L('Close', '关闭')}</button>
+        </div>
+      </div>
+    `;
+    const close = () => wrap.remove();
+    wrap.querySelector('#__lc_upd_x').onclick = close;
+    wrap.querySelector('#__lc_upd_close').onclick = close;
+    wrap.querySelector('#__lc_upd_chk').onclick = async () => {
+      if (updateInfo) updateInfo.state = 'checking';
+      renderUpdateModalIfOpen();
+      await checkAppUpdate(true);
+    };
+    const dlBtn = wrap.querySelector('#__lc_upd_dl');
+    if (dlBtn) {
+      dlBtn.onclick = async () => {
+        try {
+          updateInfo = await localApi('/app/update/download', { method: 'POST', body: {} });
+          renderVersionBadge();
+          renderUpdateModalIfOpen();
+          startUpdatePolling();
+        } catch (e) {
+          if (updateInfo) { updateInfo.state = 'error'; updateInfo.error = e.message; }
+          renderUpdateModalIfOpen();
+        }
+      };
+    }
+    const cancelBtn = wrap.querySelector('#__lc_upd_cancel');
+    if (cancelBtn) {
+      cancelBtn.onclick = async () => {
+        try {
+          updateInfo = await localApi('/app/update/cancel', { method: 'POST', body: {} });
+          renderVersionBadge();
+          renderUpdateModalIfOpen();
+        } catch {}
+      };
+    }
+    const instBtn = wrap.querySelector('#__lc_upd_install');
+    if (instBtn) {
+      instBtn.onclick = async () => {
+        if (updateInfo) updateInfo.state = 'installing';
+        renderUpdateModalIfOpen();
+        try {
+          const r = await localApi('/app/update/install', { method: 'POST', body: {} });
+          if (r?.mode === 'reveal') {
+            updateInfo = await localApi('/app/update');
+            renderUpdateModalIfOpen();
+          }
+        } catch (e) {
+          if (updateInfo) { updateInfo.state = 'error'; updateInfo.error = e.message; }
+          renderUpdateModalIfOpen();
+        }
+      };
+    }
+  }
+
+  function openUpdateModal() {
+    document.getElementById('__lc_upd_modal')?.remove();
+    const wrap = document.createElement('div');
+    wrap.id = '__lc_upd_modal';
+    wrap.addEventListener('mousedown', (e) => { if (e.target === wrap) wrap.remove(); });
+    document.body.appendChild(wrap);
+    renderUpdateModalIfOpen();
+    if (!updateInfo || updateInfo.state === 'idle') {
+      checkAppUpdate(true);
+    } else if (updateInfo.state === 'downloading') {
+      startUpdatePolling();
+    }
+  }
+
   const loadSettings = () => {
     localApi('/settings')
       .then((s) => {
         authorEmail = s.authorEmail || '';
+        if (s.appVersion) { appVersion = s.appVersion; lastVerSig = ''; renderVersionBadge(); }
+        hasNativePicker = Boolean(s.hasNativePicker);
         if (s.language === 'zh' || s.language === 'en') applyAppLang(s.language, { persist: false });
         if (s.agent?.workspace) legacyWorkspace = s.agent.workspace;
         const tlist = s.modelDiscovery?.testList;
@@ -1223,10 +1494,12 @@
         ? `<img class="vt" src="${esc(v.thumbUrl)}" alt="">`
         : `<span class="vt">🎬</span>`;
       const stat = v.status === 'ready'
-        ? L(`${v.framesCount || 0} frames${v.duration ? ' · ' + v.duration.toFixed(1) + 's' : ''}`, `${v.framesCount || 0} 关键帧${v.duration ? ' · ' + v.duration.toFixed(1) + 's' : ''}`)
+        ? (v.framesCount > 0
+            ? L(`Native + ${v.framesCount} frames${v.duration ? ' · ' + v.duration.toFixed(1) + 's' : ''}`, `原生视频 + ${v.framesCount} 关键帧${v.duration ? ' · ' + v.duration.toFixed(1) + 's' : ''}`)
+            : L('Video ready (native)', '原生视频已就绪'))
         : v.status === 'error'
           ? L('Upload failed', '上传失败')
-          : L('Extracting frames…', '正在抽取关键帧…');
+          : L('Preparing video…', '正在准备视频…');
       return `<div class="lc-vchip" data-vid="${esc(v.id)}">${thumb}<div class="vm"><span class="vn" title="${esc(v.name)}">${esc(v.name)}</span><span class="vs">${esc(stat)}</span></div><button type="button" class="vx" data-vrm="${esc(v.id)}" title="${L('Remove', '移除')}">×</button></div>`;
     }).join('');
     tray.onclick = (e) => {
@@ -1386,10 +1659,26 @@
     document.querySelectorAll('input[type="file"][data-testid="file-upload"], input[type="file"][accept*=".pdf"]').forEach((inp) => {
       const acc = inp.getAttribute('accept') || '';
       if (acc && !acc.includes('.mp4')) {
-        inp.setAttribute('accept', acc + ',.mp4,.mov,.webm,.m4v,.mkv,.avi,.ogv,.3gp,video/*');
+        // Put video extensions at the FRONT so Windows Open File Dialog never truncates them!
+        inp.setAttribute('accept', '.mp4,.mov,.webm,.m4v,.mkv,.avi,.ogv,.3gp,' + acc + ',video/*');
       }
     });
   }
+
+  // Allow pressing Enter in an empty composer when a video is attached (auto-fills a clean default prompt)
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !pendingVideoUploads.length) return;
+    const inp = getComposerInputEl();
+    if (!inp || (e.target !== inp && !inp.contains(e.target))) return;
+    if (getComposerPlainText(inp).trim()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    replaceComposerText(inp, L('Please analyze this video.', '请分析这个视频的内容。'));
+    setTimeout(() => {
+      const sendBtn = document.querySelector('[data-testid="chat-input-send"]');
+      if (sendBtn && !sendBtn.disabled) sendBtn.click();
+    }, 60);
+  }, true);
 
   document.addEventListener('change', (e) => {
     const inp = e.target;
@@ -1685,7 +1974,7 @@
     setTimeout(() => document.addEventListener('mousedown', close, true), 0);
   }
 
-  // ---- Simple 1-click Folder Browser Modal ----
+  // ---- Simple All-Drives Folder Browser Modal ----
   function openFolderPicker() {
     document.getElementById('__lc_wspick')?.remove();
     document.getElementById('__lc_projmenu')?.remove();
@@ -1693,52 +1982,182 @@
     wrap.id = '__lc_wspick';
     wrap.innerHTML = `
       <div class="box">
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <h3>Choose a folder</h3>
-          <button type="button" class="linklike" id="__lc_wsx" title="Close">×</button>
+        <div class="ws-top">
+          <div>
+            <h3>${L('Choose workspace folder', '选择工作文件夹')}</h3>
+            <div style="font-size:12px;opacity:.58;margin-top:2px">${L('Pick any drive or folder for Work mode. Click a folder to open it, or click Select on the right.', '支持浏览全部磁盘与常用目录。点击文件夹进入，或点右侧“选择”一步选中。')}</div>
+          </div>
+          <div class="ws-top-acts">
+            <button type="button" class="ws-native" id="__lc_wsnative" ${hasNativePicker ? '' : 'hidden'}>📂 ${L('System Picker', '系统窗口选择')}</button>
+            <button type="button" class="linklike" id="__lc_wsx" title="${esc(L('Close', '关闭'))}">×</button>
+          </div>
         </div>
-        <div style="font-size:12.5px;opacity:.6;margin-top:-6px">Pick a local folder for Work mode. Sessions created in this folder will be recorded and shown in the sidebar.</div>
-        <input id="__lc_ppath" placeholder="Folder path (e.g. ~/Projects/my-app)" autocomplete="off">
+        <div class="ws-strip" id="__lc_wsquick"></div>
+        <div class="ws-strip" id="__lc_wsdrives"></div>
+        <div class="ws-nav">
+          <div class="ws-crumbs" id="__lc_wscrumbs"></div>
+          <div class="ws-tools">
+            <button type="button" id="__lc_wsmkdir" style="padding:3px 8px;font-size:12px" title="${esc(L('New folder', '新建文件夹'))}">+ ${L('New folder', '新建')}</button>
+            <button type="button" id="__lc_wsedit" style="padding:3px 8px;font-size:12px" title="${esc(L('Type or paste path', '手动输入路径'))}">${L('Path', '路径')}</button>
+          </div>
+        </div>
+        <input id="__lc_ppath" hidden placeholder="${esc(L('Paste folder path and press Enter…', '粘贴文件夹路径后按回车…'))}" autocomplete="off">
+        <input id="__lc_wsfilter" placeholder="🔍 ${esc(L('Filter folders in current view…', '搜索当前目录中的文件夹…'))}" autocomplete="off">
         <div class="dirs" id="__lc_wsdirs"></div>
         <div class="foot">
-          <span id="__lc_wserr" style="color:#a42528;font-size:12.5px"></span>
-          <div style="display:flex;gap:8px;margin-left:auto">
-            <button type="button" id="__lc_wscancel">Cancel</button>
-            <button type="button" class="ok" id="__lc_psave">Select this folder</button>
+          <span id="__lc_wserr" style="color:#a42528;font-size:12.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1"></span>
+          <div style="display:flex;gap:8px;margin-left:auto;flex:none">
+            <button type="button" id="__lc_wscancel">${L('Cancel', '取消')}</button>
+            <button type="button" class="ok" id="__lc_psave">${L('Select current folder', '选择当前文件夹')}</button>
           </div>
         </div>
       </div>
     `;
     document.body.appendChild(wrap);
     const pathInp = wrap.querySelector('#__lc_ppath');
+    const filterInp = wrap.querySelector('#__lc_wsfilter');
+    const quickEl = wrap.querySelector('#__lc_wsquick');
+    const drivesEl = wrap.querySelector('#__lc_wsdrives');
+    const crumbsEl = wrap.querySelector('#__lc_wscrumbs');
     const dirsEl = wrap.querySelector('#__lc_wsdirs');
     const errEl = wrap.querySelector('#__lc_wserr');
     const saveBtn = wrap.querySelector('#__lc_psave');
+    const nativeBtn = wrap.querySelector('#__lc_wsnative');
+    const mkdirBtn = wrap.querySelector('#__lc_wsmkdir');
+    const editBtn = wrap.querySelector('#__lc_wsedit');
 
-    const browse = async (p) => {
-      try {
-        const r = await localApi('/agent/dirs', { method: 'POST', body: { path: p } });
-        pathInp.value = r.path;
-        errEl.textContent = '';
-        const rows = r.entries.map((n) => `<div class="drow" data-p="${esc(r.path.replace(/\/$/, '') + '/' + n)}">${FOLDER_SVG}<span>${esc(n)}</span></div>`).join('');
-        dirsEl.innerHTML = `<div class="drow" data-p="${esc(r.parent)}">⬆ <span>..</span></div>` + (rows || '<div style="padding:10px;opacity:.5;font-size:12.5px">No subfolders</div>');
-      } catch (e) { errEl.textContent = e.message; }
-    };
-    dirsEl.onclick = (e) => { const d = e.target.closest('.drow'); if (d?.dataset.p) browse(d.dataset.p); };
-    pathInp.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); browse(pathInp.value); }
-    });
+    let curData = null;
 
-    saveBtn.onclick = async () => {
+    const selectAndClose = async (targetPath) => {
+      if (!targetPath || targetPath === '__drives__') {
+        errEl.textContent = L('Please open a drive or folder first.', '请先点进具体磁盘或文件夹。');
+        return;
+      }
       errEl.textContent = '';
       const prevWs = effectiveWorkspacePath();
       try {
-        const r = await localApi('/agent/folders/select', { method: 'POST', body: { path: pathInp.value } });
+        const r = await localApi('/agent/folders/select', { method: 'POST', body: { path: targetPath } });
         applyProjects(r);
         wrap.remove();
         onFolderSwitched(prevWs);
       } catch (e) { errEl.textContent = e.message; }
     };
+
+    const renderList = () => {
+      if (!curData) return;
+      const q = filterInp.value.trim().toLowerCase();
+      const items = Array.isArray(curData.items) ? curData.items : [];
+      const filtered = q ? items.filter((it) => String(it.name || '').toLowerCase().includes(q)) : items;
+      const drivesItems = filtered.filter((it) => it.type === 'drive');
+      const dirItems = filtered.filter((it) => it.type === 'dir');
+      const fileItems = filtered.filter((it) => it.type === 'file');
+
+      let html = '';
+      if (!curData.isDrivesView) {
+        const upLabel = curData.parent === '__drives__'
+          ? L('All Drives', '返回所有磁盘')
+          : L('Parent folder (..)', '返回上一级 (..)');
+        html += `<div class="drow" data-p="${esc(curData.parent)}"><span>⬆</span><span class="dname">${esc(upLabel)}</span></div>`;
+      }
+      for (const d of drivesItems) {
+        html += `<div class="drow" data-p="${esc(d.path)}"><span>💾</span><span class="dname" style="font-weight:560">${esc(d.name)}</span><span class="dsub">${esc(d.path)}</span></div>`;
+      }
+      for (const d of dirItems) {
+        html += `<div class="drow" data-p="${esc(d.path)}">${FOLDER_SVG}<span class="dname">${esc(d.name)}</span><button type="button" class="dpick" data-pick="${esc(d.path)}">${L('Select', '选择')}</button></div>`;
+      }
+      if (!drivesItems.length && !dirItems.length) {
+        html += `<div style="padding:12px;opacity:.52;font-size:12.5px">${q ? L('No matching folders', '没有匹配的文件夹') : L('No subfolders here (you can still select this folder)', '当前目录下没有子文件夹（可直接点右下角“选择当前文件夹”）')}</div>`;
+      }
+      if (fileItems.length) {
+        html += `<div class="dsec">${L(`Files here (${curData.totalFiles || fileItems.length})`, `当前目录文件预览（共 ${curData.totalFiles || fileItems.length} 个）`)}</div>`;
+        for (const f of fileItems.slice(0, 30)) {
+          html += `<div class="drow file"><span>📄</span><span class="dname">${esc(f.name)}</span><span class="dsub">${f.size ? fmtBytes(f.size) : ''}</span></div>`;
+        }
+      }
+      dirsEl.innerHTML = html;
+    };
+
+    const browse = async (p) => {
+      try {
+        const r = await localApi('/agent/dirs', { method: 'POST', body: { path: p } });
+        curData = r;
+        if (typeof r.hasNativePicker === 'boolean') {
+          hasNativePicker = r.hasNativePicker;
+          nativeBtn.hidden = !hasNativePicker;
+        }
+        pathInp.value = r.isDrivesView ? '' : r.path;
+        filterInp.value = '';
+        errEl.textContent = '';
+        saveBtn.disabled = Boolean(r.isDrivesView);
+        mkdirBtn.disabled = Boolean(r.isDrivesView);
+
+        // Quick access chips
+        const qIcons = { desktop: '🖥️', documents: '📄', downloads: '⬇️', home: '🏠' };
+        const qList = Array.isArray(r.quick) ? r.quick : [];
+        quickEl.innerHTML = qList.length
+          ? `<span class="ws-slabel">${L('Quick:', '常用：')}</span>` + qList.map((q) => {
+              const on = !r.isDrivesView && r.path.toLowerCase() === q.path.toLowerCase();
+              return `<button type="button" class="ws-chip${on ? ' on' : ''}" data-jump="${esc(q.path)}">${qIcons[q.id] || '📁'} ${esc(appLang === 'zh' ? (q.nameZh || q.name) : q.name)}</button>`;
+            }).join('')
+          : '';
+
+        // All Drives chips
+        const dList = Array.isArray(r.drives) ? r.drives : [];
+        const allBtnOn = Boolean(r.isDrivesView);
+        drivesEl.innerHTML = `<span class="ws-slabel">${L('Drives:', '磁盘：')}</span>` +
+          `<button type="button" class="ws-chip${allBtnOn ? ' on' : ''}" data-jump="__drives__">💻 ${L('All Drives', '所有磁盘')}</button>` +
+          dList.map((d) => {
+            const on = !r.isDrivesView && r.path.toLowerCase().startsWith(d.path.toLowerCase()) && (d.path !== '/' || r.drives.every((o) => o.path === '/' || !r.path.startsWith(o.path)));
+            return `<button type="button" class="ws-chip${on ? ' on' : ''}" data-jump="${esc(d.path)}">💾 ${esc(d.name)}</button>`;
+          }).join('');
+
+        // Breadcrumbs
+        const crumbs = Array.isArray(r.breadcrumbs) ? r.breadcrumbs : [];
+        if (r.isDrivesView) {
+          crumbsEl.innerHTML = `<button type="button" class="ws-crumb cur" data-jump="__drives__">💻 ${L('All Drives', '所有磁盘')}</button>`;
+        } else {
+          crumbsEl.innerHTML = `<button type="button" class="ws-crumb" data-jump="__drives__" title="${esc(L('All Drives', '所有磁盘'))}">💻</button>` +
+            crumbs.map((c, idx) => `<span class="ws-sep">›</span><button type="button" class="ws-crumb${idx === crumbs.length - 1 ? ' cur' : ''}" data-jump="${esc(c.path)}" title="${esc(c.path)}">${esc(c.name)}</button>`).join('');
+          requestAnimationFrame(() => { crumbsEl.scrollLeft = crumbsEl.scrollWidth; });
+        }
+        renderList();
+      } catch (e) { errEl.textContent = e.message; }
+    };
+
+    quickEl.onclick = (e) => { const b = e.target.closest('[data-jump]'); if (b) browse(b.dataset.jump); };
+    drivesEl.onclick = (e) => { const b = e.target.closest('[data-jump]'); if (b) browse(b.dataset.jump); };
+    crumbsEl.onclick = (e) => { const b = e.target.closest('[data-jump]'); if (b) browse(b.dataset.jump); };
+    dirsEl.onclick = (e) => {
+      const pickBtn = e.target.closest('[data-pick]');
+      if (pickBtn) { e.stopPropagation(); selectAndClose(pickBtn.dataset.pick); return; }
+      const d = e.target.closest('.drow[data-p]');
+      if (d?.dataset.p) browse(d.dataset.p);
+    };
+    filterInp.addEventListener('input', renderList);
+    editBtn.onclick = () => {
+      pathInp.hidden = !pathInp.hidden;
+      if (!pathInp.hidden) { pathInp.focus(); pathInp.select(); }
+    };
+    pathInp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); browse(pathInp.value); }
+    });
+    mkdirBtn.onclick = async () => {
+      if (!curData || curData.isDrivesView) return;
+      const name = prompt(L('New folder name:', '请输入新建文件夹名称：'));
+      if (!name || !name.trim()) return;
+      try {
+        const res = await localApi('/agent/dirs/mkdir', { method: 'POST', body: { parent: curData.path, name: name.trim() } });
+        if (res?.path) browse(res.path);
+      } catch (e) { errEl.textContent = e.message; }
+    };
+    nativeBtn.onclick = async () => {
+      errEl.textContent = '';
+      try {
+        const r = await localApi('/agent/dirs/native', { method: 'POST', body: { path: curData?.isDrivesView ? '' : (curData?.path || effectiveWorkspacePath() || '') } });
+        if (r && !r.canceled && r.path) selectAndClose(r.path);
+      } catch (e) { errEl.textContent = e.message; }
+    };
+    saveBtn.onclick = () => selectAndClose(curData?.isDrivesView ? '' : (pathInp.value || curData?.path || ''));
     wrap.querySelector('#__lc_wsx').onclick = () => wrap.remove();
     wrap.querySelector('#__lc_wscancel').onclick = () => wrap.remove();
     wrap.addEventListener('mousedown', (e) => { if (e.target === wrap) wrap.remove(); });
@@ -2726,6 +3145,7 @@
     rafQueued = false;
     safeRun(addUsage);
     safeRun(rebrandLogos);
+    safeRun(renderVersionBadge);
     safeRun(renderAnnouncementBar);
     safeRun(decorateModelSelectorBubbles);
     safeRun(renderComposerModeBar);
@@ -2755,6 +3175,8 @@
     safeRun(refreshUsageBadge);
     safeRun(refreshAnnouncements);
     safeRun(translateNativeUi);
+    setTimeout(() => safeRun(() => checkAppUpdate(false)), 3000);
+    setInterval(() => safeRun(() => checkAppUpdate(true)), 6 * 60 * 60 * 1000);
     setInterval(() => safeRun(refreshAnnouncements), 600000);
     safeRun(pollDesignJobs);
     setInterval(() => safeRun(pollDesignJobs), 3000);
