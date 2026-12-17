@@ -69,10 +69,59 @@ function evaluateBalanceForPlan(data) {
   const d = data && typeof data === 'object' ? data : {};
   const billingMode = String(d.billing_mode || 'prepaid').toLowerCase();
   const currency = String(d.currency || 'USD').toUpperCase();
+
+  // Prefer authoritative `membership` object returned directly by the relay (/v1/balance)
+  const mem = d.membership && typeof d.membership === 'object' ? d.membership : null;
+  if (mem && (typeof mem.tier === 'string' || typeof mem.plan === 'string' || Number.isFinite(mem.max_subagents))) {
+    const rate = (typeof mem.usd_cny === 'number' && Number.isFinite(mem.usd_cny) && mem.usd_cny > 0)
+      ? mem.usd_cny
+      : USD_TO_RMB_RATE;
+    const thresholdRmb = (typeof mem.threshold_cny === 'number' && Number.isFinite(mem.threshold_cny) && mem.threshold_cny > 0)
+      ? mem.threshold_cny
+      : PRO_THRESHOLD_RMB;
+    const tierStr = String(mem.tier || '').toLowerCase();
+    const planStr = String(mem.plan || '').toLowerCase();
+    const isPro = billingMode === 'unlimited'
+      || tierStr === 'pro'
+      || tierStr === 'paid'
+      || planStr === 'paid'
+      || planStr === 'pro';
+    const rawMax = Number(mem.max_subagents);
+    const maxSubagents = (Number.isFinite(rawMax) && rawMax >= 1)
+      ? Math.max(1, Math.min(20, Math.round(rawMax)))
+      : (isPro ? 5 : 2);
+
+    const hasCnyParts = Number.isFinite(mem.balance_cny) || Number.isFinite(mem.lifetime_spent_cny);
+    const rawUsd = Number.isFinite(d.credit_limit_usd)
+      ? d.credit_limit_usd
+      : Number.isFinite(d.credit_limit)
+        ? d.credit_limit
+        : (Number(d.balance_usd ?? d.balance ?? 0) + Number(d.total_spent_usd ?? d.total_spent ?? 0));
+    const totalRechargedUsd = Math.max(0, Number.isFinite(rawUsd) ? rawUsd : 0);
+    const totalRechargedRmb = hasCnyParts
+      ? Math.max(0, Number(mem.balance_cny || 0) + Number(mem.lifetime_spent_cny || 0))
+      : totalRechargedUsd * rate;
+
+    return {
+      plan: isPro ? 'paid' : 'free',
+      tier: tierStr || (isPro ? 'pro' : 'standard'),
+      maxSubagents,
+      totalRechargedRmb: Math.round(totalRechargedRmb * 100) / 100,
+      totalRechargedUsd: Math.round(totalRechargedUsd * 100) / 100,
+      thresholdRmb,
+      usdToRmbRate: rate,
+      billingMode,
+      qualifiedBy: Array.isArray(mem.qualified_by) ? mem.qualified_by.map(String) : [],
+      source: 'membership',
+      verified: true,
+      fetchedAt: Date.now(),
+    };
+  }
+
   let totalRechargedUsd = null;
   let totalRechargedRmb = 0;
 
-  // Prefer explicit RMB/CNY cumulative top-up fields if the relay ever adds them
+  // Fallback for relays without `membership`: explicit RMB/CNY fields, or USD * fallback rate
   const explicitRmb = [d.total_topup_cny, d.recharged_cny, d.total_recharged_rmb, d.total_recharged_cny, d.credit_limit_cny]
     .find((v) => typeof v === 'number' && Number.isFinite(v));
   if (explicitRmb !== undefined) {
@@ -97,12 +146,15 @@ function evaluateBalanceForPlan(data) {
   const isPro = billingMode === 'unlimited' || totalRechargedRmb > PRO_THRESHOLD_RMB;
   return {
     plan: isPro ? 'paid' : 'free',
+    tier: isPro ? 'pro' : 'standard',
     maxSubagents: isPro ? 5 : 2,
     totalRechargedRmb: Math.round(totalRechargedRmb * 100) / 100,
     totalRechargedUsd: totalRechargedUsd !== null ? Math.round(totalRechargedUsd * 100) / 100 : null,
     thresholdRmb: PRO_THRESHOLD_RMB,
     usdToRmbRate: USD_TO_RMB_RATE,
     billingMode,
+    qualifiedBy: [],
+    source: 'balance_fallback',
     verified: true,
     fetchedAt: Date.now(),
   };
@@ -670,19 +722,51 @@ const EFFORT_LABELS = {
   max: { name: 'Max', selector_label: 'Max', description: 'Maximum reasoning depth' },
 };
 
+export function classifyModelCategory(id) {
+  const s = String(id || '').toLowerCase();
+  if (/(^|[-_])(gpt|o1|o3|o4|chatgpt|openai)/.test(s)) return 'gpt';
+  if (/gemini/.test(s)) return 'gemini';
+  if (/claude|sonnet|opus|haiku|fable/.test(s)) return 'claude';
+  if (/minimax|swe|deepseek|qwen|glm|kimi|moonshot|doubao|seed|ernie|hunyuan|step|baichuan|spark|zhipu|abab|yi-|kling|ling/.test(s)) return 'cn';
+  return 'other';
+}
+
 const MODEL_SPECS = [
+  // GPT (flagships first — always visible even before initial /v1/models finishes)
+  { id: 'gpt-6.3-astra', name: 'GPT 6.3 Astra', description: 'GPT flagship · 6.3 Astra', section: 'main', efforts: ['medium'], hasFast: false, unifiedOnly: true, bare: true },
+  { id: 'gpt-6.2-astra', name: 'GPT 6.2 Astra', description: 'GPT · 6.2 Astra', section: 'overflow', efforts: ['medium'], hasFast: false, unifiedOnly: true, bare: true },
+  { id: 'gpt-6.2-sol', name: 'GPT 6.2 Sol', description: 'GPT · 6.2 Sol', section: 'overflow', efforts: ['medium'], hasFast: false, unifiedOnly: true, bare: true },
+  { id: 'gpt-6.1-sol', name: 'GPT 6.1 Sol', description: 'GPT · 6.1 Sol', section: 'overflow', efforts: ['medium'], hasFast: false, unifiedOnly: true, bare: true },
+  { id: 'gpt-6.1-terra', name: 'GPT 6.1 Terra', description: 'GPT · 6.1 Terra', section: 'overflow', efforts: ['medium'], hasFast: false, unifiedOnly: true, bare: true },
+  { id: 'gpt-6-astra', name: 'GPT 6 Astra', description: 'GPT · 6 Astra', section: 'overflow', efforts: ['medium'], hasFast: false, unifiedOnly: true, bare: true },
+  { id: 'gpt-6-sol', name: 'GPT 6 Sol', description: 'GPT · 6 Sol', section: 'overflow', efforts: ['medium'], hasFast: false, unifiedOnly: true, bare: true },
+  { id: 'gpt-6-luna', name: 'GPT 6 Luna', description: 'GPT · 6 Luna', section: 'overflow', efforts: ['medium'], hasFast: false, unifiedOnly: true, bare: true },
+  { id: 'gpt-5.6-sol', name: 'GPT 5.6 Sol', description: 'GPT · 5.6 Sol', section: 'overflow', efforts: ['medium'], hasFast: false, unifiedOnly: true, bare: true },
+  { id: 'gpt-5.6-luna', name: 'GPT 5.6 Luna', description: 'GPT · 5.6 Luna', section: 'overflow', efforts: ['medium'], hasFast: false, unifiedOnly: true, bare: true },
+  { id: 'gpt-5.6-terra', name: 'GPT 5.6 Terra', description: 'GPT · 5.6 Terra', section: 'overflow', efforts: ['medium'], hasFast: false, unifiedOnly: true, bare: true },
+  // Gemini
+  { id: 'premium-gemini-4-neon', name: 'Gemini 4 Neon', description: 'Gemini 4 Neon', section: 'overflow', efforts: ['medium'], hasFast: false, unifiedOnly: true, bare: true },
+  { id: 'premium-gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', description: 'Gemini 4 Hydrogen', section: 'overflow', efforts: ['medium'], hasFast: false, unifiedOnly: true, bare: true },
+  { id: 'premium-gemini-4-carbon', name: 'Gemini 4 Carbon', description: 'Gemini 4 Carbon', section: 'overflow', efforts: ['medium'], hasFast: false, unifiedOnly: true, bare: true },
+  { id: 'premium-gemini-4-argon', name: 'Gemini 4 Argon', description: 'Gemini 4 Argon', section: 'overflow', efforts: ['medium'], hasFast: false, unifiedOnly: true, bare: true },
+  // Claude
   { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5', description: 'Balanced for everyday tasks', section: 'main', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], hasFast: false },
   { id: 'claude-opus-5-5', name: 'Opus 5.5', description: 'Most capable for complex work', section: 'main', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], hasFast: true },
   { id: 'claude-haiku-5-5', name: 'Haiku 5.5', description: 'Fastest for quick answers', section: 'main', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], hasFast: false },
   { id: 'claude-fable-5-2', name: 'Fable 5.2', description: 'Latest Fable model', section: 'main', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], hasFast: true },
   { id: 'claude-opus-5-5-fast', wirePrefix: 'claude-opus-5-5', wireSuffix: '-fast', name: 'Opus 5.5 Fast', description: 'Opus 5.5 · Fast channel (-fast)', section: 'overflow', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], hasFast: false, forceSuffix: true },
   { id: 'claude-fable-5-2-fast', wirePrefix: 'claude-fable-5-2', wireSuffix: '-fast', name: 'Fable 5.2 Fast', description: 'Fable 5.2 · Fast channel (-fast)', section: 'overflow', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], hasFast: false, forceSuffix: true },
-  { id: 'gemini-4-neon', name: 'Gemini 4 Neon', description: 'Unified relay · Gemini 4 Neon', section: 'overflow', efforts: ['low', 'medium', 'high', 'xhigh'], hasFast: false, unifiedOnly: true, forceSuffix: true },
-  { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', description: 'Unified relay · Gemini 4 Carbon', section: 'overflow', efforts: ['low', 'medium', 'high'], hasFast: false, unifiedOnly: true, forceSuffix: true },
-  { id: 'gemini-4-argon', name: 'Gemini 4 Argon', description: 'Unified relay · Gemini 4 Argon', section: 'overflow', efforts: ['low', 'medium', 'high'], hasFast: false, unifiedOnly: true, forceSuffix: true },
-  { id: 'gemini-4-hydrogen', name: 'Gemini 4 Hydrogen', description: 'Unified relay · Gemini 4 Hydrogen', section: 'overflow', efforts: ['low', 'medium', 'high', 'xhigh'], hasFast: false, unifiedOnly: true, forceSuffix: true },
-  { id: 'claude-sonnet-5-5-alt', wirePrefix: 'claude-sonnet-5-5', wireSuffix: '-alt', name: 'Sonnet 5.5 (Alt)', description: 'Unified relay · Sonnet 5.5 Alt channel', section: 'overflow', efforts: ['low', 'medium', 'high'], hasFast: false, unifiedOnly: true, forceSuffix: true },
-  { id: 'claude-opus-5-5-alt', wirePrefix: 'claude-opus-5-5', wireSuffix: '-alt', name: 'Opus 5.5 (Alt)', description: 'Unified relay · Opus 5.5 Alt channel', section: 'overflow', efforts: ['low', 'medium', 'high'], hasFast: false, unifiedOnly: true, forceSuffix: true },
+  { id: 'claude-sonnet-5-5-alt', wirePrefix: 'claude-sonnet-5-5', wireSuffix: '-alt', name: 'Sonnet 5.5 (Alt)', description: 'Sonnet 5.5 Alt channel', section: 'overflow', efforts: ['low', 'medium', 'high'], hasFast: false, unifiedOnly: true, forceSuffix: true },
+  { id: 'claude-opus-5-5-alt', wirePrefix: 'claude-opus-5-5', wireSuffix: '-alt', name: 'Opus 5.5 (Alt)', description: 'Opus 5.5 Alt channel', section: 'overflow', efforts: ['low', 'medium', 'high'], hasFast: false, unifiedOnly: true, forceSuffix: true },
+  { id: 'premium-claude-sonnet-5-5', name: 'Premium Sonnet 5.5', description: 'Premium Claude Sonnet 5.5', section: 'overflow', efforts: ['medium'], hasFast: false, unifiedOnly: true, bare: true },
+  { id: 'premium-claude-opus-5-5', name: 'Premium Opus 5.5', description: 'Premium Claude Opus 5.5', section: 'overflow', efforts: ['medium'], hasFast: false, unifiedOnly: true, bare: true },
+  { id: 'premium-claude-haiku-5-5', name: 'Premium Haiku 5.5', description: 'Premium Claude Haiku 5.5', section: 'overflow', efforts: ['medium'], hasFast: false, unifiedOnly: true, bare: true },
+  { id: 'premium-claude-fable-5-2', name: 'Premium Fable 5.2', description: 'Premium Claude Fable 5.2', section: 'overflow', efforts: ['medium'], hasFast: false, unifiedOnly: true, bare: true },
+  // 国模 (Domestic / Chinese models)
+  { id: 'minimax-m4', name: 'MiniMax M4', description: 'MiniMax M4', section: 'overflow', efforts: ['medium'], hasFast: false, unifiedOnly: true, bare: true },
+  { id: 'swe-2-1', name: 'SWE 2.1', description: 'SWE 2.1 · Coding & Reasoning', section: 'overflow', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], hasFast: false, unifiedOnly: true },
+  { id: 'swe-2-flash', name: 'SWE 2 Flash', description: 'SWE 2 Flash · Fast coding', section: 'overflow', efforts: ['medium', 'high', 'max'], hasFast: false, unifiedOnly: true, forceSuffix: true },
+  { id: 'swe-2', name: 'SWE 2', description: 'SWE 2', section: 'overflow', efforts: ['medium', 'high', 'max'], hasFast: false, unifiedOnly: true, forceSuffix: true },
 ];
 const SPEC_BY_ID = new Map(MODEL_SPECS.map((s) => [s.id, s]));
 
@@ -965,9 +1049,27 @@ function parseUpstreamId(raw) {
   return { base: String(raw), effort: null, variant: null };
 }
 
+const BRAND_WORD_MAP = {
+  gpt: 'GPT',
+  swe: 'SWE',
+  glm: 'GLM',
+  minimax: 'MiniMax',
+  deepseek: 'DeepSeek',
+  qwen: 'Qwen',
+  kimi: 'Kimi',
+  ai: 'AI',
+  o1: 'o1',
+  o3: 'o3',
+  o4: 'o4',
+};
+
 function prettifyModelName(base) {
   const s = String(base).replace(/^claude-/, '').replace(/(\d)-(\d)/g, '$1.$2');
-  return s.split('-').map((w) => (/^\d/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
+  return s.split('-').map((w) => {
+    const low = w.toLowerCase();
+    if (BRAND_WORD_MAP[low]) return BRAND_WORD_MAP[low];
+    return /^\d/.test(w) ? w : w.charAt(0).toUpperCase() + w.slice(1);
+  }).join(' ');
 }
 
 // Wire ids to probe when no listing endpoint exists: every static spec at medium effort,
@@ -1003,15 +1105,37 @@ function probeCandidates(cfg, prevIds) {
 function computeCatalogSpecs(cfg, { includeFailed = false } = {}) {
   const statics = MODEL_SPECS.filter((s) => cfg.unified || !s.unifiedOnly);
   const useIds = discovery.ids && discovery.baseUrl === cfg.baseUrl ? discovery.ids : null;
-  if (!useIds) return { list: statics, dynamic: [], discovered: false };
+  if (!useIds) {
+    return {
+      list: statics.map((s) => ({ ...s, category: s.category || classifyModelCategory(s.id) })),
+      dynamic: [],
+      discovered: false,
+    };
+  }
   const entries = useIds.map(parseUpstreamId);
   const consumed = new Array(entries.length).fill(false);
+  const order = ['low', 'medium', 'high', 'xhigh', 'max'];
   const specs = [];
   for (const s of statics) {
     const wantBase = s.wirePrefix || s.id;
     const wantVariant = s.wireSuffix ? s.wireSuffix.slice(1) : null;
     const idx = entries.findIndex((e, i) => !consumed[i] && e.base === wantBase && e.variant === wantVariant);
-    if (idx >= 0) { consumed[idx] = true; specs.push(s); }
+    if (idx >= 0) {
+      consumed[idx] = true;
+      const observed = order.filter((eff) =>
+        entries.some((x) => x.base === wantBase && x.variant === wantVariant && x.effort === eff)
+      );
+      if (discovery.source === 'listing') {
+        specs.push({
+          ...s,
+          category: s.category || classifyModelCategory(s.id),
+          efforts: observed.length ? observed : (s.efforts || ['medium']),
+          bare: observed.length === 0 ? true : false,
+        });
+      } else {
+        specs.push({ ...s, category: s.category || classifyModelCategory(s.id) });
+      }
+    }
   }
   const relayStyle = cfg.isRelay || useIds.some((id) => EFFORT_SUFFIX_RE.test(id));
   const dynamic = [];
@@ -1026,7 +1150,6 @@ function computeCatalogSpecs(cfg, { includeFailed = false } = {}) {
     if (dynamic.some((d) => d.id === id)) return;
     const pretty = prettifyModelName(e.base);
     // Effort options actually observed upstream for this model (listing mode knows exactly).
-    const order = ['low', 'medium', 'high', 'xhigh', 'max'];
     const observed = order.filter((eff) =>
       entries.some((x) => x.base === e.base && x.variant === e.variant && x.effort === eff)
     );
@@ -1036,6 +1159,7 @@ function computeCatalogSpecs(cfg, { includeFailed = false } = {}) {
       name: e.variant ? (e.variant === 'fast' ? `${pretty} Fast` : `${pretty} (Alt)`) : pretty,
       description: `Discovered upstream model (${id})`,
       section: 'overflow',
+      category: classifyModelCategory(id),
       // Listing mode knows exact effort support; probe mode only tried medium, so keep the default range there.
       efforts: observed.length && discovery.source === 'listing' ? observed : ['low', 'medium', 'high'],
       hasFast: false,
@@ -1054,122 +1178,138 @@ function computeCatalogSpecs(cfg, { includeFailed = false } = {}) {
   return { list: all, dynamic, discovered: true };
 }
 
-// Static spec first, then dynamically generated ones.
+// Static spec first, then dynamically generated ones (with live observed bare/efforts overrides).
 function specById(id, cfg = getConfig()) {
+  const cat = computeCatalogSpecs(cfg, { includeFailed: true });
+  const live = cat.list.find((s) => s.id === id);
+  if (live) return live;
   if (SPEC_BY_ID.has(id)) return SPEC_BY_ID.get(id);
-  return computeCatalogSpecs(cfg, { includeFailed: true }).dynamic.find((s) => s.id === id) || null;
+  return cat.dynamic.find((s) => s.id === id) || null;
 }
 
 let probingNow = false;
+let probingPromise = null;
 let lastProbeAttempt = 0;
 let lastFingerprint = '';
 const probeFingerprint = (cfg) =>
   `${cfg.baseUrl}|${crypto.createHash('sha1').update(cfg.token || '').digest('hex').slice(0, 8)}|${cfg.unified}`;
 
-export async function refreshModelCatalog({ testAll = false } = {}) {
-  if (probingNow) return getModelDiscovery();
+export async function refreshModelCatalog({ testAll = false, force = false } = {}) {
+  const cfg = getConfig();
+  const fp = probeFingerprint(cfg);
+  if (probingNow && probingPromise) {
+    if (!testAll && !force && fp === lastFingerprint) {
+      await probingPromise.catch(() => {});
+      return getModelDiscovery();
+    }
+    await probingPromise.catch(() => {});
+  }
   probingNow = true;
   lastProbeAttempt = Date.now();
-  const cfg = getConfig();
-  lastFingerprint = probeFingerprint(cfg);
+  const curCfg = getConfig();
+  lastFingerprint = probeFingerprint(curCfg);
   discovery.status = 'probing';
-  try {
-    let ids = null;
-    let billing = null;
-    let source = null;
-    let authFailed = false;
-    let inconclusive = false;
+  probingPromise = (async () => {
     try {
-      const listed = await fetchListingIds(cfg);
-      if (listed && listed.ids && listed.ids.length) {
-        ids = listed.ids;
-        billing = listed.billing;
-        source = 'listing';
-      }
-    } catch (e) {
-      if (e?.message === 'auth') authFailed = true;
-    }
-    if (!source && !authFailed) {
-      const candidates = probeCandidates(cfg, discovery.baseUrl === cfg.baseUrl ? discovery.ids : null);
-      const results = {};
-      let auth = false;
-      let i = 0;
-      const worker = async () => {
-        while (i < candidates.length && !auth) {
-          const wire = candidates[i++];
-          const r = await probeWireModel(wire, cfg);
-          if (r === 'auth') { auth = true; return; }
-          results[wire] = r;
+      let ids = null;
+      let billing = null;
+      let source = null;
+      let authFailed = false;
+      let inconclusive = false;
+      try {
+        const listed = await fetchListingIds(curCfg);
+        if (listed && listed.ids && listed.ids.length) {
+          ids = listed.ids;
+          billing = listed.billing;
+          source = 'listing';
         }
-      };
-      await Promise.all(Array.from({ length: Math.min(4, candidates.length) }, worker));
-      if (auth) {
-        authFailed = true;
-      } else if (!Object.values(results).some((r) => r === 'available')) {
-        discovery.perModel = results;
-        inconclusive = true;
-      } else if (Object.keys(results).length || !candidates.length) {
-        discovery.perModel = results;
-        ids = candidates.filter((w) => results[w] !== 'unavailable');
-        source = 'probe';
+      } catch (e) {
+        if (e?.message === 'auth') authFailed = true;
       }
-    }
-    if (authFailed) {
-      discovery.error = 'Upstream authentication failed while discovering models';
-      discovery.status = discovery.ids ? 'ready' : 'error';
-    } else if (source) {
-      if (discovery.baseUrl !== cfg.baseUrl) {
-        discovery.testResults = {};
-        discovery.billing = {};
-      }
-      discovery.ids = ids;
-      if (billing && Object.keys(billing).length) discovery.billing = billing;
-      discovery.baseUrl = cfg.baseUrl;
-      discovery.source = source;
-      discovery.cached = false;
-      discovery.updatedAt = new Date().toISOString();
-      discovery.error = null;
-
-      // Live "hi" verification for every model in the catalog when requested (e.g. Refresh models button)
-      if (testAll) {
-        const specsToTest = computeCatalogSpecs(cfg, { includeFailed: true }).list;
-        const freshTests = {};
-        const freshPerModel = {};
-        let idx = 0;
-        let authHit = false;
+      if (!source && !authFailed) {
+        const candidates = probeCandidates(curCfg, discovery.baseUrl === curCfg.baseUrl ? discovery.ids : null);
+        const results = {};
+        let auth = false;
+        let i = 0;
         const worker = async () => {
-          while (idx < specsToTest.length && !authHit) {
-            const spec = specsToTest[idx++];
-            const res = await testModelWithHi(spec, cfg);
-            freshTests[spec.id] = res;
-            freshPerModel[res.wireId] = res.ok ? 'available' : 'unavailable';
-            if (res.status === 'auth') authHit = true;
+          while (i < candidates.length && !auth) {
+            const wire = candidates[i++];
+            const r = await probeWireModel(wire, curCfg);
+            if (r === 'auth') { auth = true; return; }
+            results[wire] = r;
           }
         };
-        await Promise.all(Array.from({ length: Math.min(5, specsToTest.length) }, worker));
-        discovery.testResults = freshTests;
-        discovery.perModel = freshPerModel;
-        discovery.updatedAt = new Date().toISOString();
-        const passed = Object.values(freshTests).filter((x) => x.ok).length;
-        if (authHit) discovery.error = 'Upstream authentication failed during model test';
-        console.log(`[models] live hi-test complete: ${passed}/${specsToTest.length} models working`);
-      } else {
-        console.log(`[models] discovered ${ids.length} upstream wire id(s) via ${source}`);
+        await Promise.all(Array.from({ length: Math.min(4, candidates.length) }, worker));
+        if (auth) {
+          authFailed = true;
+        } else if (!Object.values(results).some((r) => r === 'available')) {
+          discovery.perModel = results;
+          inconclusive = true;
+        } else if (Object.keys(results).length || !candidates.length) {
+          discovery.perModel = results;
+          ids = candidates.filter((w) => results[w] !== 'unavailable');
+          source = 'probe';
+        }
       }
-      discovery.status = 'ready';
-      saveProbeCache();
-    } else {
-      discovery.error = inconclusive
-        ? 'All model probes were inconclusive (network or upstream error)'
-        : 'Could not reach upstream for model discovery';
+      if (authFailed) {
+        discovery.error = 'Upstream authentication failed while discovering models';
+        discovery.status = discovery.ids ? 'ready' : 'error';
+      } else if (source) {
+        if (discovery.baseUrl !== curCfg.baseUrl) {
+          discovery.testResults = {};
+          discovery.billing = {};
+        }
+        discovery.ids = ids;
+        if (billing && Object.keys(billing).length) discovery.billing = billing;
+        discovery.baseUrl = curCfg.baseUrl;
+        discovery.source = source;
+        discovery.cached = false;
+        discovery.updatedAt = new Date().toISOString();
+        discovery.error = null;
+
+        // Live "hi" verification for every model in the catalog when requested (e.g. Refresh models button)
+        if (testAll) {
+          const specsToTest = computeCatalogSpecs(curCfg, { includeFailed: true }).list;
+          const freshTests = {};
+          const freshPerModel = {};
+          let idx = 0;
+          let authHit = false;
+          const worker = async () => {
+            while (idx < specsToTest.length && !authHit) {
+              const spec = specsToTest[idx++];
+              const res = await testModelWithHi(spec, curCfg);
+              freshTests[spec.id] = res;
+              freshPerModel[res.wireId] = res.ok ? 'available' : 'unavailable';
+              if (res.status === 'auth') authHit = true;
+            }
+          };
+          await Promise.all(Array.from({ length: Math.min(5, specsToTest.length) }, worker));
+          discovery.testResults = freshTests;
+          discovery.perModel = freshPerModel;
+          discovery.updatedAt = new Date().toISOString();
+          const passed = Object.values(freshTests).filter((x) => x.ok).length;
+          if (authHit) discovery.error = 'Upstream authentication failed during model test';
+          console.log(`[models] live hi-test complete: ${passed}/${specsToTest.length} models working`);
+        } else {
+          console.log(`[models] discovered ${ids.length} upstream wire id(s) via ${source}`);
+        }
+        discovery.status = 'ready';
+        saveProbeCache();
+      } else {
+        discovery.error = inconclusive
+          ? 'All model probes were inconclusive (network or upstream error)'
+          : 'Could not reach upstream for model discovery';
+        discovery.status = discovery.ids ? 'ready' : 'error';
+      }
+    } catch (e) {
+      discovery.error = String(e?.message || e);
       discovery.status = discovery.ids ? 'ready' : 'error';
+    } finally {
+      probingNow = false;
+      probingPromise = null;
     }
-  } catch (e) {
-    discovery.error = String(e?.message || e);
-    discovery.status = discovery.ids ? 'ready' : 'error';
-  } finally {
-    probingNow = false;
-  }
+  })();
+  await probingPromise;
   return getModelDiscovery();
 }
 
@@ -1214,9 +1354,10 @@ export function getModelDiscovery() {
   const testList = allCat.list.map((s) => {
     const r = testMap[s.id];
     const bill = billingForSpec(s, cfg);
+    const catId = s.category || classifyModelCategory(s.id);
     return r
-      ? { ...r, billing: bill }
-      : { id: s.id, name: s.name, wireId: representativeWireIdForSpec(s, cfg), ok: null, status: 'untested', httpStatus: 0, ms: null, reply: '', error: null, testedAt: null, billing: bill };
+      ? { ...r, name: s.name, category: catId, bare: Boolean(s.bare), efforts: s.efforts || ['medium'], hasFast: Boolean(s.hasFast), description: s.description || '', billing: bill }
+      : { id: s.id, name: s.name, category: catId, bare: Boolean(s.bare), efforts: s.efforts || ['medium'], hasFast: Boolean(s.hasFast), description: s.description || '', wireId: representativeWireIdForSpec(s, cfg), ok: null, status: 'untested', httpStatus: 0, ms: null, reply: '', error: null, testedAt: null, billing: bill };
   });
   const testedCount = testList.filter((x) => x.ok !== null).length;
   const passedCount = testList.filter((x) => x.ok === true).length;
@@ -1277,6 +1418,62 @@ export function getModelSelectorConfig() {
   return [{ id: 'chat', revision: 'fishapi-v1', models }];
 }
 export const getModelSelectorState = () => [...selectorStates.values()];
+
+export function selectModelState(patch) {
+  return patchSelectorState('chat', patch || {});
+}
+
+export function getModelCatalogPayload() {
+  const cfg = getConfig();
+  maybeKickProbe(cfg);
+  const disc = getModelDiscovery();
+  const state = selectorStates.get('chat') || defaultChatState();
+  const hasAnyPass = disc.testList.some((m) => m.ok === true);
+  const models = disc.testList.map((m) => ({
+    ...m,
+    hiddenByTest: Boolean(hasAnyPass && m.ok === false),
+  }));
+  const cats = [
+    { id: 'gpt', nameZh: 'GPT', nameEn: 'GPT' },
+    { id: 'gemini', nameZh: 'Gemini', nameEn: 'Gemini' },
+    { id: 'claude', nameZh: 'Claude', nameEn: 'Claude' },
+    { id: 'cn', nameZh: '国模', nameEn: 'Chinese' },
+  ];
+  if (models.some((m) => m.category === 'other')) {
+    cats.push({ id: 'other', nameZh: '其他', nameEn: 'Other' });
+  }
+  const activeSpec = specById(state.model, cfg);
+  const perModelEffort = state.thinking_by_model?.find((x) => x.id === state.model)?.thinking?.effort;
+  const activeEffort = activeSpec?.bare
+    ? null
+    : clampEffort(perModelEffort || state.thinking?.effort || 'medium', activeSpec?.efforts || ['medium']);
+  return {
+    active: {
+      model: state.model,
+      name: activeSpec?.name || prettifyModelName(state.model),
+      category: activeSpec?.category || classifyModelCategory(state.model),
+      effort: activeEffort,
+      efforts: activeSpec?.bare ? [] : (activeSpec?.efforts || ['medium']),
+      bare: Boolean(activeSpec?.bare),
+      hasFast: Boolean(activeSpec?.hasFast),
+      fast_mode: state.fast_mode === 'fast' && activeSpec?.hasFast ? 'fast' : 'off',
+    },
+    discovery: {
+      status: disc.status,
+      probing: disc.probing,
+      source: disc.source,
+      updatedAt: disc.updatedAt,
+      error: disc.error,
+      modelCount: disc.modelCount,
+      totalDiscovered: disc.totalDiscovered,
+      testedCount: disc.testedCount,
+      passedCount: disc.passedCount,
+      failedCount: disc.failedCount,
+    },
+    categories: cats,
+    models,
+  };
+}
 
 function patchSelectorState(surface, patch) {
   const cur = selectorStates.get(surface) || defaultChatState();
@@ -3558,8 +3755,8 @@ async function runCompletion(req, res, convId, isRetry = false) {
           const { id: toolUseId, input } = tc.block;
           if (subagentsSpawned >= planInfo.maxSubagents) {
             const msg = planInfo.plan === 'free'
-              ? `Sub-agent limit reached (${planInfo.maxSubagents}/${planInfo.maxSubagents}). Standard users can summon up to 2 sub-agents; cumulative recharge over ¥100 RMB (~$13.9) automatically unlocks Pro (up to 5 sub-agents).`
-              : `Sub-agent limit reached (${planInfo.maxSubagents}/${planInfo.maxSubagents}). Pro users can summon up to 5 sub-agents per request.`;
+              ? `Sub-agent limit reached (${planInfo.maxSubagents}/${planInfo.maxSubagents}). Standard users can summon up to ${planInfo.maxSubagents} sub-agents; cumulative recharge/balance over ¥${planInfo.thresholdRmb || 100} RMB automatically unlocks Pro (up to 5 sub-agents).`
+              : `Sub-agent limit reached (${planInfo.maxSubagents}/${planInfo.maxSubagents}). Pro users can summon up to ${planInfo.maxSubagents} sub-agents per request.`;
             subagentPromises.set(toolUseId, Promise.resolve({ isError: true, text: msg }));
           } else {
             subagentsSpawned += 1;

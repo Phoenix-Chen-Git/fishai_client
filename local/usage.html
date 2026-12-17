@@ -172,7 +172,7 @@ function renderBalance(r) {
   const rmbStr = typeof plan.totalRechargedRmb === 'number' ? `¥${plan.totalRechargedRmb.toFixed(0)}` : '';
   const tierHtml = isPro
     ? `<span class="pill" style="background:rgba(37,99,235,.13);color:#2563eb;border-color:rgba(37,99,235,.32)">${zh ? `Pro 会员 · 最多 ${maxSa} 个子代理` : `Pro Tier · max ${maxSa} sub-agents`}</span>`
-    : `<span class="pill" style="opacity:.85" title="${zh ? '累计充值超过 ¥100（约 $13.9）自动解锁 Pro 5 个子代理' : 'Cumulative recharge over ¥100 RMB (~$13.9) automatically unlocks Pro (5 sub-agents)'}">${zh ? `普通版 · 最多 ${maxSa} 个子代理（满 ¥100 解锁 Pro）` : `Standard · max ${maxSa} sub-agents (Pro at >¥100)`}</span>`;
+    : `<span class="pill" style="opacity:.85" title="${zh ? '余额或累计消费/充值满 ¥100 自动解锁 Pro 5 个子代理' : 'Balance or cumulative spend/recharge over ¥100 RMB automatically unlocks Pro (5 sub-agents)'}">${zh ? `普通版 · 最多 ${maxSa} 个子代理（满 ¥100 解锁 Pro）` : `Standard · max ${maxSa} sub-agents (Pro at >¥100)`}</span>`;
 
   $('balanceContent').innerHTML = `
     <div class="hero">

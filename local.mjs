@@ -12,6 +12,7 @@ import {
   getLocalSettings, saveLocalSettings, getConfig, getPlanInfo, updateVerifiedPlanFromBalance, refreshVerifiedPlan, upstreamStream, readBody,
   runWebSearch, runWebFetch, getModelSelectorConfig, getModelSelectorState,
   registerCodeAgentBridge, extractTextFromBuffer, getModelDiscovery, refreshModelCatalog, testSingleModel,
+  getModelCatalogPayload, selectModelState,
   getCustomize, saveCustomize, listAvailableCommands,
   listFolderSessions, listAllFolderSessions, getConversationInfo, updateFolderSession, deleteFolderSession,
   getUploadInfo, handleLocalFileUpload, buildUploadedBlocks, resolveWireModel, saveUploadFrames,
@@ -232,7 +233,10 @@ async function handleSettings(req, res, p, m, url) {
     if (typeof b.token === 'string' && b.token.trim()) prof.token = b.token.trim();
     if (!ls.activeId) ls.activeId = prof.id;
     saveLocalSettings();
-    await refreshVerifiedPlan(getConfig(), { force: true }).catch(() => {});
+    await Promise.allSettled([
+      refreshVerifiedPlan(getConfig(), { force: true }),
+      refreshModelCatalog({ testAll: false, force: true }),
+    ]);
     return json(res, 200, settingsOut());
   }
   const del = p.match(/^\/settings\/profiles\/([^/]+)$/);
@@ -240,7 +244,10 @@ async function handleSettings(req, res, p, m, url) {
     ls.profiles = ls.profiles.filter((x) => x.id !== del[1]);
     if (ls.activeId === del[1]) ls.activeId = ls.profiles[0]?.id || null;
     saveLocalSettings();
-    await refreshVerifiedPlan(getConfig(), { force: true }).catch(() => {});
+    await Promise.allSettled([
+      refreshVerifiedPlan(getConfig(), { force: true }),
+      refreshModelCatalog({ testAll: false, force: true }),
+    ]);
     return json(res, 200, settingsOut());
   }
   if (p === '/settings/active' && m === 'POST') {
@@ -248,23 +255,43 @@ async function handleSettings(req, res, p, m, url) {
     if (b.id && !ls.profiles.some((x) => x.id === b.id)) return err(res, 404, 'Profile not found');
     ls.activeId = b.id || null;
     saveLocalSettings();
-    await refreshVerifiedPlan(getConfig(), { force: true }).catch(() => {});
+    await Promise.allSettled([
+      refreshVerifiedPlan(getConfig(), { force: true }),
+      refreshModelCatalog({ testAll: false, force: true }),
+    ]);
     return json(res, 200, settingsOut());
   }
   if (p === '/settings/test' && m === 'POST') {
     const b = (await readBody(req)) || {};
     return json(res, 200, await testProfile(b.id || ls.activeId));
   }
+  if (p === '/models' && m === 'GET') {
+    return json(res, 200, getModelCatalogPayload());
+  }
+  if (p === '/models/select' && m === 'POST') {
+    const b = (await readBody(req)) || {};
+    const patch = {};
+    if (typeof b.model === 'string' && b.model.trim()) patch.model = b.model.trim();
+    if (typeof b.effort === 'string' && b.effort.trim()) patch.thinking = { type: 'effort', effort: b.effort.trim() };
+    else if (b.thinking && typeof b.thinking === 'object') patch.thinking = b.thinking;
+    if (typeof b.fast_mode === 'string') patch.fast_mode = b.fast_mode;
+    selectModelState(patch);
+    return json(res, 200, getModelCatalogPayload());
+  }
+  if (p === '/settings/models/sync' && m === 'POST') {
+    await refreshModelCatalog({ testAll: false, force: true }).catch(() => {});
+    return json(res, 200, { settings: settingsOut(), catalog: getModelCatalogPayload() });
+  }
   if (p === '/settings/models/refresh' && m === 'POST') {
-    await refreshModelCatalog({ testAll: true }).catch(() => {});
-    return json(res, 200, settingsOut());
+    await refreshModelCatalog({ testAll: true, force: true }).catch(() => {});
+    return json(res, 200, { ...settingsOut(), catalog: getModelCatalogPayload() });
   }
   if (p === '/settings/models/test' && m === 'POST') {
     const b = (await readBody(req)) || {};
     if (!b.id) return err(res, 400, 'Model id is required');
     try {
       const result = await testSingleModel(String(b.id));
-      return json(res, 200, { result, settings: settingsOut() });
+      return json(res, 200, { result, settings: settingsOut(), catalog: getModelCatalogPayload() });
     } catch (e) {
       return err(res, 400, String(e?.message || e));
     }

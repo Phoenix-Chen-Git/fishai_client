@@ -33,12 +33,12 @@ body[data-lang=en] span[data-l=en],body[data-lang=zh] span[data-l=zh]{display:in
     <div data-l="en">Open the bottom-left <b>Account menu → Settings</b>, add your API key (name, base URL, key), click <b>Test</b> to verify, and select it.</div>
   </div></div>
   <div class="step"><div class="n">2</div><div>
-    <div data-l="zh">在设置中点击 <b>刷新并测试模型</b>，客户端会自动向每个可用模型发送极短测试请求，只列出当前 <b>在线可用</b> 的模型；下拉选择模型时可直接看到绿色 <span class="pill-green">倍率 / 折扣 / 免费</span> 泡泡。</div>
-    <div data-l="en">Click <b>Refresh &amp; Test Models</b> in Settings to ping each model and keep only <b>active</b> models in your picker, complete with green <span class="pill-green">multiplier / discount / free</span> billing bubbles.</div>
+    <div data-l="zh">点击输入框右下角的 <b>模型选择器</b>，左侧已按 <b>GPT / Gemini / Claude / 国模</b> 分好目录，所有模型（包括 GPT）开箱即见；也可随时点击右上角 <b>⚡ hi 检测</b> 实时发送 <code>hi</code> 测试全部模型可用性，检测完成后<b>立即刷新当前页面生效，无需新建对话</b>，并展示绿色 <span class="pill-green">倍率 / 折扣 / 免费</span> 泡泡与响应延迟。</div>
+    <div data-l="en">Click the <b>Model Selector</b> at the bottom right of the composer to browse categorized directories (<b>GPT / Gemini / Claude / Chinese</b>) immediately on launch. Click <b>⚡ hi Check</b> right inside the picker to test every model live with <code>hi</code>—results apply <b>instantly in-place without starting a new chat</b>, complete with green <span class="pill-green">multiplier / discount / free</span> bubbles and latency.</div>
   </div></div>
   <div class="step"><div class="n">3</div><div>
-    <div data-l="zh">回到 <b>新对话</b>，在输入框右下角选择模型与 <b>思考深度</b>，即可在顶部 <b>对话 / 工作 / 设计</b> 三个模式间无缝切换。</div>
-    <div data-l="en">Return to <b>New chat</b>, pick a model and <b>Effort</b> level in the composer, and switch seamlessly between <b>Chat / Work / Design</b> at the top left.</div>
+    <div data-l="zh">选中任意模型（及底部的 <b>思考强度</b>）即可立即发送消息，并在顶部 <b>对话 / 工作 / 设计</b> 三个模式间无缝切换。</div>
+    <div data-l="en">Pick any model (and <b>Effort</b> level in the footer when supported) and start chatting right away—switching seamlessly across <b>Chat / Work / Design</b> at the top left.</div>
   </div></div>
 </div>
 
@@ -84,12 +84,12 @@ body[data-lang=en] span[data-l=en],body[data-lang=zh] span[data-l=zh]{display:in
   <ul class="clean" data-l="zh">
     <li>在 <b>对话</b> 或 <b>工作</b> 模式中，直接让助手“召唤多个子代理并行调研/分析”，输入框上方会出现游动的 <b>鱼群状态条</b>；工作模式下子代理在后台运行且 <b>不阻塞主对话</b>，点击任意鱼群标签可实时查看任务、工具调用与报告。</li>
     <li><b>普通用户</b>：最多同时召唤 <b>2 个</b> 子代理。</li>
-    <li><b>Pro 用户</b>：账户累计充值超过 <b>¥100 RMB（约 $13.9）</b> 后自动验证解锁，最多同时召唤 <b>5 个</b> 子代理（可在左侧 <b>用量</b> 页面查看当前等级与余额）。</li>
+    <li><b>Pro 用户</b>：由中转站余额接口实时认证（余额或累计充值/消费满 <b>¥100 RMB</b> 自动解锁），最多同时召唤 <b>5 个</b> 子代理（可在左侧 <b>用量</b> 页面查看当前等级与余额）。</li>
   </ul>
   <ul class="clean" data-l="en">
     <li>In <b>Chat</b> or <b>Work</b> mode, ask the assistant to summon parallel sub-agents. A live swimming <b>Fish School strip</b> appears above the composer (non-blocking in Work mode so you can keep chatting), and clicking any chip opens its live tool log &amp; report.</li>
     <li><b>Standard users</b>: Up to <b>2</b> parallel sub-agents.</li>
-    <li><b>Pro users</b>: Automatically unlocked once cumulative account recharge exceeds <b>¥100 RMB (~$13.9)</b> — up to <b>5</b> parallel sub-agents (check your live tier and balance in <b>Usage</b>).</li>
+    <li><b>Pro users</b>: Verified live via the relay balance API (unlocked once balance or cumulative spend/recharge reaches <b>¥100 RMB</b>) — up to <b>5</b> parallel sub-agents (check your live tier and balance in <b>Usage</b>).</li>
   </ul>
 </div>
 
@@ -130,13 +130,13 @@ body[data-lang=en] span[data-l=en],body[data-lang=zh] span[data-l=zh]{display:in
   <ul class="clean" data-l="zh">
     <li><b>用量与余额</b>：点击左侧栏 <b>用量</b> 或左下角菜单，实时查看账户余额、Pro 等级、最近 1/7/30 天费用与 Token 消耗分布。</li>
     <li><b>顶部公告栏</b>：页面顶部蓝色胶囊会展示最新活动与价格通知，点击可展开查看全文；也可在左下角菜单 → <b>公告栏</b>随时回看。</li>
-    <li><b>中英文切换</b>：默认中文，可在左下角菜单 → <b>语言</b> 或 <b>设置</b> 中一键切换中文 / English。</li>
+    <li><b>中英文切换与圣诞节主题</b>：默认中文，可在左下角菜单 → <b>语言</b> 或 <b>设置</b> 中一键切换中文 / English；左上角版本号旁提供 <b>🎄 圣诞主题开关</b>，可随时开启或关闭圣诞帽与全屏飘雪效果。</li>
     <li><b>联系作者</b>：点击左下角 <b>账号菜单 → 获取帮助</b> 即可联系我们。</li>
   </ul>
   <ul class="clean" data-l="en">
     <li><b>Usage &amp; Balance</b>: Click <b>Usage</b> in the sidebar or account menu to inspect live balance, Pro tier status, and 1/7/30-day cost &amp; token charts.</li>
     <li><b>Announcements</b>: Click the slim pill at the top of the screen to expand full release/pricing notices, or open <b>Account menu → Announcements</b>.</li>
-    <li><b>Language</b>: Switch between Chinese (default) and English anytime via <b>Account menu → Language</b> or <b>Settings</b>.</li>
+    <li><b>Language &amp; Christmas Theme</b>: Switch between Chinese (default) and English anytime via <b>Account menu → Language</b> or <b>Settings</b>; click the <b>🎄</b> button next to the version badge to toggle the Fish Santa hat and screen snowfall.</li>
     <li><b>Get help</b>: Choose <b>Account menu → Get help</b> to reach the author.</li>
   </ul>
 </div>

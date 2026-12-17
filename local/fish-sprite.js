@@ -93,16 +93,71 @@ function fishFramePath(phase, oy, { bubbles = true, scale = 1, rot = 0 } = {}) {
   return body + eye + gill + bub;
 }
 
+function fishSantaHatFrame(phase, oy, { scale = 1, rot = 0 } = {}) {
+  const sin = Math.sin;
+  const cos = Math.cos;
+  const dx = 1.6 * cos(phase);
+  const y0 = 2.4 * sin(phase);
+  const y1 = 2.6 * sin(phase - 0.55);
+  const pomWave = 3.2 * sin(phase - 1.15); // fluffy pom-pom trails the swim wave!
+
+  const pt = (x, y) => {
+    let px = (x - 50) * scale;
+    let py = (y - 50) * scale;
+    if (rot) {
+      const c = cos(rot), s = sin(rot);
+      const rx = px * c - py * s;
+      const ry = px * s + py * c;
+      px = rx; py = ry;
+    }
+    return `${f(50 + px)} ${f(50 + py + oy)}`;
+  };
+  const ptXY = (x, y) => {
+    let px = (x - 50) * scale;
+    let py = (y - 50) * scale;
+    if (rot) {
+      const c = cos(rot), s = sin(rot);
+      const rx = px * c - py * s;
+      const ry = px * s + py * c;
+      px = rx; py = ry;
+    }
+    return [f(50 + px), f(50 + py + oy)];
+  };
+
+  // Main red cone anchored right on the fish's forehead (56..83)
+  const cap = `M ${pt(56 + dx * 0.4, 29 + y1)} C ${pt(56 + dx * 0.4, 14 + y1)}, ${pt(65 + dx * 0.6, 5 + y0)}, ${pt(76 + dx * 0.8, 7 + y0)} C ${pt(81 + dx, 8 + y0)}, ${pt(84 + dx, 18 + y0)}, ${pt(83 + dx, 34 + y0)} C ${pt(75 + dx * 0.8, 29 + y0)}, ${pt(65 + dx * 0.5, 27 + y1)}, ${pt(56 + dx * 0.4, 29 + y1)} Z`;
+  // Drooping tail fold trailing back-left with gentle swim bounce
+  const fold = `M ${pt(67 + dx * 0.5, 6 + y0 * 0.7)} C ${pt(57 + dx * 0.2, 4 + y1 * 0.8)}, ${pt(47, 8 + pomWave)}, ${pt(42, 15 + pomWave)} C ${pt(48, 16 + pomWave * 0.8)}, ${pt(53, 19 + y1)}, ${pt(57 + dx * 0.3, 25 + y1)} C ${pt(58 + dx * 0.4, 17 + y1)}, ${pt(62 + dx * 0.4, 11 + y0 * 0.8)}, ${pt(67 + dx * 0.5, 6 + y0 * 0.7)} Z`;
+  // Subtle bright red highlight
+  const hi = `M ${pt(60 + dx * 0.4, 22 + y1)} C ${pt(63 + dx * 0.5, 13 + y0 * 0.8)}, ${pt(69 + dx * 0.6, 9 + y0 * 0.8)}, ${pt(75 + dx * 0.7, 10 + y0 * 0.8)} C ${pt(70 + dx * 0.6, 11 + y0 * 0.8)}, ${pt(65 + dx * 0.5, 16 + y1 * 0.9)}, ${pt(63 + dx * 0.4, 23 + y1)} Z`;
+  // Fluffy white fur brim hugging the forehead curve
+  const brim = `M ${pt(53 + dx * 0.4, 28 + y1)} C ${pt(62 + dx * 0.6, 24 + y1)}, ${pt(75 + dx * 0.8, 27 + y0)}, ${pt(85 + dx, 34 + y0)} C ${pt(87 + dx, 36 + y0)}, ${pt(85 + dx, 40 + y0)}, ${pt(81 + dx, 39 + y0)} C ${pt(73 + dx * 0.8, 34 + y0)}, ${pt(62 + dx * 0.5, 31 + y1)}, ${pt(54 + dx * 0.4, 33 + y1)} C ${pt(50.5 + dx * 0.3, 33.5 + y1)}, ${pt(50 + dx * 0.3, 29.2 + y1)}, ${pt(53 + dx * 0.4, 28 + y1)} Z`;
+  // Fluffy white pom-pom at the drooping tip
+  const [pcx, pcy] = ptXY(42, 15.5 + pomWave);
+  const pr = f(5.3 * scale);
+  const sw = f(Math.max(0.6, 1.3 * scale));
+
+  return (
+    `<path class="xh-red" fill="#dc2626" d="${cap}"/>` +
+    `<path class="xh-dark" fill="#b91c1c" d="${fold}"/>` +
+    `<path class="xh-hi" fill="#ef4444" opacity=".65" d="${hi}"/>` +
+    `<path class="xh-fur" fill="#ffffff" stroke="#cbd5e1" stroke-width="${sw}" d="${brim}"/>` +
+    `<circle class="xh-fur" cx="${pcx}" cy="${pcy}" r="${pr}" fill="#ffffff" stroke="#cbd5e1" stroke-width="${sw}"/>`
+  );
+}
+
 function buildStrip(frameCount, speed, optsFn) {
   let d = '';
+  let hats = '';
   for (let i = 0; i < frameCount; i++) {
     const t = i / frameCount;
     const phase = t * Math.PI * 2;
     const opts = optsFn ? optsFn(t, phase, i) : {};
     d += fishFramePath(phase, i * 100, opts) + ' ';
+    hats += fishSantaHatFrame(phase, i * 100, opts);
   }
   return {
-    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 ${frameCount * 100}"><path fill-rule="evenodd" d="${d.trim()}"/></svg>`,
+    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 ${frameCount * 100}"><path fill-rule="evenodd" d="${d.trim()}"/><g class="lc-xmas-hat">${hats}</g></svg>`,
     frameCount,
     speed,
     width: 100,

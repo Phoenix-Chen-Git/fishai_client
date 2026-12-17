@@ -215,9 +215,16 @@ function renderModels(){
  if(!d.probing)line+=zh?` · 来源：${src}`:` · source: ${src}`;
  if(ago!==null&&!d.probing)line+=zh?` · 更新于 ${ago<1?'刚刚':ago+' 分钟前'}`:` · updated ${ago<1?'just now':ago+' min ago'}`;
  if(d.error)line+=` · ⚠ ${d.error}`;
- $('mstat').textContent=line;
+  $('mstat').textContent=line;
  if(!list.length){$('mlist').innerHTML=`<div class="muted" style="font-size:12px">${zh?'暂无可用模型，请点击“刷新并全部测试”进行检测。':'No active models yet. Click “Refresh &amp; test all” to check.'}</div>`;return}
- $('mlist').innerHTML=list.map(m=>{
+ const catDefs=[
+  {id:'gpt',zh:'GPT',en:'GPT'},
+  {id:'gemini',zh:'Gemini',en:'Gemini'},
+  {id:'claude',zh:'Claude',en:'Claude'},
+  {id:'cn',zh:'国模',en:'Chinese'},
+  {id:'other',zh:'其他',en:'Other'},
+ ];
+ const renderRow=m=>{
   const cls=m.ok===true?'ok':m.ok===false?'fail':'idle';
   const lbl=m.ok===true?(zh?'✓ 可用':'✓ OK'):m.ok===false?(zh?'✗ 失败':'✗ Failed'):(zh?'未测试':'Untested');
   const info=m.ok===true
@@ -232,8 +239,11 @@ function renderModels(){
    <span class="mreply" title="${esc(info)}">${info}</span>
    <button type="button" class="mtestbtn" data-mtest="${esc(m.id)}">${zh?'测试':'Test'}</button>
   </div>`;
- }).join('');
+ };
+ const groups=catDefs.map(c=>({cat:c,items:list.filter(m=>(m.category||'other')===c.id)})).filter(g=>g.items.length);
+ $('mlist').innerHTML=groups.map(g=>`<div style="font-size:11.5px;font-weight:620;color:var(--m);margin:8px 0 3px;letter-spacing:.02em">${esc(zh?g.cat.zh:g.cat.en)} (${g.items.length})</div>`+g.items.map(renderRow).join('')).join('');
 }
+function notifyModelsChanged(){try{window.parent.postMessage({type:'models-updated'},'*')}catch{}}
 $('langSeg').addEventListener('click',async e=>{
  const b=e.target.closest('button[data-lang]');if(!b)return;
  const lang=b.dataset.lang==='zh'?'zh':'en';
@@ -247,14 +257,14 @@ $('langSeg').addEventListener('click',async e=>{
 });
 $('profiles').addEventListener('click',async e=>{const t=e.target;const zh=getAppLang()==='zh';
  try{
- if('use' in t.dataset){S=await api('/settings/active',{method:'POST',body:{id:t.dataset.use||null}});render();toast(zh?'已切换 API 密钥':'Switched API key')}
- if(t.dataset.del&&confirm(zh?'确定删除此 API 密钥？':'Delete this API key?')){S=await api('/settings/profiles/'+t.dataset.del,{method:'DELETE'});render()}
+ if('use' in t.dataset){S=await api('/settings/active',{method:'POST',body:{id:t.dataset.use||null}});render();notifyModelsChanged();toast(zh?'已切换 API 密钥':'Switched API key')}
+ if(t.dataset.del&&confirm(zh?'确定删除此 API 密钥？':'Delete this API key?')){S=await api('/settings/profiles/'+t.dataset.del,{method:'DELETE'});render();notifyModelsChanged()}
  if(t.dataset.edit)openForm(S.profiles.find(p=>p.id===t.dataset.edit));
  if('test' in t.dataset){t.textContent=zh?'测试中…':'Testing…';const r=await api('/settings/test',{method:'POST',body:{id:t.dataset.test||null}});t.textContent=zh?'测试':'Test';toast(r.ok?(zh?'连接成功':'Connection OK'):(zh?'连接失败：':'Failed: ')+(r.message||r.status))}
  }catch(x){toast(x.message)}});
 function openForm(p){const zh=getAppLang()==='zh';editing=p||null;$('form').hidden=false;$('f-name').value=p?p.name:'Fish API';$('f-type').value=p?p.type:'relay';$('f-url').value=p?p.baseUrl:'https://fishapi.kdns.fr';$('f-token').value='';$('f-model').value=p?p.model:'';$('f-hint').textContent=p&&p.hasToken?(zh?'（留空则保留 '+p.tokenHint+'）':'(leave blank to keep '+p.tokenHint+')'):'';$('msg').textContent='';$('f-token').focus()}
 $('add').onclick=()=>openForm(null);$('cancel').onclick=()=>$('form').hidden=true;
-$('form').onsubmit=async e=>{e.preventDefault();try{S=await api('/settings/profiles',{method:'POST',body:{id:editing?.id,name:$('f-name').value,type:$('f-type').value,baseUrl:$('f-url').value,token:$('f-token').value,model:$('f-model').value}});$('form').hidden=true;render();toast(t('Saved','已保存'))}catch(x){$('msg').textContent=x.message}};
+$('form').onsubmit=async e=>{e.preventDefault();try{S=await api('/settings/profiles',{method:'POST',body:{id:editing?.id,name:$('f-name').value,type:$('f-type').value,baseUrl:$('f-url').value,token:$('f-token').value,model:$('f-model').value}});$('form').hidden=true;render();notifyModelsChanged();toast(t('Saved','已保存'))}catch(x){$('msg').textContent=x.message}};
 $('saveAgent').onclick=async()=>{try{const gt=Math.max(5,Math.min(200,Math.round(Number($('goalTurns').value)||45)));$('goalTurns').value=gt;S=await api('/settings',{method:'PUT',body:{agent:{workspace:$('ws').value,autoRun:$('auto').checked,goalMaxTurns:gt}}});toast(t('Saved','已保存'))}catch(x){toast(x.message)}};
 $('wsBrowse').onclick=async()=>{try{const r=await api('/agent/dirs/native',{method:'POST',body:{path:$('ws').value}});if(r&&!r.canceled&&r.path){$('ws').value=r.path;toast(getAppLang()==='zh'?'已选择目录，请点击保存':'Folder selected — click Save')}}catch(x){toast(x.message)}};
 $('updCheckBtn').onclick=()=>loadUpdateStatus(true);
@@ -266,8 +276,8 @@ $('updActBtn').onclick=async()=>{
   else if(mode==='install'){if(U){U.state='installing';renderUpdate();}await api('/app/update/install',{method:'POST',body:{}});}
  }catch(x){toast(x.message)}
 };
-$('mrefresh').onclick=async()=>{const zh=getAppLang()==='zh';try{$('mrefresh').disabled=true;$('mrefresh').textContent=zh?'测试中…':'Testing…';$('mstat').textContent=zh?'正在向所有模型发送 "hi" 验证可用性…':'Sending "hi" to every model to verify availability…';S=await api('/settings/models/refresh',{method:'POST'});render();const d=S.modelDiscovery||{};toast(zh?`模型测试完成：${d.passedCount??0} 可用，${d.failedCount??0} 失败`:`Model test complete: ${d.passedCount??0} OK, ${d.failedCount??0} failed`)}catch(x){toast(x.message)}finally{$('mrefresh').disabled=false;$('mrefresh').textContent=zh?'刷新并全部测试':'Refresh & test all'}};
-$('mlist').addEventListener('click',async e=>{const b=e.target.closest('button[data-mtest]');if(!b)return;const id=b.dataset.mtest;const zh=getAppLang()==='zh';try{b.disabled=true;b.textContent='…';const r=await api('/settings/models/test',{method:'POST',body:{id}});S=r.settings;render();toast(r.result.ok?`${r.result.name}: ${zh?'可用':'OK'} (${r.result.ms}ms, “${r.result.reply}”)`:`${r.result.name}: ${zh?'失败':'Failed'} (${r.result.error})`)}catch(x){toast(x.message)}finally{b.disabled=false;b.textContent=zh?'测试':'Test'}});
+$('mrefresh').onclick=async()=>{const zh=getAppLang()==='zh';try{$('mrefresh').disabled=true;$('mrefresh').textContent=zh?'测试中…':'Testing…';$('mstat').textContent=zh?'正在向所有模型发送 "hi" 验证可用性…':'Sending "hi" to every model to verify availability…';S=await api('/settings/models/refresh',{method:'POST'});render();notifyModelsChanged();const d=S.modelDiscovery||{};toast(zh?`模型测试完成：${d.passedCount??0} 可用，${d.failedCount??0} 失败`:`Model test complete: ${d.passedCount??0} OK, ${d.failedCount??0} failed`)}catch(x){toast(x.message)}finally{$('mrefresh').disabled=false;$('mrefresh').textContent=zh?'刷新并全部测试':'Refresh & test all'}};
+$('mlist').addEventListener('click',async e=>{const b=e.target.closest('button[data-mtest]');if(!b)return;const id=b.dataset.mtest;const zh=getAppLang()==='zh';try{b.disabled=true;b.textContent='…';const r=await api('/settings/models/test',{method:'POST',body:{id}});S=r.settings;render();notifyModelsChanged();toast(r.result.ok?`${r.result.name}: ${zh?'可用':'OK'} (${r.result.ms}ms, “${r.result.reply}”)`:`${r.result.name}: ${zh?'失败':'Failed'} (${r.result.error})`)}catch(x){toast(x.message)}finally{b.disabled=false;b.textContent=zh?'测试':'Test'}});
 $('saveEmail').onclick=async()=>{try{S=await api('/settings',{method:'PUT',body:{authorEmail:$('email').value}});toast(t('Saved','已保存'))}catch(x){toast(x.message)}};
 $('openMail').onclick=()=>{const addr=($('email').value||S?.authorEmail||'').trim();window.top.location.href='mailto:'+addr+'?subject='+encodeURIComponent(t('Help request','求助反馈'))};
 applyStaticI18n();

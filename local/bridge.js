@@ -20,6 +20,21 @@
   // School of fish (鱼群) icon for Sub-agents (swims smoothly when .swimming is applied!)
   const AGENT_SVG = '<svg class="fs-school" viewBox="0 0 24 18" width="18" height="14" fill="currentColor" style="display:block;flex:none;overflow:visible"><path class="f1" d="M22.8 9c-1.5-2-4-3.1-6.5-2.8-1.3.15-2.4.85-3.2 1.75L10.9 6.3v5.4l2.2-1.65c.8.9 1.9 1.6 3.2 1.75 2.5.3 5-.8 6.5-2.8Zm-3.35-.35a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5Z"/><path class="f2" opacity=".82" d="M12.5 3.6c-1.1-1.45-2.9-2.25-4.7-2-.95.1-1.75.6-2.35 1.25L3.8 1.65v3.9l1.65-1.2c.6.65 1.4 1.15 2.35 1.25 1.8.25 3.6-.55 4.7-2Z"/><path class="f3" opacity=".64" d="M10.4 14.3c-1.05-1.4-2.75-2.15-4.45-1.9-.9.1-1.65.58-2.2 1.2L2.2 12.45v3.7l1.55-1.15c.55.62 1.3 1.1 2.2 1.2 1.7.25 3.4-.5 4.45-1.9Z"/></svg>';
   const STATIC_FISH_IMG = '<img src="/_local/fish-icon.svg" width="18" height="18" alt="" style="display:block;flex:none">';
+  // Festive Santa hat SVG fitted precisely to the Fish's forehead in 0..100 coordinate space
+  const SANTA_HAT_SVG =
+    '<g class="lc-xmas-hat" pointer-events="none">' +
+      '<path class="xh-red" d="M 56 29 C 56 14, 65 5, 76 7 C 81 8, 84 18, 83 34 C 75 29, 65 27, 56 29 Z" fill="#dc2626"/>' +
+      '<path class="xh-dark" d="M 67 6 C 57 4, 47 8, 42 15 C 48 16, 53 19, 57 25 C 58 17, 62 11, 67 6 Z" fill="#b91c1c"/>' +
+      '<path class="xh-hi" d="M 60 22 C 63 13, 69 9, 75 10 C 70 11, 65 16, 63 23 Z" fill="#ef4444" opacity=".65"/>' +
+      '<path class="xh-fur" d="M 53 28 C 62 24, 75 27, 85 34 C 87 36, 85 40, 81 39 C 73 34, 62 31, 54 33 C 50.5 33.5, 50 29.2, 53 28 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>' +
+      '<circle class="xh-fur" cx="42" cy="15.5" r="5.3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>' +
+    '</g>';
+
+  // Christmas Holiday Theme state (Santa hat on Fish + gentle screen snowfall; ON by default, toggleable anytime)
+  let xmasMode = (() => {
+    try { return localStorage.getItem('__lc_xmas') !== '0'; } catch { return true; }
+  })();
+  try { document.documentElement.dataset.xmas = xmasMode ? '1' : '0'; } catch {}
 
   // Load our original Swimming Blue Fish sprite module (12-frame smooth wave animation)
   let fishModPromise = null;
@@ -142,7 +157,7 @@
       if (Object.prototype.hasOwnProperty.call(UI_ZH, trimmed)) {
         orig = cur;
         origTextMap.set(node, orig);
-      } else if (/\b(?:Claude|Anthropic)\b/i.test(trimmed) && !/\bclaude-(?:sonnet|opus|haiku|3|4|5|6)/i.test(trimmed)) {
+      } else if (/\b(?:Claude|Anthropic)\b/i.test(trimmed) && !/\bclaude-(?:sonnet|opus|haiku|fable|3|4|5|6)/i.test(trimmed)) {
         const scrubbed = scrubBrand(cur);
         if (scrubbed !== cur) node.nodeValue = scrubbed;
         return;
@@ -165,7 +180,7 @@
     if (rec[attr] === undefined) {
       const val = el.getAttribute(attr) || '';
       if (Object.prototype.hasOwnProperty.call(UI_ZH, val.trim())) rec[attr] = val;
-      else if (/\b(?:Claude|Anthropic)\b/i.test(val) && !/\bclaude-(?:sonnet|opus|haiku|3|4|5|6)/i.test(val)) {
+      else if (/\b(?:Claude|Anthropic)\b/i.test(val) && !/\bclaude-(?:sonnet|opus|haiku|fable|3|4|5|6)/i.test(val)) {
         const scrubbed = scrubBrand(val);
         if (scrubbed !== val) el.setAttribute(attr, scrubbed);
         return;
@@ -182,7 +197,7 @@
       acceptNode(n) {
         const p = n.parentElement;
         if (!p) return NodeFilter.FILTER_REJECT;
-        if (p.closest('pre,code,textarea,input,[contenteditable="true"],[data-testid="user-message"],.font-claude-response,.font-claude-message,#__lc_ann_pop,#__lc_sa_modal,#__lc_folder_sessions,#__lc_wspick,#__lc_upd_modal,#__lc_ver_pill')) {
+        if (p.closest('pre,code,textarea,input,[contenteditable="true"],[data-testid="user-message"],.font-claude-response,.font-claude-message,#__lc_ann_pop,#__lc_sa_modal,#__lc_folder_sessions,#__lc_wspick,#__lc_upd_modal,#__lc_ver_pill,#__lc_model_pop')) {
           return NodeFilter.FILTER_REJECT;
         }
         return NodeFilter.FILTER_ACCEPT;
@@ -190,6 +205,7 @@
     });
     for (let n = tw.nextNode(); n; n = tw.nextNode()) translateTextNode(n);
     root.querySelectorAll?.('[data-placeholder],[placeholder],[aria-label],[title]').forEach((el) => {
+      if (el.closest('#__lc_model_pop')) return;
       translateAttr(el, 'data-placeholder');
       translateAttr(el, 'placeholder');
       translateAttr(el, 'aria-label');
@@ -211,7 +227,7 @@
       acceptNode(n) {
         const p = n.parentElement;
         if (!p || p.tagName === 'SCRIPT' || p.tagName === 'STYLE') return NodeFilter.FILTER_REJECT;
-        if (p.closest('pre,code,textarea,input,[contenteditable="true"],[data-testid="user-message"],.font-claude-response,.font-claude-message,#__lc_ann_pop,#__lc_sa_modal,#__lc_folder_sessions,#__lc_wspick,#__lc_upd_modal,#__lc_ver_pill')) {
+        if (p.closest('pre,code,textarea,input,[contenteditable="true"],[data-testid="user-message"],.font-claude-response,.font-claude-message,#__lc_ann_pop,#__lc_sa_modal,#__lc_folder_sessions,#__lc_wspick,#__lc_upd_modal,#__lc_ver_pill,#__lc_model_pop')) {
           return NodeFilter.FILTER_REJECT;
         }
         return /\b(?:Claude|Anthropic)\b/i.test(n.nodeValue || '') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
@@ -260,7 +276,10 @@
     lastSidebarSig = '';
     lastSubagentSig = '';
     lastAnnSig = '';
+    lastVerSig = '';
+    lastXmasSig = '';
     safeRun(rebrandLogos);
+    safeRun(renderVersionBadge);
     safeRun(renderAnnouncementBar);
     safeRun(renderComposerModeBar);
     safeRun(renderSidebarFolderSessions);
@@ -282,7 +301,8 @@
       document.querySelectorAll('svg[data-cds="Spark"]:not([data-lc-fished])').forEach((svg) => {
         svg.setAttribute('data-lc-fished', '1');
         svg.setAttribute('viewBox', '0 0 100 100');
-        svg.innerHTML = `<path fill-rule="evenodd" d="${cachedStaticFishPath}"/>`;
+        svg.style.overflow = 'visible';
+        svg.innerHTML = `<path fill-rule="evenodd" d="${cachedStaticFishPath}"/>${SANTA_HAT_SVG}`;
       });
     }
     document.querySelectorAll('svg[data-cds="ClaudeLogo"]:not([data-lc-fished])').forEach((svg) => {
@@ -290,9 +310,10 @@
       svg.setAttribute('viewBox', '0 0 108 26');
       svg.setAttribute('aria-label', 'Fish AI');
       svg.style.width = 'auto';
+      svg.style.overflow = 'visible';
       const fishPath = cachedStaticFishPath || '';
       svg.innerHTML =
-        `<g transform="translate(0,1) scale(0.24)" fill="#2563eb"><path fill-rule="evenodd" d="${fishPath}"/></g>` +
+        `<g transform="translate(0,1) scale(0.24)" fill="#2563eb"><path fill-rule="evenodd" d="${fishPath}"/>${SANTA_HAT_SVG}</g>` +
         `<text x="29" y="18.5" fill="currentColor" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="16.5" font-weight="650" letter-spacing="-0.02em">Fish AI</text>`;
     });
     if (/\bClaude\b/.test(document.title)) {
@@ -725,6 +746,98 @@
     #__lc_slash_pop .sp-tag{margin-left:auto;font-size:10.5px;padding:1px 6px;border-radius:999px;background:rgba(0,0,0,.06);opacity:.7}
     @media(prefers-color-scheme:dark){#__lc_slash_pop .sp-tag{background:rgba(255,255,255,.1)}}
     #__lc_slash_pop .sp-desc{font-size:12px;opacity:.68;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+    /* Categorized Model Selector Popover (GPT / Gemini / Claude / 国模 + inline hi-check) */
+    #__lc_model_pop{position:fixed;z-index:2147482800;width:min(520px,calc(100vw - 20px));max-height:min(520px,78vh);display:flex;flex-direction:column;border-radius:14px;border:1px solid rgba(0,0,0,.12);background:rgba(255,255,255,.99);color:rgba(0,0,0,.9);box-shadow:0 18px 54px rgba(0,0,0,.22);overflow:hidden;font:13px/1.4 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;user-select:none}
+    @media(prefers-color-scheme:dark){#__lc_model_pop{border-color:rgba(255,255,255,.14);background:rgba(36,36,36,.99);color:rgba(255,255,255,.92);box-shadow:0 20px 60px rgba(0,0,0,.6)}}
+    #__lc_model_pop .mp-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-bottom:1px solid rgba(0,0,0,.08);flex:none}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-hd{border-bottom-color:rgba(255,255,255,.1)}}
+    #__lc_model_pop .mp-title-wrap{display:flex;align-items:center;gap:7px;min-width:0}
+    #__lc_model_pop .mp-title{font-weight:620;font-size:13.5px;white-space:nowrap}
+    #__lc_model_pop .mp-cnt{font-size:11px;padding:1px 7px;border-radius:999px;background:rgba(0,0,0,.06);opacity:.72;white-space:nowrap}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-cnt{background:rgba(255,255,255,.1)}}
+    #__lc_model_pop .mp-acts{display:flex;align-items:center;gap:6px;flex:none}
+    #__lc_model_pop .mp-btn{display:inline-flex;align-items:center;gap:5px;height:27px;padding:0 10px;border-radius:8px;border:1px solid rgba(0,0,0,.13);background:transparent;color:inherit;font:540 12px/1 inherit;cursor:pointer;white-space:nowrap;transition:background .12s ease,border-color .12s ease}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-btn{border-color:rgba(255,255,255,.16)}}
+    #__lc_model_pop .mp-btn:hover:not(:disabled){background:rgba(0,0,0,.05)}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-btn:hover:not(:disabled){background:rgba(255,255,255,.08)}}
+    #__lc_model_pop .mp-btn:disabled{opacity:.55;cursor:wait}
+    #__lc_model_pop .mp-btn.hi{background:rgba(37,99,235,.11);border-color:rgba(37,99,235,.38);color:#2563eb;font-weight:600}
+    #__lc_model_pop .mp-btn.hi:hover:not(:disabled){background:rgba(37,99,235,.18)}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-btn.hi{background:rgba(96,165,250,.18);border-color:rgba(96,165,250,.45);color:#60a5fa}}
+    #__lc_model_pop .mp-btn.icon{padding:0 8px}
+    #__lc_model_pop .mp-search-wrap{display:flex;align-items:center;gap:6px;padding:7px 12px;border-bottom:1px solid rgba(0,0,0,.07);flex:none}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-search-wrap{border-bottom-color:rgba(255,255,255,.08)}}
+    #__lc_model_pop .mp-search{flex:1;min-width:0;height:29px;padding:0 10px;border-radius:8px;border:1px solid rgba(0,0,0,.12);background:rgba(0,0,0,.025);color:inherit;font:12.5px/1 inherit;outline:none}
+    #__lc_model_pop .mp-search:focus{border-color:#2563eb;background:transparent}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-search{border-color:rgba(255,255,255,.14);background:rgba(255,255,255,.04)}#__lc_model_pop .mp-search:focus{border-color:#60a5fa}}
+    #__lc_model_pop .mp-notice{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;font-size:11.5px;background:rgba(37,99,235,.07);color:#1d4ed8;border-bottom:1px solid rgba(37,99,235,.15);flex:none}
+    #__lc_model_pop .mp-notice.err{background:rgba(220,38,38,.08);color:#b91c1c;border-bottom-color:rgba(220,38,38,.18)}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-notice{background:rgba(96,165,250,.12);color:#93c5fd;border-bottom-color:rgba(96,165,250,.22)}#__lc_model_pop .mp-notice.err{background:rgba(248,113,113,.14);color:#fca5a5}}
+    #__lc_model_pop .mp-toggle-fail{border:0;background:transparent;color:inherit;text-decoration:underline;cursor:pointer;font:540 11.5px/1 inherit;padding:0;white-space:nowrap}
+    #__lc_model_pop .mp-body{display:flex;min-height:0;flex:1;overflow:hidden}
+    #__lc_model_pop .mp-dirs{width:124px;flex:none;border-right:1px solid rgba(0,0,0,.08);padding:6px;display:flex;flex-direction:column;gap:3px;overflow:auto;background:rgba(0,0,0,.018)}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-dirs{border-right-color:rgba(255,255,255,.09);background:rgba(255,255,255,.02)}}
+    #__lc_model_pop .mp-dir{display:flex;align-items:center;gap:6px;width:100%;padding:8px 9px;border:0;border-radius:9px;background:transparent;color:inherit;font:530 12.5px/1.2 inherit;cursor:pointer;text-align:left;transition:background .1s ease,color .1s ease}
+    #__lc_model_pop .mp-dir:hover{background:rgba(0,0,0,.05)}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-dir:hover{background:rgba(255,255,255,.07)}}
+    #__lc_model_pop .mp-dir.on{background:rgba(37,99,235,.13);color:#2563eb;font-weight:620}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-dir.on{background:rgba(96,165,250,.2);color:#60a5fa}}
+    #__lc_model_pop .mp-dir-ic{font-size:13px;line-height:1;flex:none}
+    #__lc_model_pop .mp-dir-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #__lc_model_pop .mp-dir-dot{width:6px;height:6px;border-radius:50%;background:#2563eb;flex:none}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-dir-dot{background:#60a5fa}}
+    #__lc_model_pop .mp-dir-cnt{font-size:11px;opacity:.58;flex:none}
+    #__lc_model_pop .mp-list-pane{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+    #__lc_model_pop .mp-cat-hd{display:flex;align-items:center;justify-content:space-between;padding:7px 11px 5px;font-size:11.5px;opacity:.62;flex:none}
+    #__lc_model_pop .mp-list{flex:1;overflow:auto;padding:3px 7px 8px;display:flex;flex-direction:column;gap:2px}
+    #__lc_model_pop .mp-item{display:flex;align-items:center;gap:8px;width:100%;padding:7px 9px;border:1px solid transparent;border-radius:9px;background:transparent;color:inherit;text-align:left;cursor:pointer;transition:background .1s ease,border-color .1s ease}
+    #__lc_model_pop .mp-item:hover{background:rgba(0,0,0,.045)}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-item:hover{background:rgba(255,255,255,.065)}}
+    #__lc_model_pop .mp-item.on{background:rgba(37,99,235,.09);border-color:rgba(37,99,235,.28)}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-item.on{background:rgba(96,165,250,.15);border-color:rgba(96,165,250,.36)}}
+    #__lc_model_pop .mp-item.failed{opacity:.62}
+    #__lc_model_pop .mp-dot{width:7px;height:7px;border-radius:50%;flex:none;background:rgba(0,0,0,.22)}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-dot{background:rgba(255,255,255,.25)}}
+    #__lc_model_pop .mp-dot.ok{background:#16a34a;box-shadow:0 0 0 2px rgba(22,163,74,.2)}
+    #__lc_model_pop .mp-dot.fail{background:#dc2626;box-shadow:0 0 0 2px rgba(220,38,38,.2)}
+    #__lc_model_pop .mp-imain{flex:1;min-width:0}
+    #__lc_model_pop .mp-itop{display:flex;align-items:center;gap:6px;min-width:0}
+    #__lc_model_pop .mp-inm{font-weight:560;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #__lc_model_pop .mp-isub{font-size:11px;opacity:.56;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:1px;font-family:"anthropic-mono",ui-monospace,Menlo,Consolas,monospace}
+    #__lc_model_pop .mp-isub.ok{color:#15803d;opacity:.85}
+    #__lc_model_pop .mp-isub.fail{color:#b91c1c;opacity:.9}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-isub.ok{color:#4ade80}#__lc_model_pop .mp-isub.fail{color:#f87171}}
+    #__lc_model_pop .mp-onehi{flex:none;height:22px;padding:0 7px;border-radius:6px;border:1px solid rgba(0,0,0,.13);background:transparent;color:inherit;font:540 11px/1 inherit;cursor:pointer;opacity:.65;transition:opacity .1s ease,background .1s ease}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-onehi{border-color:rgba(255,255,255,.16)}}
+    #__lc_model_pop .mp-item:hover .mp-onehi,#__lc_model_pop .mp-onehi:focus{opacity:1}
+    #__lc_model_pop .mp-onehi:hover:not(:disabled){background:rgba(37,99,235,.12);border-color:rgba(37,99,235,.38);color:#2563eb}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-onehi:hover:not(:disabled){background:rgba(96,165,250,.18);border-color:rgba(96,165,250,.45);color:#60a5fa}}
+    #__lc_model_pop .mp-chk{flex:none;color:#2563eb;font-weight:700;font-size:14px;width:16px;text-align:center}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-chk{color:#60a5fa}}
+    #__lc_model_pop .mp-empty{padding:24px 12px;text-align:center;font-size:12.5px;opacity:.58}
+    #__lc_model_pop .mp-ft{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 12px;border-top:1px solid rgba(0,0,0,.08);background:rgba(0,0,0,.018);flex:none}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-ft{border-top-color:rgba(255,255,255,.09);background:rgba(255,255,255,.02)}}
+    #__lc_model_pop .mp-eff-wrap{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+    #__lc_model_pop .mp-eff-lbl{font-size:11.5px;opacity:.62;margin-right:3px}
+    #__lc_model_pop .mp-eff{height:23px;padding:0 8px;border-radius:7px;border:1px solid rgba(0,0,0,.12);background:transparent;color:inherit;font:530 11.5px/1 inherit;cursor:pointer}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-eff{border-color:rgba(255,255,255,.15)}}
+    #__lc_model_pop .mp-eff:hover{background:rgba(0,0,0,.05)}
+    #__lc_model_pop .mp-eff.on{background:rgba(37,99,235,.14);border-color:rgba(37,99,235,.45);color:#2563eb;font-weight:620}
+    @media(prefers-color-scheme:dark){#__lc_model_pop .mp-eff.on{background:rgba(96,165,250,.22);border-color:rgba(96,165,250,.5);color:#60a5fa}}
+    @media(max-width:520px){#__lc_model_pop .mp-dirs{width:96px}}
+
+    /* Christmas Holiday Theme: Santa hat visibility, snowfall canvas, & compact toggle pill */
+    html:not([data-xmas="1"]) .lc-xmas-hat{display:none!important}
+    .lc-xmas-hat .xh-red{fill:#dc2626!important}
+    .lc-xmas-hat .xh-dark{fill:#b91c1c!important}
+    .lc-xmas-hat .xh-hi{fill:#ef4444!important}
+    .lc-xmas-hat .xh-fur{fill:#ffffff!important;stroke:#cbd5e1!important}
+    #__lc_xmas_snow{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:2147482100}
+    #__lc_xmas_btn{display:inline-flex;align-items:center;justify-content:center;flex:none;height:20px;min-width:22px;padding:0 5px;margin-left:4px;border-radius:999px;border:1px solid rgba(220,38,38,.22);background:rgba(220,38,38,.08);font-size:11.5px;line-height:1;cursor:pointer;vertical-align:middle;transition:transform .14s ease,background .14s ease,opacity .14s ease}
+    #__lc_xmas_btn:hover{transform:scale(1.08);background:rgba(220,38,38,.15)}
+    #__lc_xmas_btn.off{border-color:rgba(0,0,0,.1);background:rgba(0,0,0,.04);opacity:.55;filter:grayscale(.85)}
+    @media(prefers-color-scheme:dark){#__lc_xmas_btn{border-color:rgba(248,113,113,.32);background:rgba(248,113,113,.14)}#__lc_xmas_btn.off{border-color:rgba(255,255,255,.12);background:rgba(255,255,255,.06)}}
   `;
   (document.head || document.documentElement).appendChild(style);
 
@@ -738,6 +851,18 @@
   let maxSubagents = 2;
   let userPlanMeta = null;
   const modelBillingByName = new Map(); // normalized model name -> { badge, tier, multiplier, discount_label }
+  let modelCatalog = null;
+  let modelPopActiveCat = null;
+  let modelPopSearch = '';
+  let modelPopShowFailed = false;
+  let modelPopTestingAll = false;
+  let modelPopSyncing = false;
+  let modelPopTestingId = null;
+  let modelPopNotice = '';
+  let modelPopNoticeErr = false;
+  let modelPopAnchor = null;
+  let modelBootPollCount = 0;
+  let modelBootPollTimer = null;
   const subagentsByConv = new Map(); // convId -> agent[]
   const subagentDetailCache = new Map(); // subagentId -> full detail object
   let openSubagentId = null;
@@ -995,6 +1120,192 @@
       ? L(`Fish AI v${appVersion} — v${updateInfo.latestVersion} available (click to update)`, `当前 Fish AI v${appVersion}，发现新版本 v${updateInfo.latestVersion}（点击更新）`)
       : L(`Fish AI v${appVersion} — Click to check for updates`, `当前版本 Fish AI v${appVersion} · 点击检查更新`);
     pill.innerHTML = hasUpd ? `<span class="vdot"></span><span>${esc(label)}</span>` : esc(label);
+    renderXmasToggle(pill);
+  }
+
+  // ---- Christmas Holiday Snowfall & Toggle ----
+  let xmasSnowRaf = null;
+  let xmasSnowCanvas = null;
+  let xmasFlakes = [];
+  let lastXmasSig = '';
+
+  function isDarkPageSurface() {
+    try {
+      const bg = getComputedStyle(document.body).backgroundColor || '';
+      const m = bg.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+      if (m) {
+        const lum = 0.299 * Number(m[1]) + 0.587 * Number(m[2]) + 0.114 * Number(m[3]);
+        return lum < 128;
+      }
+    } catch {}
+    return window.matchMedia?.('(prefers-color-scheme: dark)')?.matches || false;
+  }
+
+  function makeSnowflake(w, h, randomY = false) {
+    const layer = Math.random();
+    const isCrystal = layer > 0.76;
+    return {
+      x: Math.random() * w,
+      y: randomY ? Math.random() * h : -12 - Math.random() * 40,
+      r: isCrystal ? (3.8 + Math.random() * 3.0) : (1.5 + layer * 2.6),
+      vy: 0.45 + layer * 0.95,
+      vx: -0.18 + Math.random() * 0.36,
+      phase: Math.random() * Math.PI * 2,
+      swayFreq: 0.008 + Math.random() * 0.014,
+      swayAmp: 0.35 + Math.random() * 0.65,
+      alpha: isCrystal ? (0.58 + Math.random() * 0.32) : (0.42 + layer * 0.42),
+      crystal: isCrystal,
+      rot: Math.random() * Math.PI,
+      vrot: (Math.random() - 0.5) * 0.014,
+    };
+  }
+
+  function drawCrystalFlake(ctx, x, y, r, rot, strokeColor) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = Math.max(1, r * 0.2);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+      ctx.rotate(Math.PI / 3);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, -r);
+      ctx.moveTo(0, -r * 0.58);
+      ctx.lineTo(r * 0.26, -r * 0.78);
+      ctx.moveTo(0, -r * 0.58);
+      ctx.lineTo(-r * 0.26, -r * 0.78);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function stopXmasSnow() {
+    if (xmasSnowRaf) { cancelAnimationFrame(xmasSnowRaf); xmasSnowRaf = null; }
+    if (xmasSnowCanvas) { xmasSnowCanvas.remove(); xmasSnowCanvas = null; }
+    xmasFlakes = [];
+  }
+
+  function startXmasSnow() {
+    if (!xmasMode) { stopXmasSnow(); return; }
+    if (xmasSnowCanvas && xmasSnowCanvas.isConnected && xmasSnowRaf) return;
+    if (!document.body) return;
+    stopXmasSnow();
+    const canvas = document.createElement('canvas');
+    canvas.id = '__lc_xmas_snow';
+    canvas.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(canvas);
+    xmasSnowCanvas = canvas;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const resize = () => {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      canvas.width = Math.max(1, Math.round(w * dpr));
+      canvas.height = Math.max(1, Math.round(h * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const targetCount = Math.min(62, Math.max(36, Math.round((w * h) / 22000)));
+      while (xmasFlakes.length < targetCount) xmasFlakes.push(makeSnowflake(w, h, true));
+      if (xmasFlakes.length > targetCount) xmasFlakes.length = targetCount;
+    };
+    resize();
+    canvas._onResize = resize;
+
+    let tick = 0;
+    const step = () => {
+      if (!xmasMode || !canvas.isConnected) { xmasSnowRaf = null; return; }
+      xmasSnowRaf = requestAnimationFrame(step);
+      if (document.hidden) return;
+      tick++;
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      const dark = isDarkPageSurface();
+      ctx.clearRect(0, 0, w, h);
+      for (let i = 0; i < xmasFlakes.length; i++) {
+        const f = xmasFlakes[i];
+        f.y += f.vy;
+        f.x += f.vx + Math.sin(tick * f.swayFreq + f.phase) * f.swayAmp;
+        f.rot += f.vrot;
+        if (f.y > h + 16) {
+          xmasFlakes[i] = makeSnowflake(w, h, false);
+          continue;
+        }
+        if (f.x < -16) f.x = w + 12;
+        else if (f.x > w + 16) f.x = -12;
+
+        if (f.crystal) {
+          const col = dark
+            ? `rgba(224,242,254,${f.alpha.toFixed(2)})`
+            : `rgba(59,130,246,${(f.alpha * 0.56).toFixed(2)})`;
+          drawCrystalFlake(ctx, f.x, f.y, f.r, f.rot, col);
+        } else {
+          // Soft glowing snowflake visible on both crisp white and dark themes
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fillStyle = dark
+            ? `rgba(255,255,255,${f.alpha.toFixed(2)})`
+            : `rgba(96,165,250,${(f.alpha * 0.58).toFixed(2)})`;
+          ctx.fill();
+          if (!dark && f.r >= 2.2) {
+            ctx.beginPath();
+            ctx.arc(f.x, f.y, f.r * 0.48, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(255,255,255,${Math.min(0.95, f.alpha + 0.15).toFixed(2)})`;
+            ctx.fill();
+          }
+        }
+      }
+    };
+    xmasSnowRaf = requestAnimationFrame(step);
+  }
+
+  function setXmasMode(on) {
+    xmasMode = Boolean(on);
+    try { localStorage.setItem('__lc_xmas', xmasMode ? '1' : '0'); } catch {}
+    try { document.documentElement.dataset.xmas = xmasMode ? '1' : '0'; } catch {}
+    lastXmasSig = '';
+    if (xmasMode) startXmasSnow();
+    else stopXmasSnow();
+    const verPill = document.getElementById('__lc_ver_pill');
+    if (verPill) renderXmasToggle(verPill);
+  }
+
+  function renderXmasToggle(afterEl) {
+    if (!afterEl || !afterEl.parentElement) return;
+    const sig = `${appLang}|${xmasMode ? '1' : '0'}`;
+    let btn = document.getElementById('__lc_xmas_btn');
+    if (btn && btn.isConnected && btn.parentElement === afterEl.parentElement && lastXmasSig === sig) return;
+    lastXmasSig = sig;
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.id = '__lc_xmas_btn';
+      btn.type = 'button';
+      btn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        setXmasMode(!xmasMode);
+      };
+    }
+    if (btn.parentElement !== afterEl.parentElement) {
+      afterEl.parentElement.insertBefore(btn, afterEl.nextSibling);
+    }
+    btn.className = xmasMode ? '' : 'off';
+    btn.textContent = '🎄';
+    btn.title = xmasMode
+      ? L('Christmas theme ON (Santa hat & snow — click to pause)', '圣诞节主题已开启（圣诞帽与飘雪 · 点击关闭）')
+      : L('Christmas theme OFF (click to enable Santa hat & snow)', '圣诞节主题已关闭（点击开启圣诞帽与飘雪）');
+    btn.setAttribute('aria-label', btn.title);
+  }
+
+  window.addEventListener('resize', () => {
+    if (xmasSnowCanvas?._onResize) xmasSnowCanvas._onResize();
+  });
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => { if (xmasMode) startXmasSnow(); });
+  } else if (xmasMode) {
+    startXmasSnow();
   }
 
   async function checkAppUpdate(refresh = false) {
@@ -1198,6 +1509,7 @@
         }
       })
       .catch(() => {});
+    loadModelCatalog();
   };
   loadSettings();
 
@@ -1749,6 +2061,25 @@
         }
       }
 
+      const applySelectedModelToInit = (baseInit) => {
+        const active = modelCatalog?.active;
+        if (!active?.model) return baseInit;
+        const nextInit = baseInit ? { ...baseInit } : {};
+        try {
+          const rawBody = typeof nextInit.body === 'string' ? nextInit.body : null;
+          if (rawBody) {
+            const parsed = JSON.parse(rawBody);
+            if (parsed && typeof parsed === 'object') {
+              parsed.model = active.model;
+              if (!active.bare && active.effort) parsed.effort = active.effort;
+              else if (active.bare && 'effort' in parsed) delete parsed.effort;
+              nextInit.body = JSON.stringify(parsed);
+            }
+          }
+        } catch {}
+        return nextInit;
+      };
+
       const prepareCompletionInit = async (baseInit) => {
         if (pendingFramePromises.size) {
           await Promise.race([
@@ -1756,9 +2087,10 @@
             new Promise((r) => setTimeout(r, 15000)),
           ]);
         }
+        let nextInit = applySelectedModelToInit(baseInit);
         const readyVids = pendingVideoUploads.filter((v) => v.file_uuid).map((v) => v.file_uuid);
-        if (!readyVids.length) return baseInit;
-        const nextInit = baseInit ? { ...baseInit } : {};
+        if (!readyVids.length) return nextInit;
+        nextInit = nextInit ? { ...nextInit } : {};
         try {
           const rawBody = typeof nextInit.body === 'string' ? nextInit.body : null;
           if (rawBody) {
@@ -1790,7 +2122,7 @@
         currentConvDesignKind = null;
         const p = isCompletion
           ? prepareCompletionInit(nextInit).then((finalInit) => origFetch(input, finalInit))
-          : origFetch(input, nextInit);
+          : origFetch(input, applySelectedModelToInit(nextInit));
         p.then(() => scheduleSessionRefresh(isCreateConv ? 250 : 600)).catch(() => {});
         return p;
       }
@@ -1804,10 +2136,13 @@
         currentConvDesignKind = designKind;
         return isCompletion
           ? prepareCompletionInit(nextInit).then((finalInit) => origFetch(input, finalInit))
-          : origFetch(input, nextInit);
+          : origFetch(input, applySelectedModelToInit(nextInit));
       }
-      if (isCompletion && (pendingFramePromises.size || pendingVideoUploads.length)) {
+      if (isCompletion) {
         return prepareCompletionInit(init).then((finalInit) => origFetch(input, finalInit));
+      }
+      if (isCreateConv && modelCatalog?.active?.model) {
+        return origFetch(input, applySelectedModelToInit(init));
       }
       if (isWorkMode() && isTitle) {
         const p = origFetch.apply(this, arguments);
@@ -2459,8 +2794,8 @@
           `Pro 会员已解锁（累计充值超 ¥100）· 最多 ${maxSubagents} 个并行子代理 · 点击查看用量与额度`
         )
       : L(
-          `Standard tier: up to 2 parallel sub-agents · Cumulative recharge over ¥100 RMB (~$13.9) automatically unlocks Pro (5 sub-agents) · Click to view Usage & Balance`,
-          `普通用户最多 2 个子代理 · 累计充值超过 ¥100（约 $13.9）自动解锁 Pro 5 个子代理 · 点击查看用量与额度`
+          `Standard tier: up to ${maxSubagents} parallel sub-agents · Balance or cumulative spend/recharge over ¥100 RMB automatically unlocks Pro (5 sub-agents) · Click to view Usage & Balance`,
+          `普通用户最多 ${maxSubagents} 个子代理 · 余额或累计充值/消费满 ¥100 自动解锁 Pro 5 个子代理 · 点击查看用量与额度`
         );
     bar.innerHTML = `
       <div class="fleft">
@@ -2802,6 +3137,7 @@
     document.getElementById('__local_overlay')?.remove();
     document.getElementById('__lc_wspick')?.remove();
     if (document.getElementById('__lc_ann_pop')) closeAnnPop();
+    if (document.getElementById('__lc_model_pop')) closeModelSelectorPop();
     if (document.getElementById('__lc_sa_modal')) closeSubagentModal();
     loadSettings();
   };
@@ -2825,6 +3161,9 @@
       applyAnnouncements(e.data.payload);
     } else if (e.data && typeof e.data === 'object' && e.data.type === 'lang-changed') {
       applyAppLang(e.data.lang, { persist: false });
+      renderModelSelectorPopIfOpen();
+    } else if (e.data && typeof e.data === 'object' && e.data.type === 'models-updated') {
+      loadModelCatalog();
     }
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.__synthetic) closeOv(); });
@@ -3117,7 +3456,453 @@
     localApi('/announcements').then(applyAnnouncements).catch(() => {});
   }
 
-  // ---- Model Selector green billing multiplier bubbles ----
+  // ---- Categorized Model Selector Popover (GPT / Gemini / Claude / 国模) + Inline "hi" Check ----
+  const MODEL_CAT_META = {
+    gpt: { icon: '⚡', zh: 'GPT', en: 'GPT', subZh: 'OpenAI GPT 系列', subEn: 'OpenAI GPT series' },
+    gemini: { icon: '✦', zh: 'Gemini', en: 'Gemini', subZh: 'Google Gemini 系列', subEn: 'Google Gemini series' },
+    claude: { icon: '◆', zh: 'Claude', en: 'Claude', subZh: 'Anthropic Claude 系列', subEn: 'Anthropic Claude series' },
+    cn: { icon: '❖', zh: '国模', en: 'Chinese', subZh: 'MiniMax · SWE · 国产模型', subEn: 'MiniMax · SWE · Chinese models' },
+    other: { icon: '○', zh: '其他', en: 'Other', subZh: '其他已发现模型', subEn: 'Other discovered models' },
+  };
+  const EFFORT_SHORT = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'XHigh', max: 'Max' };
+
+  function applyModelCatalog(data) {
+    if (!data || !Array.isArray(data.models)) return;
+    modelCatalog = data;
+    modelBillingByName.clear();
+    for (const m of data.models) {
+      if (m?.name && m?.billing?.badge) {
+        modelBillingByName.set(m.name.trim().toLowerCase(), m.billing);
+      }
+    }
+    syncModelButtonLabel();
+    renderModelSelectorPopIfOpen();
+    // If backend is still finishing initial discovery on fresh startup, poll briefly until ready so GPT/all models appear immediately without reload
+    const d = data.discovery || {};
+    if ((d.probing || d.source === 'fallback') && modelBootPollCount < 8 && !modelBootPollTimer) {
+      modelBootPollCount++;
+      modelBootPollTimer = setTimeout(() => {
+        modelBootPollTimer = null;
+        loadModelCatalog();
+      }, 1000);
+    } else if (!d.probing && d.source && d.source !== 'fallback') {
+      modelBootPollCount = 0;
+    }
+  }
+
+  function loadModelCatalog() {
+    return localApi('/models')
+      .then((d) => { applyModelCatalog(d); return d; })
+      .catch(() => null);
+  }
+
+  function syncModelButtonLabel() {
+    const active = modelCatalog?.active;
+    if (!active?.model) return;
+    const btn = document.querySelector('[data-testid="model-selector-dropdown"]');
+    if (!btn) return;
+    const nameText = active.name || active.model;
+    const effortText = (!active.bare && active.effort) ? (' ' + (EFFORT_SHORT[active.effort] || active.effort)) : '';
+    const fastText = active.fast_mode === 'fast' && active.hasFast ? ' Fast' : '';
+    const suffixText = effortText + fastText;
+    const nameEl = btn.querySelector('span.truncate');
+    if (nameEl && nameEl.textContent !== nameText) {
+      nameEl.textContent = nameText;
+    }
+    const effortEl = nameEl?.nextElementSibling;
+    if (effortEl) {
+      if (effortEl.textContent !== suffixText) effortEl.textContent = suffixText;
+      const wantDisp = suffixText ? '' : 'none';
+      if (effortEl.style.display !== wantDisp) effortEl.style.display = wantDisp;
+    }
+    const wantAria = `Model: ${nameText}${suffixText}`;
+    if (btn.getAttribute('aria-label') !== wantAria) {
+      btn.setAttribute('aria-label', wantAria);
+    }
+  }
+
+  function closeModelSelectorPop() {
+    document.getElementById('__lc_model_pop')?.remove();
+    modelPopAnchor = null;
+    modelPopSearch = '';
+  }
+
+  function positionModelPop(pop, anchor) {
+    if (!pop || !anchor || !anchor.isConnected) return;
+    const r = anchor.getBoundingClientRect();
+    const pw = pop.offsetWidth || Math.min(520, window.innerWidth - 20);
+    const ph = pop.offsetHeight || Math.min(480, window.innerHeight * 0.75);
+    let left = r.right - pw;
+    if (left < 10) left = Math.max(10, r.left);
+    if (left + pw > window.innerWidth - 10) left = Math.max(10, window.innerWidth - pw - 10);
+    let top = r.top - ph - 8;
+    if (top < 12) {
+      const below = r.bottom + 8;
+      top = (below + ph <= window.innerHeight - 10) ? below : Math.max(12, window.innerHeight - ph - 12);
+    }
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+  }
+
+  function visibleModelsForCatalog(catData) {
+    const all = Array.isArray(catData?.models) ? catData.models : [];
+    return modelPopShowFailed ? all : all.filter((m) => !m.hiddenByTest);
+  }
+
+  function renderModelSelectorPopIfOpen() {
+    const pop = document.getElementById('__lc_model_pop');
+    if (!pop) return;
+    const zh = appLang === 'zh';
+    const data = modelCatalog;
+    const active = data?.active || {};
+    const disc = data?.discovery || {};
+    const cats = Array.isArray(data?.categories) && data.categories.length
+      ? data.categories
+      : [
+          { id: 'gpt', nameZh: 'GPT', nameEn: 'GPT' },
+          { id: 'gemini', nameZh: 'Gemini', nameEn: 'Gemini' },
+          { id: 'claude', nameZh: 'Claude', nameEn: 'Claude' },
+          { id: 'cn', nameZh: '国模', nameEn: 'Chinese' },
+        ];
+    const visAll = visibleModelsForCatalog(data);
+    const failedCount = (data?.models || []).filter((m) => m.hiddenByTest).length;
+    if (!modelPopActiveCat || !cats.some((c) => c.id === modelPopActiveCat)) {
+      const actCat = active.category;
+      modelPopActiveCat = (actCat && cats.some((c) => c.id === actCat)) ? actCat : 'gpt';
+    }
+
+    const q = modelPopSearch.trim().toLowerCase();
+    const listItems = q
+      ? visAll.filter((m) => {
+          const hay = `${m.name || ''} ${m.id || ''} ${m.wireId || ''} ${m.billing?.badge || ''} ${m.billing?.discount_label || ''} ${m.category || ''}`.toLowerCase();
+          return hay.includes(q);
+        })
+      : visAll.filter((m) => m.category === modelPopActiveCat);
+
+    const activeCatMeta = MODEL_CAT_META[modelPopActiveCat] || MODEL_CAT_META.other;
+    const activeCatObj = cats.find((c) => c.id === modelPopActiveCat);
+    const activeCatTitle = q
+      ? (zh ? `搜索结果 · ${listItems.length} 个匹配` : `Search results · ${listItems.length} match${listItems.length === 1 ? '' : 'es'}`)
+      : `${zh ? (activeCatObj?.nameZh || activeCatMeta.zh) : (activeCatObj?.nameEn || activeCatMeta.en)} · ${zh ? `${listItems.length} 个模型` : `${listItems.length} model${listItems.length === 1 ? '' : 's'}`}`;
+    const activeCatSub = q ? '' : (zh ? activeCatMeta.subZh : activeCatMeta.subEn);
+
+    // Status / notice bar
+    let noticeText = modelPopNotice;
+    let noticeErr = modelPopNoticeErr;
+    if (modelPopTestingAll) {
+      noticeText = zh ? '正在向所有模型发送 "hi" 检测可用性，请稍候…' : 'Sending "hi" to every model to verify availability…';
+      noticeErr = false;
+    } else if (modelPopSyncing) {
+      noticeText = zh ? '正在从上游拉取最新模型目录…' : 'Syncing latest model catalog from upstream…';
+      noticeErr = false;
+    } else if (!noticeText && disc.probing) {
+      noticeText = zh ? '正在自动发现上游模型列表…' : 'Discovering upstream models…';
+      noticeErr = false;
+    } else if (!noticeText && disc.error) {
+      noticeText = `⚠ ${disc.error}`;
+      noticeErr = true;
+    }
+
+    const showNotice = Boolean(noticeText || failedCount > 0);
+    const noticeHtml = showNotice
+      ? `<div class="mp-notice${noticeErr ? ' err' : ''}">
+          <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(noticeText || (zh ? `已隐藏 ${failedCount} 个检测未通过的模型` : `${failedCount} failed model${failedCount === 1 ? '' : 's'} hidden`))}</span>
+          ${failedCount > 0 ? `<button type="button" class="mp-toggle-fail" data-mp-act="toggle-failed">${modelPopShowFailed ? (zh ? '隐藏不可用' : 'Hide failed') : (zh ? `显示不可用 (${failedCount})` : `Show failed (${failedCount})`)}</button>` : ''}
+        </div>`
+      : '';
+
+    const dirsHtml = cats.map((c) => {
+      const meta = MODEL_CAT_META[c.id] || MODEL_CAT_META.other;
+      const cnt = visAll.filter((m) => m.category === c.id).length;
+      const isOn = !q && modelPopActiveCat === c.id;
+      const hasActive = active.category === c.id;
+      return `<button type="button" class="mp-dir${isOn ? ' on' : ''}" data-mp-cat="${esc(c.id)}">
+        <span class="mp-dir-ic">${meta.icon}</span>
+        <span class="mp-dir-nm">${esc(zh ? c.nameZh : c.nameEn)}</span>
+        ${hasActive ? '<span class="mp-dir-dot" title="' + esc(zh ? '当前使用' : 'Active') + '"></span>' : ''}
+        <span class="mp-dir-cnt">${cnt}</span>
+      </button>`;
+    }).join('');
+
+    const itemsHtml = listItems.length
+      ? listItems.map((m) => {
+          const isSelected = active.model === m.id;
+          const dotCls = m.ok === true ? ' ok' : m.ok === false ? ' fail' : '';
+          const billHtml = m.billing?.badge
+            ? `<span class="__lc_mbubble ${esc(m.billing.tier || '')}" title="${esc(m.billing.discount_label || m.billing.badge)}">${esc(m.billing.badge)}</span>`
+            : '';
+          let subText = m.id;
+          let subCls = '';
+          if (m.ok === true) {
+            subText = `${m.id} · ✓ ${m.ms != null ? m.ms + 'ms' : 'OK'}${m.reply ? ' · “' + m.reply + '”' : ''}`;
+            subCls = ' ok';
+          } else if (m.ok === false) {
+            subText = `${m.id} · ✗ ${m.httpStatus ? m.httpStatus + ' ' : ''}${m.error || (zh ? '不可用' : 'Failed')}`;
+            subCls = ' fail';
+          }
+          const testingThis = modelPopTestingId === m.id;
+          return `<div class="mp-item${isSelected ? ' on' : ''}${m.ok === false ? ' failed' : ''}" role="option" aria-selected="${isSelected ? 'true' : 'false'}" data-mp-model="${esc(m.id)}">
+            <span class="mp-dot${dotCls}" title="${esc(m.ok === true ? (zh ? 'hi 检测通过' : 'hi check passed') : m.ok === false ? (zh ? 'hi 检测失败' : 'hi check failed') : (zh ? '未检测' : 'Untested'))}"></span>
+            <div class="mp-imain">
+              <div class="mp-itop">
+                <span class="mp-inm">${esc(m.name || m.id)}</span>
+                ${billHtml}
+              </div>
+              <div class="mp-isub${subCls}" title="${esc(subText)}">${esc(subText)}</div>
+            </div>
+            <button type="button" class="mp-onehi" data-mp-test="${esc(m.id)}" ${testingThis || modelPopTestingAll ? 'disabled' : ''} title="${esc(zh ? '发送 hi 检测此模型' : 'Test this model with hi')}">${testingThis ? '…' : 'hi'}</button>
+            <span class="mp-chk">${isSelected ? '✓' : ''}</span>
+          </div>`;
+        }).join('')
+      : `<div class="mp-empty">${q ? (zh ? '未找到匹配的模型' : 'No matching models') : (zh ? '该分类暂无模型，可点击右上角“hi 检测”或“刷新”' : 'No models in this category yet. Click “hi Check” or Refresh.')}</div>`;
+
+    const showEffortBar = (!active.bare && Array.isArray(active.efforts) && active.efforts.length > 1) || active.hasFast;
+    const footerHtml = showEffortBar
+      ? `<div class="mp-ft">
+          <div class="mp-eff-wrap">
+            <span class="mp-eff-lbl">${zh ? '思考强度' : 'Effort'}</span>
+            ${(active.efforts || []).map((ef) => `<button type="button" class="mp-eff${active.effort === ef ? ' on' : ''}" data-mp-effort="${esc(ef)}">${esc(EFFORT_SHORT[ef] || ef)}</button>`).join('')}
+          </div>
+          ${active.hasFast ? `<button type="button" class="mp-eff${active.fast_mode === 'fast' ? ' on' : ''}" data-mp-fast="1">⚡ Fast</button>` : ''}
+        </div>`
+      : '';
+
+    const prevFocusSearch = document.activeElement?.classList?.contains('mp-search');
+    const prevSelStart = prevFocusSearch ? document.activeElement.selectionStart : null;
+    const prevListScroll = pop.querySelector('.mp-list')?.scrollTop || 0;
+
+    pop.innerHTML = `
+      <div class="mp-hd">
+        <div class="mp-title-wrap">
+          <span class="mp-title">${zh ? '选择模型' : 'Select model'}</span>
+          <span class="mp-cnt">${zh ? `${visAll.length} 可用` : `${visAll.length} active`}</span>
+        </div>
+        <div class="mp-acts">
+          <button type="button" class="mp-btn hi" data-mp-act="hi-all" ${modelPopTestingAll || modelPopSyncing ? 'disabled' : ''} title="${esc(zh ? '向所有模型发送 hi 实时验证可用性，结果立即生效' : 'Send "hi" to every model to verify live availability')}">
+            ${modelPopTestingAll ? (zh ? '⚡ 检测中…' : '⚡ Checking…') : (zh ? '⚡ hi 检测' : '⚡ hi Check')}
+          </button>
+          <button type="button" class="mp-btn icon" data-mp-act="sync" ${modelPopTestingAll || modelPopSyncing ? 'disabled' : ''} title="${esc(zh ? '快速拉取上游最新模型列表' : 'Sync upstream model list')}">↻</button>
+        </div>
+      </div>
+      <div class="mp-search-wrap">
+        <input type="text" class="mp-search" placeholder="${esc(zh ? '搜索模型名称 / ID / 2折 / 免费…' : 'Search model name, ID, discount…')}" value="${esc(modelPopSearch)}">
+      </div>
+      ${noticeHtml}
+      <div class="mp-body">
+        <div class="mp-dirs" role="tablist" aria-label="${esc(zh ? '模型分类目录' : 'Model categories')}">${dirsHtml}</div>
+        <div class="mp-list-pane">
+          <div class="mp-cat-hd">
+            <span>${esc(activeCatTitle)}</span>
+            ${activeCatSub ? `<span>${esc(activeCatSub)}</span>` : ''}
+          </div>
+          <div class="mp-list" role="listbox">${itemsHtml}</div>
+        </div>
+      </div>
+      ${footerHtml}
+    `;
+
+    const listEl = pop.querySelector('.mp-list');
+    if (listEl && prevListScroll) listEl.scrollTop = prevListScroll;
+    if (prevFocusSearch) {
+      const inp = pop.querySelector('.mp-search');
+      if (inp) {
+        inp.focus();
+        if (typeof prevSelStart === 'number') inp.setSelectionRange(prevSelStart, prevSelStart);
+      }
+    }
+    if (modelPopAnchor) positionModelPop(pop, modelPopAnchor);
+  }
+
+  function openModelSelectorPop(anchor) {
+    const existing = document.getElementById('__lc_model_pop');
+    if (existing) {
+      closeModelSelectorPop();
+      return;
+    }
+    closeSlashPop();
+    closeAnnPop();
+    modelPopAnchor = anchor;
+    modelPopSearch = '';
+    modelPopNotice = '';
+    modelPopNoticeErr = false;
+    modelPopActiveCat = modelCatalog?.active?.category || 'gpt';
+
+    const pop = document.createElement('div');
+    pop.id = '__lc_model_pop';
+    pop.addEventListener('mousedown', (e) => { e.stopPropagation(); });
+    pop.addEventListener('input', (e) => {
+      if (e.target.classList?.contains('mp-search')) {
+        modelPopSearch = e.target.value || '';
+        renderModelSelectorPopIfOpen();
+      }
+    });
+    pop.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const zh = appLang === 'zh';
+      const catBtn = e.target.closest('[data-mp-cat]');
+      if (catBtn) {
+        modelPopActiveCat = catBtn.dataset.mpCat;
+        modelPopSearch = '';
+        renderModelSelectorPopIfOpen();
+        return;
+      }
+      const oneHi = e.target.closest('[data-mp-test]');
+      if (oneHi) {
+        const id = oneHi.dataset.mpTest;
+        if (!id || modelPopTestingId || modelPopTestingAll) return;
+        modelPopTestingId = id;
+        modelPopNotice = zh ? `正在向 ${id} 发送 "hi" 检测…` : `Testing ${id} with "hi"…`;
+        modelPopNoticeErr = false;
+        renderModelSelectorPopIfOpen();
+        try {
+          const r = await localApi('/settings/models/test', { method: 'POST', body: { id } });
+          if (r?.catalog) applyModelCatalog(r.catalog);
+          const res = r?.result;
+          if (res?.ok) {
+            modelPopNotice = zh
+              ? `✓ ${res.name} 可用 (${res.ms}ms${res.reply ? ' · “' + res.reply + '”' : ''})`
+              : `✓ ${res.name} OK (${res.ms}ms${res.reply ? ' · “' + res.reply + '”' : ''})`;
+            modelPopNoticeErr = false;
+          } else {
+            modelPopNotice = zh
+              ? `✗ ${res?.name || id} 不可用：${res?.error || '失败'}`
+              : `✗ ${res?.name || id} failed: ${res?.error || 'Error'}`;
+            modelPopNoticeErr = true;
+          }
+        } catch (err) {
+          modelPopNotice = `✗ ${err.message || err}`;
+          modelPopNoticeErr = true;
+        } finally {
+          modelPopTestingId = null;
+          renderModelSelectorPopIfOpen();
+        }
+        return;
+      }
+      const actBtn = e.target.closest('[data-mp-act]');
+      if (actBtn) {
+        const act = actBtn.dataset.mpAct;
+        if (act === 'toggle-failed') {
+          modelPopShowFailed = !modelPopShowFailed;
+          renderModelSelectorPopIfOpen();
+          return;
+        }
+        if (act === 'sync') {
+          if (modelPopSyncing || modelPopTestingAll) return;
+          modelPopSyncing = true;
+          modelPopNotice = '';
+          modelPopNoticeErr = false;
+          renderModelSelectorPopIfOpen();
+          try {
+            const r = await localApi('/settings/models/sync', { method: 'POST', body: {} });
+            if (r?.catalog) applyModelCatalog(r.catalog);
+            const cnt = r?.catalog?.discovery?.modelCount ?? r?.catalog?.models?.length ?? 0;
+            modelPopNotice = zh ? `✓ 已同步最新模型目录（${cnt} 个可用）` : `✓ Synced model catalog (${cnt} active)`;
+            modelPopNoticeErr = false;
+          } catch (err) {
+            modelPopNotice = `✗ ${err.message || err}`;
+            modelPopNoticeErr = true;
+          } finally {
+            modelPopSyncing = false;
+            renderModelSelectorPopIfOpen();
+          }
+          return;
+        }
+        if (act === 'hi-all') {
+          if (modelPopTestingAll || modelPopSyncing) return;
+          modelPopTestingAll = true;
+          modelPopNotice = '';
+          modelPopNoticeErr = false;
+          renderModelSelectorPopIfOpen();
+          try {
+            const r = await localApi('/settings/models/refresh', { method: 'POST', body: {} });
+            if (r?.catalog) applyModelCatalog(r.catalog);
+            else await loadModelCatalog();
+            const d = r?.catalog?.discovery || r?.modelDiscovery || {};
+            modelPopNotice = zh
+              ? `✓ hi 检测完成：${d.passedCount ?? 0} 个可用，${d.failedCount ?? 0} 个不可用（已即时生效）`
+              : `✓ hi check done: ${d.passedCount ?? 0} OK, ${d.failedCount ?? 0} failed (applied live)`;
+            modelPopNoticeErr = Boolean(d.error);
+            if (d.error) modelPopNotice += ` · ${d.error}`;
+          } catch (err) {
+            modelPopNotice = `✗ ${err.message || err}`;
+            modelPopNoticeErr = true;
+          } finally {
+            modelPopTestingAll = false;
+            renderModelSelectorPopIfOpen();
+          }
+          return;
+        }
+      }
+      const effBtn = e.target.closest('[data-mp-effort]');
+      if (effBtn) {
+        const ef = effBtn.dataset.mpEffort;
+        if (!ef || !modelCatalog?.active?.model) return;
+        const next = await localApi('/models/select', { method: 'POST', body: { model: modelCatalog.active.model, effort: ef } }).catch(() => null);
+        if (next) applyModelCatalog(next);
+        return;
+      }
+      const fastBtn = e.target.closest('[data-mp-fast]');
+      if (fastBtn) {
+        if (!modelCatalog?.active?.model) return;
+        const nextFast = modelCatalog.active.fast_mode === 'fast' ? 'off' : 'fast';
+        const next = await localApi('/models/select', { method: 'POST', body: { model: modelCatalog.active.model, fast_mode: nextFast } }).catch(() => null);
+        if (next) applyModelCatalog(next);
+        return;
+      }
+      const item = e.target.closest('[data-mp-model]');
+      if (item) {
+        const modelId = item.dataset.mpModel;
+        if (!modelId) return;
+        const next = await localApi('/models/select', { method: 'POST', body: { model: modelId } }).catch(() => null);
+        if (next) applyModelCatalog(next);
+        closeModelSelectorPop();
+      }
+    });
+
+    document.body.appendChild(pop);
+    renderModelSelectorPopIfOpen();
+    loadModelCatalog();
+  }
+
+  // Intercept the native model selector trigger cleanly so our categorized directory popover opens instead
+  for (const evName of ['pointerdown', 'mousedown']) {
+    document.addEventListener(evName, (e) => {
+      const btn = e.target?.closest?.('[data-testid="model-selector-dropdown"]');
+      if (!btn) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+    }, true);
+  }
+  document.addEventListener('click', (e) => {
+    const btn = e.target?.closest?.('[data-testid="model-selector-dropdown"]');
+    if (btn) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      openModelSelectorPop(btn);
+      return;
+    }
+    const pop = document.getElementById('__lc_model_pop');
+    if (pop && !pop.contains(e.target)) {
+      closeModelSelectorPop();
+    }
+  }, true);
+  document.addEventListener('keydown', (e) => {
+    const btn = e.target?.closest?.('[data-testid="model-selector-dropdown"]');
+    if (btn && (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      openModelSelectorPop(btn);
+    }
+  }, true);
+  window.addEventListener('resize', () => {
+    const pop = document.getElementById('__lc_model_pop');
+    if (pop && modelPopAnchor) positionModelPop(pop, modelPopAnchor);
+  });
+
+  // ---- Model Selector green billing multiplier bubbles (fallback if native menu ever opens) ----
   function decorateModelSelectorBubbles() {
     if (!modelBillingByName.size) return;
     document.querySelectorAll('[data-cds-overlay] [role="menuitemradio"]').forEach((item) => {
@@ -3147,6 +3932,7 @@
     safeRun(rebrandLogos);
     safeRun(renderVersionBadge);
     safeRun(renderAnnouncementBar);
+    safeRun(syncModelButtonLabel);
     safeRun(decorateModelSelectorBubbles);
     safeRun(renderComposerModeBar);
     safeRun(patchFileInputs);
