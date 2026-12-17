@@ -15,7 +15,8 @@ import {
   getModelCatalogPayload, selectModelState,
   getCustomize, saveCustomize, listAvailableCommands,
   listFolderSessions, listAllFolderSessions, getConversationInfo, updateFolderSession, deleteFolderSession,
-  getUploadInfo, handleLocalFileUpload, buildUploadedBlocks, resolveWireModel, saveUploadFrames,
+  getUploadInfo, handleLocalFileUpload, saveBufferAsUpload, buildUploadedBlocks, resolveWireModel, saveUploadFrames,
+  getConversationCosts, runQuickAskTurn,
 } from './backend.mjs';
 import {
   runClaudeSdkTurn,
@@ -36,11 +37,28 @@ const UPDATE_MANIFEST_URL = process.env.FISHAI_UPDATE_URL || 'https://fish-13088
 const GITHUB_RELEASE_API = 'https://api.github.com/repos/Phoenix-Chen-Git/fishai_client/releases/latest';
 const GITHUB_MIRROR_PREFIX = 'https://edgeone.gh-proxy.org/';
 
-let desktopHooks = { pickFolder: null, quitAndInstall: null };
+let desktopHooks = {
+  pickFolder: null,
+  quitAndInstall: null,
+  captureRegion: null,
+  openQuickWindow: null,
+  hideQuickWindow: null,
+  openConversationInMain: null,
+  getQuickShortcuts: null,
+  getSnipSource: null,
+  resolveSnip: null,
+};
 export function registerDesktopHooks(hooks = {}) {
   desktopHooks = {
     pickFolder: typeof hooks.pickFolder === 'function' ? hooks.pickFolder : null,
     quitAndInstall: typeof hooks.quitAndInstall === 'function' ? hooks.quitAndInstall : null,
+    captureRegion: typeof hooks.captureRegion === 'function' ? hooks.captureRegion : null,
+    openQuickWindow: typeof hooks.openQuickWindow === 'function' ? hooks.openQuickWindow : null,
+    hideQuickWindow: typeof hooks.hideQuickWindow === 'function' ? hooks.hideQuickWindow : null,
+    openConversationInMain: typeof hooks.openConversationInMain === 'function' ? hooks.openConversationInMain : null,
+    getQuickShortcuts: typeof hooks.getQuickShortcuts === 'function' ? hooks.getQuickShortcuts : null,
+    getSnipSource: typeof hooks.getSnipSource === 'function' ? hooks.getSnipSource : null,
+    resolveSnip: typeof hooks.resolveSnip === 'function' ? hooks.resolveSnip : null,
   };
 }
 
@@ -163,6 +181,12 @@ function settingsOut() {
     arch: process.arch,
     isDesktop: Boolean(process.versions.electron),
     hasNativePicker: Boolean(desktopHooks.pickFolder),
+    hasQuickAsk: Boolean(desktopHooks.openQuickWindow),
+    hasScreenshot: Boolean(desktopHooks.captureRegion),
+    shortcuts: desktopHooks.getQuickShortcuts ? desktopHooks.getQuickShortcuts() : {
+      quickAsk: process.platform === 'darwin' ? 'Option+Space' : 'Alt+Space',
+      screenshotAsk: process.platform === 'darwin' ? 'Option+Shift+S' : 'Alt+Shift+S',
+    },
     profiles: ls.profiles.map(publicProfile),
     activeId: ls.activeId,
     authorEmail: ls.authorEmail || '',
@@ -170,6 +194,7 @@ function settingsOut() {
     maxSubagents: planInfo.maxSubagents,
     planInfo,
     language: ls.language === 'en' ? 'en' : 'zh',
+    theme: ls.theme === 'default' ? 'default' : 'christmas',
     agent: ls.agent,
     effective: { baseUrl: cfg.baseUrl, hasToken: Boolean(cfg.token), model: cfg.model, source: ls.activeId ? 'profile' : '.env' },
     models: catalog.map((m) => ({ id: m.id, name: m.name })),
@@ -207,6 +232,9 @@ async function handleSettings(req, res, p, m, url) {
     }
     if (b.language === 'zh' || b.language === 'en') {
       ls.language = b.language;
+    }
+    if (b.theme === 'christmas' || b.theme === 'default') {
+      ls.theme = b.theme;
     }
     if (b.agent && typeof b.agent === 'object') {
       if (typeof b.agent.workspace === 'string') ls.agent.workspace = b.agent.workspace.trim();
@@ -2103,6 +2131,10 @@ async function handleCustomize(req, res, p, m) {
     }
   }
   if (p === '/commands' && m === 'GET') return json(res, 200, listAvailableCommands());
+  const costMatch = p.match(/^\/conversations\/([^/]+)\/costs$/);
+  if (costMatch && m === 'GET') {
+    return json(res, 200, getConversationCosts(decodeURIComponent(costMatch[1])));
+  }
   if (p === '/customize' && m === 'GET') return json(res, 200, customizeOut());
   if (p === '/customize' && m === 'PUT') {
     const b = (await readBody(req)) || {};
@@ -2157,6 +2189,125 @@ async function handleCustomize(req, res, p, m) {
 }
 
 // ---------------------------------------------------------------------------
+// Quick Ask Spotlight & Region Screenshot APIs
+// ---------------------------------------------------------------------------
+let pendingQuickScreenshot = null;
+export function setPendingQuickScreenshot(uploadInfo) {
+  pendingQuickScreenshot = uploadInfo || null;
+}
+
+function parseDataUrlImage(dataUrl) {
+  const m = String(dataUrl || '').match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=\s]+)$/);
+  if (!m) return null;
+  const mimeType = m[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : m[1].toLowerCase();
+  const buffer = Buffer.from(m[2].replace(/\s+/g, ''), 'base64');
+  if (!buffer.length || buffer.length > 25 * 1024 * 1024) return null;
+  const ext = mimeType.includes('png') ? 'png' : mimeType.includes('webp') ? 'webp' : mimeType.includes('gif') ? 'gif' : 'jpg';
+  return { mimeType, buffer, ext };
+}
+
+async function handleQuick(req, res, p, m) {
+  if (!p.startsWith('/quick')) return false;
+  if (p === '/quick/info' && m === 'GET') {
+    const pending = pendingQuickScreenshot;
+    pendingQuickScreenshot = null;
+    const ls = getLocalSettings();
+    return json(res, 200, {
+      isDesktop: Boolean(process.versions.electron),
+      platform: process.platform,
+      language: ls.language === 'en' ? 'en' : 'zh',
+      theme: ls.theme === 'default' ? 'default' : 'christmas',
+      hasScreenshot: Boolean(desktopHooks.captureRegion),
+      hasMainHandoff: Boolean(desktopHooks.openConversationInMain),
+      shortcuts: desktopHooks.getQuickShortcuts ? desktopHooks.getQuickShortcuts() : {
+        quickAsk: process.platform === 'darwin' ? 'Option+Space' : 'Alt+Space',
+        screenshotAsk: process.platform === 'darwin' ? 'Option+Shift+S' : 'Alt+Shift+S',
+      },
+      pendingImage: pending,
+      catalog: getModelCatalogPayload(),
+    });
+  }
+  if (p === '/quick/capture' && m === 'POST') {
+    if (!desktopHooks.captureRegion) {
+      return json(res, 200, { ok: false, unsupported: true, error: 'Screen capture is available in the Fish AI desktop app. You can paste an image with Ctrl/Cmd+V.' });
+    }
+    try {
+      const result = await desktopHooks.captureRegion();
+      if (!result || result.canceled) return json(res, 200, { ok: false, canceled: true });
+      if (result.error) return json(res, 200, { ok: false, error: String(result.error) });
+      const buf = Buffer.isBuffer(result.buffer) ? result.buffer : (result.dataUrl ? parseDataUrlImage(result.dataUrl)?.buffer : null);
+      if (!buf || !buf.length) return json(res, 200, { ok: false, error: 'No image captured' });
+      const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      const info = saveBufferAsUpload({ buffer: buf, fileName: `screenshot-${ts}.png`, mimeType: 'image/png' });
+      return json(res, 200, { ok: true, image: info });
+    } catch (e) {
+      return json(res, 200, { ok: false, error: String(e?.message || e) });
+    }
+  }
+  if (p === '/quick/upload-image' && m === 'POST') {
+    const b = (await readBody(req)) || {};
+    const parsed = parseDataUrlImage(b.dataUrl);
+    if (!parsed) return err(res, 400, 'Invalid image dataUrl');
+    try {
+      const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      const name = String(b.fileName || '').trim() || `paste-${ts}.${parsed.ext}`;
+      const info = saveBufferAsUpload({ buffer: parsed.buffer, fileName: name, mimeType: parsed.mimeType });
+      return json(res, 200, { ok: true, image: info });
+    } catch (e) {
+      return err(res, 400, String(e?.message || e));
+    }
+  }
+  if (p === '/quick/snip-source' && m === 'GET') {
+    const src = desktopHooks.getSnipSource ? desktopHooks.getSnipSource() : null;
+    if (!src) return err(res, 404, 'No active snip session');
+    return json(res, 200, src);
+  }
+  if (p === '/quick/snip-complete' && m === 'POST') {
+    const b = (await readBody(req)) || {};
+    if (desktopHooks.resolveSnip) {
+      desktopHooks.resolveSnip(b.canceled ? { canceled: true } : { dataUrl: b.dataUrl || null });
+    }
+    return json(res, 200, { ok: true });
+  }
+  if (p === '/quick/ask' && m === 'POST') {
+    const b = (await readBody(req)) || {};
+    const ac = new AbortController();
+    res.on('close', () => { if (!res.writableEnded) ac.abort(); });
+    await runQuickAskTurn({
+      prompt: b.prompt || '',
+      imageIds: Array.isArray(b.imageIds) ? b.imageIds : [],
+      model: b.model || null,
+      convId: b.convId || null,
+      res,
+      signal: ac.signal,
+    });
+    return true;
+  }
+  if (p === '/quick/open-main' && m === 'POST') {
+    const b = (await readBody(req)) || {};
+    const convId = String(b.convId || '').trim();
+    if (desktopHooks.openConversationInMain) {
+      desktopHooks.openConversationInMain(convId);
+      return json(res, 200, { ok: true, mode: 'desktop' });
+    }
+    return json(res, 200, { ok: true, mode: 'web', url: convId ? `/chat/${encodeURIComponent(convId)}` : '/new' });
+  }
+  if (p === '/quick/hide' && m === 'POST') {
+    desktopHooks.hideQuickWindow?.();
+    return json(res, 200, { ok: true });
+  }
+  if (p === '/quick/open' && m === 'POST') {
+    const b = (await readBody(req)) || {};
+    if (desktopHooks.openQuickWindow) {
+      desktopHooks.openQuickWindow({ capture: Boolean(b.capture) });
+      return json(res, 200, { ok: true, mode: 'desktop' });
+    }
+    return json(res, 200, { ok: true, mode: 'web', url: '/_local/quick.html' });
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------------------
 // Entry point. Returns true when handled.
 // ---------------------------------------------------------------------------
 export async function handleLocal(req, res, url, origins) {
@@ -2169,7 +2320,7 @@ export async function handleLocal(req, res, url, origins) {
   const customOk = m === 'GET' ? true : req.headers['x-local-app'] === '1';
   if (!hostOk || !originOk || !customOk) return err(res, 403, 'Forbidden'), true;
 
-  for (const h of [handleSettings, handleAppUpdate, handleDesign, handleAgent, handleCustomize]) {
+  for (const h of [handleSettings, handleQuick, handleAppUpdate, handleDesign, handleAgent, handleCustomize]) {
     const r = await h(req, res, p, m, url);
     if (r !== false) return true;
   }

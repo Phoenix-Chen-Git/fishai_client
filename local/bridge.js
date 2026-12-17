@@ -8,6 +8,7 @@
 (() => {
   const PALETTE_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block"><circle cx="13.5" cy="6.5" r=".9" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".9" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".9" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".9" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6 0-5-4.5-8.6-10-8.6Z"/></svg>';
   const USAGE_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>';
+  const CAMERA_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block"><path d="M14.5 4h-5L7.5 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3.5l-2-3Z"/><circle cx="12" cy="13" r="3.2"/></svg>';
   const GLOBE_SVG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10Z"/></svg>';
   const FOLDER_SVG = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex:none"><path d="M1.75 4.25A1.5 1.5 0 0 1 3.25 2.75h2.7a1.5 1.5 0 0 1 1.12.5l.86.98a.75.75 0 0 0 .56.25h4.26a1.5 1.5 0 0 1 1.5 1.5v5.77a1.5 1.5 0 0 1-1.5 1.5h-9.5a1.5 1.5 0 0 1-1.5-1.5V4.25Z"/></svg>';
   const CHEV_SVG = '<svg viewBox="0 0 12 12" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex:none;opacity:.65"><path d="M3 4.5 6 7.5 9 4.5"/></svg>';
@@ -30,11 +31,12 @@
       '<circle class="xh-fur" cx="42" cy="15.5" r="5.3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>' +
     '</g>';
 
-  // Christmas Holiday Theme state (Santa hat on Fish + gentle screen snowfall; ON by default, toggleable anytime)
-  let xmasMode = (() => {
-    try { return localStorage.getItem('__lc_xmas') !== '0'; } catch { return true; }
-  })();
-  try { document.documentElement.dataset.xmas = xmasMode ? '1' : '0'; } catch {}
+  // Fixed seasonal Christmas theme (Santa hat on Fish + gentle screen snowfall)
+  const xmasMode = true;
+  try {
+    document.documentElement.dataset.theme = 'christmas';
+    document.documentElement.dataset.xmas = '1';
+  } catch {}
 
   // Load our original Swimming Blue Fish sprite module (12-frame smooth wave animation)
   let fishModPromise = null;
@@ -197,7 +199,7 @@
       acceptNode(n) {
         const p = n.parentElement;
         if (!p) return NodeFilter.FILTER_REJECT;
-        if (p.closest('pre,code,textarea,input,[contenteditable="true"],[data-testid="user-message"],.font-claude-response,.font-claude-message,#__lc_ann_pop,#__lc_sa_modal,#__lc_folder_sessions,#__lc_wspick,#__lc_upd_modal,#__lc_ver_pill,#__lc_model_pop')) {
+        if (p.closest('pre,code,textarea,input,[contenteditable="true"],[data-testid="user-message"],.font-claude-response,.font-claude-message,#__lc_ann_pop,#__lc_sa_modal,#__lc_folder_sessions,#__lc_wspick,#__lc_upd_modal,#__lc_ver_pill,#__lc_model_pop,#__lc_theme_pop,.__lc_turn_cost')) {
           return NodeFilter.FILTER_REJECT;
         }
         return NodeFilter.FILTER_ACCEPT;
@@ -227,7 +229,7 @@
       acceptNode(n) {
         const p = n.parentElement;
         if (!p || p.tagName === 'SCRIPT' || p.tagName === 'STYLE') return NodeFilter.FILTER_REJECT;
-        if (p.closest('pre,code,textarea,input,[contenteditable="true"],[data-testid="user-message"],.font-claude-response,.font-claude-message,#__lc_ann_pop,#__lc_sa_modal,#__lc_folder_sessions,#__lc_wspick,#__lc_upd_modal,#__lc_ver_pill,#__lc_model_pop')) {
+        if (p.closest('pre,code,textarea,input,[contenteditable="true"],[data-testid="user-message"],.font-claude-response,.font-claude-message,#__lc_ann_pop,#__lc_sa_modal,#__lc_folder_sessions,#__lc_wspick,#__lc_upd_modal,#__lc_ver_pill,#__lc_model_pop,#__lc_theme_pop,.__lc_turn_cost')) {
           return NodeFilter.FILTER_REJECT;
         }
         return /\b(?:Claude|Anthropic)\b/i.test(n.nodeValue || '') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
@@ -280,6 +282,8 @@
     lastXmasSig = '';
     safeRun(rebrandLogos);
     safeRun(renderVersionBadge);
+    safeRun(syncSidebarExtraRows);
+    safeRun(renderTurnCostFooters);
     safeRun(renderAnnouncementBar);
     safeRun(renderComposerModeBar);
     safeRun(renderSidebarFolderSessions);
@@ -827,17 +831,19 @@
     @media(prefers-color-scheme:dark){#__lc_model_pop .mp-eff.on{background:rgba(96,165,250,.22);border-color:rgba(96,165,250,.5);color:#60a5fa}}
     @media(max-width:520px){#__lc_model_pop .mp-dirs{width:96px}}
 
-    /* Christmas Holiday Theme: Santa hat visibility, snowfall canvas, & compact toggle pill */
+    /* Per-reply subtle cost & savings footer */
+    .__lc_turn_cost{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;padding-top:4px;font:11.5px/1.35 "anthropic-sans","anthropic-sans-roman-fallback",system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:rgba(0,0,0,.44);user-select:none}
+    @media(prefers-color-scheme:dark){.__lc_turn_cost{color:rgba(255,255,255,.45)}}
+    .__lc_turn_cost .tc-save{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:600;background:rgba(22,163,74,.11);color:#15803d;border:1px solid rgba(22,163,74,.22)}
+    @media(prefers-color-scheme:dark){.__lc_turn_cost .tc-save{background:rgba(34,197,94,.16);color:#4ade80;border-color:rgba(74,222,128,.28)}}
+
+    /* Christmas Holiday Theme: Santa hat visibility & snowfall canvas */
     html:not([data-xmas="1"]) .lc-xmas-hat{display:none!important}
     .lc-xmas-hat .xh-red{fill:#dc2626!important}
     .lc-xmas-hat .xh-dark{fill:#b91c1c!important}
     .lc-xmas-hat .xh-hi{fill:#ef4444!important}
     .lc-xmas-hat .xh-fur{fill:#ffffff!important;stroke:#cbd5e1!important}
     #__lc_xmas_snow{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:2147482100}
-    #__lc_xmas_btn{display:inline-flex;align-items:center;justify-content:center;flex:none;height:20px;min-width:22px;padding:0 5px;margin-left:4px;border-radius:999px;border:1px solid rgba(220,38,38,.22);background:rgba(220,38,38,.08);font-size:11.5px;line-height:1;cursor:pointer;vertical-align:middle;transition:transform .14s ease,background .14s ease,opacity .14s ease}
-    #__lc_xmas_btn:hover{transform:scale(1.08);background:rgba(220,38,38,.15)}
-    #__lc_xmas_btn.off{border-color:rgba(0,0,0,.1);background:rgba(0,0,0,.04);opacity:.55;filter:grayscale(.85)}
-    @media(prefers-color-scheme:dark){#__lc_xmas_btn{border-color:rgba(248,113,113,.32);background:rgba(248,113,113,.14)}#__lc_xmas_btn.off{border-color:rgba(255,255,255,.12);background:rgba(255,255,255,.06)}}
   `;
   (document.head || document.documentElement).appendChild(style);
 
@@ -1120,7 +1126,8 @@
       ? L(`Fish AI v${appVersion} — v${updateInfo.latestVersion} available (click to update)`, `当前 Fish AI v${appVersion}，发现新版本 v${updateInfo.latestVersion}（点击更新）`)
       : L(`Fish AI v${appVersion} — Click to check for updates`, `当前版本 Fish AI v${appVersion} · 点击检查更新`);
     pill.innerHTML = hasUpd ? `<span class="vdot"></span><span>${esc(label)}</span>` : esc(label);
-    renderXmasToggle(pill);
+    document.getElementById('__lc_xmas_btn')?.remove();
+    document.getElementById('__lc_quick_btn')?.remove();
   }
 
   // ---- Christmas Holiday Snowfall & Toggle ----
@@ -1261,42 +1268,11 @@
     xmasSnowRaf = requestAnimationFrame(step);
   }
 
-  function setXmasMode(on) {
-    xmasMode = Boolean(on);
-    try { localStorage.setItem('__lc_xmas', xmasMode ? '1' : '0'); } catch {}
-    try { document.documentElement.dataset.xmas = xmasMode ? '1' : '0'; } catch {}
-    lastXmasSig = '';
-    if (xmasMode) startXmasSnow();
-    else stopXmasSnow();
-    const verPill = document.getElementById('__lc_ver_pill');
-    if (verPill) renderXmasToggle(verPill);
-  }
+  let quickShortcuts = { quickAsk: navigator.platform?.includes('Mac') ? 'Option+Space' : 'Alt+Space', screenshotAsk: navigator.platform?.includes('Mac') ? 'Option+Shift+S' : 'Alt+Shift+S' };
 
-  function renderXmasToggle(afterEl) {
-    if (!afterEl || !afterEl.parentElement) return;
-    const sig = `${appLang}|${xmasMode ? '1' : '0'}`;
-    let btn = document.getElementById('__lc_xmas_btn');
-    if (btn && btn.isConnected && btn.parentElement === afterEl.parentElement && lastXmasSig === sig) return;
-    lastXmasSig = sig;
-    if (!btn) {
-      btn = document.createElement('button');
-      btn.id = '__lc_xmas_btn';
-      btn.type = 'button';
-      btn.onclick = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        setXmasMode(!xmasMode);
-      };
-    }
-    if (btn.parentElement !== afterEl.parentElement) {
-      afterEl.parentElement.insertBefore(btn, afterEl.nextSibling);
-    }
-    btn.className = xmasMode ? '' : 'off';
-    btn.textContent = '🎄';
-    btn.title = xmasMode
-      ? L('Christmas theme ON (Santa hat & snow — click to pause)', '圣诞节主题已开启（圣诞帽与飘雪 · 点击关闭）')
-      : L('Christmas theme OFF (click to enable Santa hat & snow)', '圣诞节主题已关闭（点击开启圣诞帽与飘雪）');
-    btn.setAttribute('aria-label', btn.title);
+  function shortShortcutBadge(sc) {
+    const s = String(sc || '');
+    return s.replace(/^Option\+/i, '⌥').replace(/^Command\+/i, '⌘');
   }
 
   window.addEventListener('resize', () => {
@@ -1475,6 +1451,10 @@
       .then((s) => {
         authorEmail = s.authorEmail || '';
         if (s.appVersion) { appVersion = s.appVersion; lastVerSig = ''; renderVersionBadge(); }
+        if (s.shortcuts && typeof s.shortcuts === 'object') {
+          quickShortcuts = { ...quickShortcuts, ...s.shortcuts };
+          syncSidebarExtraRows();
+        }
         hasNativePicker = Boolean(s.hasNativePicker);
         if (s.language === 'zh' || s.language === 'en') applyAppLang(s.language, { persist: false });
         if (s.agent?.workspace) legacyWorkspace = s.agent.workspace;
@@ -2123,6 +2103,7 @@
         const p = isCompletion
           ? prepareCompletionInit(nextInit).then((finalInit) => origFetch(input, finalInit))
           : origFetch(input, applySelectedModelToInit(nextInit));
+        if (isCompletion) scheduleCostRefreshAfterStream(p);
         p.then(() => scheduleSessionRefresh(isCreateConv ? 250 : 600)).catch(() => {});
         return p;
       }
@@ -2134,12 +2115,16 @@
         hdrs.set('x-local-app', '1');
         nextInit.headers = hdrs;
         currentConvDesignKind = designKind;
-        return isCompletion
+        const p = isCompletion
           ? prepareCompletionInit(nextInit).then((finalInit) => origFetch(input, finalInit))
           : origFetch(input, applySelectedModelToInit(nextInit));
+        if (isCompletion) scheduleCostRefreshAfterStream(p);
+        return p;
       }
       if (isCompletion) {
-        return prepareCompletionInit(init).then((finalInit) => origFetch(input, finalInit));
+        const p = prepareCompletionInit(init).then((finalInit) => origFetch(input, finalInit));
+        scheduleCostRefreshAfterStream(p);
+        return p;
       }
       if (isCreateConv && modelCatalog?.active?.model) {
         return origFetch(input, applySelectedModelToInit(init));
@@ -3295,30 +3280,91 @@
       badge.textContent = usageBadgeText;
     } else badge?.remove();
   }
+  function setSidebarRowLabel(row, label) {
+    const w = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (n.parentElement?.closest('.__lc_ubadge')) continue;
+      if (n.nodeValue.trim()) {
+        if (n.nodeValue !== label) n.nodeValue = label;
+        return;
+      }
+    }
+  }
+
+  function syncSidebarExtraRows() {
+    const qRow = document.querySelector('[data-local-quick]');
+    if (qRow) {
+      const icon = qRow.querySelector('[data-cds="Icon"]');
+      if (icon && !icon.querySelector('svg')) icon.innerHTML = CAMERA_SVG;
+      setSidebarRowLabel(qRow, L('Quick Ask', '截图即问'));
+      let badge = qRow.querySelector('.__lc_ubadge');
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = '__lc_ubadge';
+        badge.style.cssText = 'margin-left:auto;padding-right:8px;flex:none;font-size:11px;opacity:.55;font-weight:500;font-variant-numeric:tabular-nums';
+        (qRow.querySelector('a') || qRow).appendChild(badge);
+      }
+      const wantSc = shortShortcutBadge(quickShortcuts.quickAsk);
+      if (badge.textContent !== wantSc) badge.textContent = wantSc;
+      const wantTitle = L(
+        `Quick Ask & Screenshot (${quickShortcuts.quickAsk})`,
+        `快捷浮窗与框选截图即问（全局快捷键 ${quickShortcuts.quickAsk}）`
+      );
+      if (qRow.getAttribute('title') !== wantTitle) qRow.setAttribute('title', wantTitle);
+    }
+    document.querySelector('[data-local-xmas]')?.remove();
+  }
+
   function addUsage() {
     const pin = document.querySelector('[data-testid="nav-pin-rows"]');
     const cust = pin?.querySelector('a[href="/customize"]') || document.querySelector('a[href="/customize"]');
-    if (!cust || document.querySelector('[data-local-usage]')) return;
-    const row = cust.closest('[data-row]') !== cust ? cust.closest('[data-row]') : cust;
-    const c = row.cloneNode(true);
-    c.setAttribute('data-local-usage', '1');
-    const link = c.tagName === 'A' ? c : c.querySelector('a');
-    if (link) {
-      link.setAttribute('href', '#usage');
-      link.removeAttribute('aria-current');
-      link.removeAttribute('data-active');
+    if (!cust) return;
+    const baseRow = cust.closest('[data-row]') !== cust ? cust.closest('[data-row]') : cust;
+    if (!document.querySelector('[data-local-usage]')) {
+      const c = baseRow.cloneNode(true);
+      c.setAttribute('data-local-usage', '1');
+      const link = c.tagName === 'A' ? c : c.querySelector('a');
+      if (link) {
+        link.setAttribute('href', '#usage');
+        link.removeAttribute('aria-current');
+        link.removeAttribute('data-active');
+      }
+      const icon = c.querySelector('[data-cds="Icon"]');
+      if (icon) icon.innerHTML = USAGE_SVG;
+      const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeValue.trim() === 'Customize' || n.nodeValue.trim() === '自定义') n.nodeValue = 'Usage';
+      baseRow.parentElement.insertBefore(c, baseRow.nextSibling);
+      (link || c).addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        overlay('/_local/usage.html');
+      });
+      syncUsageSidebarBadge();
     }
-    const icon = c.querySelector('[data-cds="Icon"]');
-    if (icon) icon.innerHTML = USAGE_SVG;
-    const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
-    for (let n = w.nextNode(); n; n = w.nextNode()) if (n.nodeValue.trim() === 'Customize' || n.nodeValue.trim() === '自定义') n.nodeValue = 'Usage';
-    row.parentElement.insertBefore(c, row.nextSibling);
-    (link || c).addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      overlay('/_local/usage.html');
-    });
-    syncUsageSidebarBadge();
+    const usageRow = document.querySelector('[data-local-usage]');
+    if (usageRow && !document.querySelector('[data-local-quick]')) {
+      const q = baseRow.cloneNode(true);
+      q.setAttribute('data-local-quick', '1');
+      const link = q.tagName === 'A' ? q : q.querySelector('a');
+      if (link) {
+        link.setAttribute('href', '#quick-ask');
+        link.removeAttribute('aria-current');
+        link.removeAttribute('data-active');
+      }
+      const icon = q.querySelector('[data-cds="Icon"]');
+      if (icon) icon.innerHTML = CAMERA_SVG;
+      usageRow.parentElement.insertBefore(q, usageRow.nextSibling);
+      (link || q).addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        localApi('/quick/open', { method: 'POST', body: {} })
+          .then((r) => {
+            if (r?.mode === 'web' && r?.url) overlay(r.url);
+          })
+          .catch(() => overlay('/_local/quick.html'));
+      });
+    }
+    syncSidebarExtraRows();
   }
   function refreshUsageBadge() {
     localApi('/usage/balance').then(applyUsageBadge).catch(() => {});
@@ -3923,6 +3969,139 @@
     });
   }
 
+  // ---- Per-reply Cost & Savings Footer ----
+  let costConvId = null;
+  let costItems = [];
+  let costFetchInFlight = false;
+  let costPollTimers = [];
+
+  function formatTokCompact(n) {
+    const v = Number(n || 0);
+    if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M`;
+    if (v >= 1000) return `${(v / 1000).toFixed(1)}k`;
+    return String(Math.round(v));
+  }
+
+  function formatRmbCost(rmb, isFree) {
+    if (isFree) return '¥0.00';
+    const v = Number(rmb || 0);
+    if (v <= 0) return '¥0.00';
+    if (v < 0.0001) return '<¥0.0001';
+    if (v < 0.01) return `¥${v.toFixed(4)}`;
+    if (v < 1) return `¥${v.toFixed(3)}`;
+    return `¥${v.toFixed(2)}`;
+  }
+
+  function fetchConvCosts(cid) {
+    if (!cid || costFetchInFlight) return;
+    costFetchInFlight = true;
+    localApi(`/conversations/${encodeURIComponent(cid)}/costs`)
+      .then((d) => {
+        if (d && d.convId === currentChatId()) {
+          costConvId = d.convId;
+          costItems = Array.isArray(d.items) ? d.items : [];
+          renderTurnCostFooters();
+        }
+      })
+      .catch(() => {})
+      .finally(() => { costFetchInFlight = false; });
+  }
+
+  function scheduleCostRefreshAfterStream(fetchPromise) {
+    for (const t of costPollTimers) clearTimeout(t);
+    costPollTimers = [];
+    const kick = () => {
+      const cid = currentChatId();
+      if (cid) fetchConvCosts(cid);
+    };
+    Promise.resolve(fetchPromise)
+      .then(async (resp) => {
+        // Clone & drain body quietly so we trigger right after SSE completes!
+        try {
+          const clone = resp?.clone?.();
+          if (clone?.body) {
+            const reader = clone.body.getReader();
+            while (true) {
+              const { done } = await reader.read();
+              if (done) break;
+            }
+          }
+        } catch {}
+        kick();
+        // Second refresh picks up exact /v1/balance ledger refinement + updates sidebar balance pill
+        costPollTimers.push(setTimeout(() => { kick(); refreshUsageBadge(); }, 1100));
+        costPollTimers.push(setTimeout(kick, 2500));
+      })
+      .catch(() => {});
+  }
+
+  function renderTurnCostFooters() {
+    const cid = currentChatId();
+    if (!cid) {
+      costConvId = null;
+      costItems = [];
+      return;
+    }
+    if (costConvId !== cid) {
+      costConvId = cid;
+      costItems = [];
+      fetchConvCosts(cid);
+      return;
+    }
+    const nodes = document.querySelectorAll('[data-is-streaming]');
+    if (!nodes.length) return;
+    if (nodes.length > costItems.length && !costFetchInFlight) {
+      const lastDone = nodes[nodes.length - 1]?.getAttribute('data-is-streaming') === 'false';
+      if (lastDone) fetchConvCosts(cid);
+    }
+    const zh = appLang === 'zh';
+    nodes.forEach((host, idx) => {
+      if (host.getAttribute('data-is-streaming') !== 'false') return;
+      const item = costItems[idx];
+      const tc = item?.turn_cost;
+      if (!tc) return;
+      const costStr = formatRmbCost(tc.costRmb, tc.isFree);
+      const tokStr = tc.totalTokens > 0 ? `${formatTokCompact(tc.totalTokens)} tokens` : '';
+      const discTag = tc.isFree
+        ? (zh ? '免费' : 'Free')
+        : (tc.discountLabel || tc.badge || '');
+      const approx = (tc.exact || tc.isFree) ? '' : (zh ? '约 ' : '~');
+      const mainParts = [
+        tc.modelName || tc.model,
+        discTag && !String(discTag).includes('标准付费') ? discTag : (tc.badge || ''),
+        tokStr,
+        zh ? `本次${approx}${costStr}` : `${approx}${costStr}`,
+      ].filter(Boolean);
+      const saveText = tc.isFree
+        ? (zh ? '省 100%' : '100% free')
+        : (tc.savedPct > 0
+          ? (zh ? `比官方省 ${tc.savedPct}%` : `Saved ${tc.savedPct}%`)
+          : '');
+      const sig = `${appLang}|${tc.model}|${tc.costRmb}|${tc.totalTokens}|${tc.exact}|${tc.savedPct}`;
+      let bar = host.querySelector(':scope > .__lc_turn_cost');
+      if (bar && bar.dataset.lcCostSig === sig) return;
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.className = '__lc_turn_cost';
+        host.appendChild(bar);
+      }
+      bar.dataset.lcCostSig = sig;
+      const tipParts = [
+        zh ? `输入 ${tc.inputTokens || 0} tokens` : `In ${tc.inputTokens || 0} tokens`,
+        zh ? `输出 ${tc.outputTokens || 0} tokens` : `Out ${tc.outputTokens || 0} tokens`,
+      ];
+      if (tc.cacheReadTokens > 0) tipParts.push(zh ? `缓存命中 ${tc.cacheReadTokens}` : `Cache read ${tc.cacheReadTokens}`);
+      if (tc.savedPct > 0 && tc.officialRmb > 0) {
+        tipParts.push(zh ? `官方原价约 ${formatRmbCost(tc.officialRmb, false)}` : `Official ~${formatRmbCost(tc.officialRmb, false)}`);
+      }
+      tipParts.push(`1 USD = ¥${tc.usdCny || 7}`);
+      bar.title = tipParts.join(' · ');
+      bar.innerHTML =
+        `<span>${esc(mainParts.join(' · '))}</span>` +
+        (saveText ? `<span class="tc-save">${esc(saveText)}</span>` : '');
+    });
+  }
+
   const safeRun = (fn) => { try { fn(); } catch (e) { console.error('[Fish AI bridge]', e); } };
 
   let rafQueued = false;
@@ -3931,9 +4110,12 @@
     safeRun(addUsage);
     safeRun(rebrandLogos);
     safeRun(renderVersionBadge);
+    safeRun(syncSidebarExtraRows);
+    safeRun(renderTurnCostFooters);
     safeRun(renderAnnouncementBar);
     safeRun(syncModelButtonLabel);
     safeRun(decorateModelSelectorBubbles);
+    safeRun(renderTurnCostFooters);
     safeRun(renderComposerModeBar);
     safeRun(patchFileInputs);
     safeRun(renderVideoTray);

@@ -53,6 +53,22 @@ section{margin-bottom:18px}.prof{display:flex;gap:10px;align-items:center;paddin
   </div>
 </section>
 
+<section class="card" id="quickCard">
+  <h2 id="h-quick">全局快捷键与一键截图即问</h2>
+  <p id="d-quick" class="muted" style="margin:0 0 10px">在任意软件（PDF、Word、微信、报错弹窗）按下全局快捷键即可弹出迷你浮窗，框选截图后直接发给视觉模型解答，并可一键转入主窗口继续深聊。</p>
+  <div class="row" style="gap:10px;flex-wrap:wrap">
+    <div style="flex:1;min-width:190px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:rgba(128,128,128,.04)">
+      <div id="l-sc-quick" class="muted" style="font-size:11.5px">呼出 / 隐藏快捷浮窗</div>
+      <div id="v-sc-quick" style="font-weight:650;font-size:13.5px;margin-top:2px;font-family:ui-monospace,Menlo,Consolas,monospace">Option+Space</div>
+    </div>
+    <div style="flex:1;min-width:190px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:rgba(128,128,128,.04)">
+      <div id="l-sc-snip" class="muted" style="font-size:11.5px">直接框选截图并提问</div>
+      <div id="v-sc-snip" style="font-weight:650;font-size:13.5px;margin-top:2px;font-family:ui-monospace,Menlo,Consolas,monospace">Option+Shift+S</div>
+    </div>
+    <button type="button" id="openQuickNow" class="primary">📸 打开快捷浮窗</button>
+  </div>
+</section>
+
 <section class="card"><h2 id="h-api">API keys</h2>
 <p id="d-api" class="muted">Choose which API key the whole app uses (Chat, Design, and Work). Keys are stored locally on this computer only (<code>data/local-settings.json</code>).</p>
 <div id="profiles"></div>
@@ -103,6 +119,11 @@ function applyStaticI18n(){
  $('h-lang').textContent=zh?'语言设置 (Language)':'Language / 语言';
  $('d-lang').textContent=zh?'选择 Fish AI 客户端的界面显示语言。':'Choose the display language for Fish AI.';
  $('langSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.lang===getAppLang()));
+ $('h-quick').textContent=zh?'全局快捷键与一键截图即问':'Global Shortcuts & Screenshot Quick Ask';
+ $('d-quick').textContent=zh?'在任意软件（PDF、Word、微信、报错弹窗）按下全局快捷键即可弹出迷你浮窗，框选截图直接发给视觉模型解答，并支持一键转入主窗口继续深聊。':'Summon the floating Quick Ask window from any app, snap a screen region directly to a vision model, and hand off to the main window in one click.';
+ $('l-sc-quick').textContent=zh?'呼出 / 隐藏快捷浮窗':'Toggle Quick Ask window';
+ $('l-sc-snip').textContent=zh?'直接框选截图并提问':'Snap screen region & ask';
+ $('openQuickNow').textContent=zh?'📸 打开快捷浮窗':'📸 Open Quick Ask';
  $('h-api').textContent=zh?'API 密钥':'API keys';
  $('d-api').innerHTML=zh
   ?'选择整个客户端（对话、设计与工作模式）使用的 API 密钥。密钥仅保存在本地电脑（<code>data/local-settings.json</code>）。'
@@ -193,6 +214,10 @@ function render(){
  $('ws').value=S.agent.workspace||'';
  $('wsBrowse').hidden=!S.hasNativePicker;
  if(S.appVersion)$('appVerBadge').textContent='v'+S.appVersion;
+ if(S.shortcuts){
+  if(S.shortcuts.quickAsk)$('v-sc-quick').textContent=S.shortcuts.quickAsk;
+  if(S.shortcuts.screenshotAsk)$('v-sc-snip').textContent=S.shortcuts.screenshotAsk;
+ }
  renderUpdate();
  $('goalTurns').value=S.agent.goalMaxTurns||45;
  $('planReadout').textContent=S.plan==='paid'?(zh?`Pro 会员 · 最多 ${S.maxSubagents||5} 个并行子代理`:`Pro Tier · max ${S.maxSubagents||5} sub-agents`):(zh?`普通版 · 最多 ${S.maxSubagents||2} 个并行子代理`:`Standard · max ${S.maxSubagents||2} sub-agents`);
@@ -278,6 +303,7 @@ $('updActBtn').onclick=async()=>{
 };
 $('mrefresh').onclick=async()=>{const zh=getAppLang()==='zh';try{$('mrefresh').disabled=true;$('mrefresh').textContent=zh?'测试中…':'Testing…';$('mstat').textContent=zh?'正在向所有模型发送 "hi" 验证可用性…':'Sending "hi" to every model to verify availability…';S=await api('/settings/models/refresh',{method:'POST'});render();notifyModelsChanged();const d=S.modelDiscovery||{};toast(zh?`模型测试完成：${d.passedCount??0} 可用，${d.failedCount??0} 失败`:`Model test complete: ${d.passedCount??0} OK, ${d.failedCount??0} failed`)}catch(x){toast(x.message)}finally{$('mrefresh').disabled=false;$('mrefresh').textContent=zh?'刷新并全部测试':'Refresh & test all'}};
 $('mlist').addEventListener('click',async e=>{const b=e.target.closest('button[data-mtest]');if(!b)return;const id=b.dataset.mtest;const zh=getAppLang()==='zh';try{b.disabled=true;b.textContent='…';const r=await api('/settings/models/test',{method:'POST',body:{id}});S=r.settings;render();notifyModelsChanged();toast(r.result.ok?`${r.result.name}: ${zh?'可用':'OK'} (${r.result.ms}ms, “${r.result.reply}”)`:`${r.result.name}: ${zh?'失败':'Failed'} (${r.result.error})`)}catch(x){toast(x.message)}finally{b.disabled=false;b.textContent=zh?'测试':'Test'}});
+$('openQuickNow').onclick=async()=>{try{const r=await api('/quick/open',{method:'POST',body:{}});if(r?.mode==='web'&&r?.url){window.open(r.url,'_blank');}}catch(x){toast(x.message)}};
 $('saveEmail').onclick=async()=>{try{S=await api('/settings',{method:'PUT',body:{authorEmail:$('email').value}});toast(t('Saved','已保存'))}catch(x){toast(x.message)}};
 $('openMail').onclick=()=>{const addr=($('email').value||S?.authorEmail||'').trim();window.top.location.href='mailto:'+addr+'?subject='+encodeURIComponent(t('Help request','求助反馈'))};
 applyStaticI18n();

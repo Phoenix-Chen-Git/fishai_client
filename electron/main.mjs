@@ -6,9 +6,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { app, BrowserWindow, dialog, shell } from 'electron';
+import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, screen, shell } from 'electron';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -18,6 +18,242 @@ if (!process.env.APP_DATA_DIR) process.env.APP_DATA_DIR = path.join(app.getPath(
 
 let serverHandle = null;
 let mainWindow = null;
+let quickWindow = null;
+let snipWindow = null;
+let activeSnipSource = null;
+let activeSnipResolve = null;
+let registeredShortcuts = {
+  quickAsk: process.platform === 'darwin' ? 'Option+Space' : 'Alt+Space',
+  screenshotAsk: process.platform === 'darwin' ? 'Option+Shift+S' : 'Alt+Shift+S',
+};
+
+function formatAcceleratorLabel(acc) {
+  if (process.platform === 'darwin') {
+    return acc.replace(/CommandOrControl/g, '⌘').replace(/Alt/g, 'Option');
+  }
+  return acc.replace(/CommandOrControl/g, 'Ctrl');
+}
+
+async function captureRegionMac() {
+  const tmpFile = path.join(os.tmpdir(), `fishai-snip-${Date.now()}-${Math.random().toString(16).slice(2)}.png`);
+  return new Promise((resolve) => {
+    execFile('/usr/sbin/screencapture', ['-i', '-r', '-x', tmpFile], { timeout: 120000 }, (err) => {
+      try {
+        if (fs.existsSync(tmpFile)) {
+          const buffer = fs.readFileSync(tmpFile);
+          try { fs.unlinkSync(tmpFile); } catch {}
+          if (buffer.length > 0) return resolve({ buffer });
+        }
+      } catch (readErr) {
+        return resolve({ error: String(readErr?.message || readErr) });
+      }
+      if (err && err.killed) return resolve({ error: 'Screenshot timed out' });
+      // When user presses Esc in screencapture -i, file is not created -> treat as clean cancel
+      return resolve({ canceled: true });
+    });
+  });
+}
+
+async function captureRegionOverlay() {
+  const cursor = screen.getCursorScreenPoint();
+  const display = screen.getDisplayNearestPoint(cursor);
+  const sf = display.scaleFactor || 1;
+  const thumbW = Math.max(1, Math.round(display.bounds.width * sf));
+  const thumbH = Math.max(1, Math.round(display.bounds.height * sf));
+  const sources = await desktopCapturer.getSources({
+    types: ['screen'],
+    thumbnailSize: { width: thumbW, height: thumbH },
+  });
+  const src = sources.find((s) => String(s.display_id) === String(display.id)) || sources[0];
+  if (!src || src.thumbnail.isEmpty()) {
+    return { error: 'Could not capture screen (please check screen recording permission).' };
+  }
+  activeSnipSource = { dataUrl: src.thumbnail.toDataURL(), width: thumbW, height: thumbH };
+  return new Promise((resolve) => {
+    activeSnipResolve = (res) => {
+      activeSnipResolve = null;
+      activeSnipSource = null;
+      if (snipWindow && !snipWindow.isDestroyed()) {
+        try { snipWindow.close(); } catch {}
+      }
+      snipWindow = null;
+      resolve(res || { canceled: true });
+    };
+    snipWindow = new BrowserWindow({
+      x: display.bounds.x,
+      y: display.bounds.y,
+      width: display.bounds.width,
+      height: display.bounds.height,
+      frame: false,
+      transparent: false,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      resizable: false,
+      movable: false,
+      fullscreenable: false,
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    });
+    snipWindow.setAlwaysOnTop(true, 'screen-saver');
+    snipWindow.on('closed', () => {
+      if (activeSnipResolve) activeSnipResolve({ canceled: true });
+    });
+    snipWindow.loadURL(`${serverHandle.origin}/_local/snip.html`).catch(() => {
+      if (activeSnipResolve) activeSnipResolve({ canceled: true });
+    });
+  });
+}
+
+async function captureScreenRegion() {
+  const wasQuickVis = Boolean(quickWindow && !quickWindow.isDestroyed() && quickWindow.isVisible());
+  if (wasQuickVis) {
+    quickWindow.hide();
+    await new Promise((r) => setTimeout(r, 140));
+  }
+  let res;
+  try {
+    if (process.platform === 'darwin') {
+      res = await captureRegionMac();
+    } else {
+      res = await captureRegionOverlay();
+    }
+  } catch (e) {
+    res = { error: String(e?.message || e) };
+  }
+  if (wasQuickVis && quickWindow && !quickWindow.isDestroyed()) {
+    quickWindow.show();
+    quickWindow.focus();
+  }
+  return res;
+}
+
+async function ensureQuickWindow() {
+  await ensureServer();
+  if (quickWindow && !quickWindow.isDestroyed()) return quickWindow;
+  const cursor = screen.getCursorScreenPoint();
+  const display = screen.getDisplayNearestPoint(cursor);
+  const w = 680;
+  const h = 500;
+  const x = Math.round(display.workArea.x + (display.workArea.width - w) / 2);
+  const y = Math.round(display.workArea.y + Math.min(96, Math.max(24, (display.workArea.height - h) * 0.25)));
+  quickWindow = new BrowserWindow({
+    x,
+    y,
+    width: w,
+    height: h,
+    minWidth: 480,
+    minHeight: 340,
+    frame: false,
+    transparent: true,
+    hasShadow: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    show: false,
+    title: 'Fish AI Quick Ask',
+    icon: path.join(ROOT, 'build', 'icon.png'),
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  quickWindow.setVisibleOnAllWorkspaces?.(true, { visibleOnFullScreen: true });
+  quickWindow.on('closed', () => { quickWindow = null; });
+  await quickWindow.loadURL(`${serverHandle.origin}/_local/quick.html`);
+  return quickWindow;
+}
+
+function positionQuickOnActiveDisplay(win) {
+  try {
+    const cursor = screen.getCursorScreenPoint();
+    const display = screen.getDisplayNearestPoint(cursor);
+    const [w, h] = win.getSize();
+    const x = Math.round(display.workArea.x + (display.workArea.width - w) / 2);
+    const y = Math.round(display.workArea.y + Math.min(96, Math.max(24, (display.workArea.height - h) * 0.25)));
+    win.setPosition(x, y);
+  } catch {}
+}
+
+async function openQuickWindow({ capture = false } = {}) {
+  try {
+    await ensureServer();
+    if (capture) {
+      const cap = await captureScreenRegion();
+      if (cap && !cap.canceled && !cap.error) {
+        const { saveBufferAsUpload } = await import('../backend.mjs');
+        const { setPendingQuickScreenshot } = await import('../local.mjs');
+        let buf = cap.buffer || null;
+        if (!buf && cap.dataUrl) {
+          const m = String(cap.dataUrl).match(/^data:image\/[a-zA-Z0-9.+-]+;base64,(.+)$/);
+          if (m) buf = Buffer.from(m[1], 'base64');
+        }
+        if (buf && buf.length) {
+          const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+          setPendingQuickScreenshot(saveBufferAsUpload({ buffer: buf, fileName: `screenshot-${ts}.png`, mimeType: 'image/png' }));
+        }
+      } else if (cap?.canceled) {
+        return;
+      }
+    }
+    const win = await ensureQuickWindow();
+    positionQuickOnActiveDisplay(win);
+    win.show();
+    win.focus();
+  } catch (e) {
+    console.error('[Fish AI] openQuickWindow failed:', e);
+  }
+}
+
+async function toggleQuickWindow() {
+  if (quickWindow && !quickWindow.isDestroyed() && quickWindow.isVisible() && quickWindow.isFocused()) {
+    quickWindow.hide();
+    return;
+  }
+  await openQuickWindow({ capture: false });
+}
+
+function hideQuickWindow() {
+  if (quickWindow && !quickWindow.isDestroyed()) quickWindow.hide();
+}
+
+async function openConversationInMain(convId = '') {
+  hideQuickWindow();
+  await ensureServer();
+  const targetUrl = convId ? `${serverHandle.origin}/chat/${encodeURIComponent(convId)}` : `${serverHandle.origin}/new`;
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    await createWindow();
+  }
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+    try { await mainWindow.loadURL(targetUrl); } catch {}
+  }
+}
+
+function registerGlobalShortcuts() {
+  globalShortcut.unregisterAll();
+  const quickCandidates = ['Alt+Space', 'CommandOrControl+Shift+Space'];
+  let quickAcc = null;
+  for (const acc of quickCandidates) {
+    try {
+      if (globalShortcut.register(acc, () => { toggleQuickWindow(); })) {
+        quickAcc = acc;
+        break;
+      }
+    } catch {}
+  }
+  const snipCandidates = ['Alt+Shift+S', 'CommandOrControl+Shift+A'];
+  let snipAcc = null;
+  for (const acc of snipCandidates) {
+    try {
+      if (globalShortcut.register(acc, () => { openQuickWindow({ capture: true }); })) {
+        snipAcc = acc;
+        break;
+      }
+    } catch {}
+  }
+  registeredShortcuts = {
+    quickAsk: quickAcc ? formatAcceleratorLabel(quickAcc) : formatAcceleratorLabel(quickCandidates[0]),
+    screenshotAsk: snipAcc ? formatAcceleratorLabel(snipAcc) : formatAcceleratorLabel(snipCandidates[0]),
+  };
+  console.log(`[Fish AI] Global shortcuts: QuickAsk=${registeredShortcuts.quickAsk}, Screenshot=${registeredShortcuts.screenshotAsk}`);
+}
 
 async function pickNativeFolder({ defaultPath = '' } = {}) {
   const opts = {
@@ -104,6 +340,13 @@ async function ensureServer() {
     desktopHooks: {
       pickFolder: pickNativeFolder,
       quitAndInstall: quitAndInstallUpdate,
+      captureRegion: captureScreenRegion,
+      openQuickWindow,
+      hideQuickWindow,
+      openConversationInMain,
+      getQuickShortcuts: () => registeredShortcuts,
+      getSnipSource: () => activeSnipSource,
+      resolveSnip: (res) => { if (activeSnipResolve) activeSnipResolve(res); },
     },
   });
   return serverHandle;
@@ -145,7 +388,12 @@ async function createWindow() {
     // Chromium fires ERR_ABORTED (-3) if the SPA triggers an in-flight redirect/reload during initial load.
     if (err?.errno !== -3 && err?.code !== 'ERR_ABORTED') throw err;
   }
-  mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+    if (process.platform !== 'darwin') {
+      if (quickWindow && !quickWindow.isDestroyed()) quickWindow.close();
+    }
+  });
 }
 
 function handleStartupError(err) {
@@ -171,8 +419,12 @@ if (!gotLock) {
       createWindow().catch(handleStartupError);
     }
   });
-  app.whenReady().then(() => createWindow().catch(handleStartupError));
+  app.whenReady().then(async () => {
+    await createWindow().catch(handleStartupError);
+    registerGlobalShortcuts();
+  });
   app.on('activate', () => { if (!mainWindow) createWindow().catch(handleStartupError); });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+  app.on('will-quit', () => { globalShortcut.unregisterAll(); });
   app.on('before-quit', () => { serverHandle?.close(); });
 }

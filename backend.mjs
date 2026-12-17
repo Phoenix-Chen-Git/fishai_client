@@ -28,10 +28,11 @@ const SETTINGS_STORE = path.join(DATA_DIR, 'settings.json');
 const LOCAL_SETTINGS_STORE = path.join(DATA_DIR, 'local-settings.json');
 
 // ---- app settings: API key profiles, author contact, agent defaults, plan tier (data/local-settings.json, chmod 600) ----
-const localSettings = { profiles: [], activeId: null, authorEmail: '', plan: 'free', language: 'zh', agent: { workspace: '', autoRun: false } };
+const localSettings = { profiles: [], activeId: null, authorEmail: '', plan: 'free', language: 'zh', theme: 'christmas', agent: { workspace: '', autoRun: false } };
 try { Object.assign(localSettings, JSON.parse(fs.readFileSync(LOCAL_SETTINGS_STORE, 'utf8'))); } catch {}
 localSettings.plan = localSettings.plan === 'paid' ? 'paid' : 'free';
 localSettings.language = localSettings.language === 'en' ? 'en' : 'zh';
+localSettings.theme = localSettings.theme === 'default' ? 'default' : 'christmas';
 // Normalize + migrate agent settings to Work Projects: a legacy single `workspace` string
 // seeds one "Default workspace" project so existing installs keep working unchanged.
 localSettings.agent = { workspace: '', autoRun: false, goalMaxTurns: 45, projects: [], activeProjectId: null, ...(localSettings.agent || {}) };
@@ -2301,6 +2302,31 @@ export function getUploadInfo(fileUuid) {
   };
 }
 
+export function saveBufferAsUpload({ buffer, fileName = 'screenshot.png', mimeType = 'image/png' }) {
+  if (!Buffer.isBuffer(buffer) || !buffer.length) throw new Error('Empty image buffer');
+  const fileUuid = crypto.randomUUID();
+  const filename = path.basename(fileName || 'screenshot.png');
+  const mime = guessMime(filename, mimeType);
+  const isImage = IMAGE_MIMES.has(mime);
+  const dims = isImage ? imageDims(buffer, mime) : null;
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+  fs.writeFileSync(path.join(UPLOADS_DIR, fileUuid), buffer);
+  const rec = {
+    file_uuid: fileUuid,
+    file_kind: isImage ? 'image' : 'blob',
+    file_name: filename,
+    mime_type: mime,
+    size_bytes: buffer.length,
+    width: dims?.width,
+    height: dims?.height,
+    project_uuid: null,
+    created_at: iso(),
+  };
+  uploads.set(fileUuid, rec);
+  saveUploads();
+  return getUploadInfo(fileUuid);
+}
+
 export async function handleLocalFileUpload(req) {
   const raw = await readRawBody(req);
   const parts = parseMultipart(raw, req.headers['content-type']);
@@ -3078,6 +3104,171 @@ async function buildOpenAINativeVideoMessages(historyMsgs, systemPrompt) {
   return out;
 }
 
+// ---- Per-turn cost & savings calculation (calibrated to relay billing + live balance delta) ----
+// Official pre-discount list rates in USD per 1M tokens: [input, output, cacheRead, cacheWrite]
+function officialRatesPerMtok(modelId) {
+  const m = String(modelId || '').toLowerCase();
+  if (/swe-2/.test(m)) return [1.0, 4.0, 0.1, 1.25];
+  if (/minimax/.test(m)) return [0.3, 1.2, 0.03, 0.375];
+  if (/gpt-6\.3-astra|gpt-6\.2-astra|gpt-6-astra/.test(m)) return [15.0, 75.0, 1.5, 18.75];
+  if (/gpt-6\.2-sol|gpt-6\.1-sol|gpt-6-sol|gpt-5\.6-sol/.test(m)) return [2.5, 15.0, 0.25, 3.0];
+  if (/gpt-6\.1-terra|gpt-5\.6-terra/.test(m)) return [1.5, 8.0, 0.15, 1.8];
+  if (/gpt-6-luna|gpt-5\.6-luna/.test(m)) return [0.5, 2.5, 0.05, 0.6];
+  if (/gpt/.test(m)) return [2.5, 12.0, 0.25, 3.0];
+  if (/fable/.test(m)) return [8.0, 32.0, 0.8, 10.0];
+  if (/opus/.test(m)) return [5.0, 25.0, 0.5, 6.25];
+  if (/haiku/.test(m)) return [0.25, 1.25, 0.03, 0.3];
+  if (/sonnet|claude/.test(m)) return [3.0, 15.0, 0.3, 3.75];
+  if (/gemini/.test(m)) return [2.5, 12.0, 0.25, 3.0];
+  return [2.0, 10.0, 0.2, 2.5];
+}
+
+async function fetchBalanceSnapshotUsd(cfg) {
+  if (!cfg?.token || !cfg?.baseUrl) return null;
+  try {
+    const r = await fetch(cfg.baseUrl.replace(/\/$/, '') + '/v1/balance', {
+      method: 'GET',
+      headers: { authorization: `Bearer ${cfg.token}`, accept: 'application/json' },
+      signal: AbortSignal.timeout(1800),
+    });
+    if (!r.ok) return null;
+    const j = await r.json().catch(() => null);
+    if (!j || typeof j !== 'object') return null;
+    updateVerifiedPlanFromBalance(cfg, j);
+    const val = Number.isFinite(j.balance_usd) ? j.balance_usd : (Number.isFinite(j.balance) ? j.balance : null);
+    return Number.isFinite(val) ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+function computeTurnCost({ resolved, usage = {}, cfg = getConfig(), exactDeltaUsd = null, fallbackInputChars = 0, fallbackOutputChars = 0 }) {
+  const spec = specById(resolved?.uiModel, cfg);
+  const bill = billingForSpec(spec, cfg);
+  const planInfo = getPlanInfo();
+  const usdCny = (Number.isFinite(planInfo?.usdToRmbRate) && planInfo.usdToRmbRate > 0) ? planInfo.usdToRmbRate : 7;
+
+  let inputTokens = Math.max(0, Math.round(Number(usage?.input_tokens || 0)));
+  let outputTokens = Math.max(0, Math.round(Number(usage?.output_tokens || 0)));
+  const cacheReadTokens = Math.max(0, Math.round(Number(usage?.cache_read_input_tokens || 0)));
+  const cacheWriteTokens = Math.max(0, Math.round(Number(usage?.cache_creation_input_tokens || 0)));
+  let estimated = false;
+  if (inputTokens === 0 && fallbackInputChars > 0) {
+    inputTokens = Math.max(12, Math.round(fallbackInputChars / 3.5));
+    estimated = true;
+  }
+  if (outputTokens === 0 && fallbackOutputChars > 0) {
+    outputTokens = Math.max(4, Math.round(fallbackOutputChars / 3.5));
+    estimated = true;
+  }
+  const totalTokens = inputTokens + outputTokens + cacheReadTokens + cacheWriteTokens;
+
+  const mult = typeof bill?.multiplier === 'number' && Number.isFinite(bill.multiplier) ? bill.multiplier : null;
+  const isFree = mult === 0 || bill?.tier === 'free';
+  const [rIn, rOut, rCr, rCw] = officialRatesPerMtok(resolved?.uiModel || resolved?.wireModel);
+  const officialCostUsd =
+    (inputTokens / 1e6) * rIn +
+    (outputTokens / 1e6) * rOut +
+    (cacheReadTokens / 1e6) * rCr +
+    (cacheWriteTokens / 1e6) * rCw;
+
+  let costUsd;
+  let exact = false;
+  if (isFree) {
+    costUsd = 0;
+    exact = true;
+  } else if (typeof exactDeltaUsd === 'number' && Number.isFinite(exactDeltaUsd) && exactDeltaUsd >= 0 && exactDeltaUsd < 50) {
+    costUsd = exactDeltaUsd;
+    exact = true;
+  } else {
+    const effMult = mult !== null ? mult : 1;
+    costUsd = officialCostUsd * effMult;
+  }
+
+  const costRmb = costUsd * usdCny;
+  let officialRmb = officialCostUsd * usdCny;
+  let savedPct = 0;
+  let savedRmb = 0;
+  if (isFree) {
+    savedPct = 100;
+    savedRmb = officialRmb;
+  } else if (mult !== null && mult > 0 && mult < 1) {
+    savedPct = Math.round((1 - mult) * 100);
+    officialRmb = costRmb / mult;
+    savedRmb = Math.max(0, officialRmb - costRmb);
+  }
+
+  return {
+    model: resolved?.uiModel || '',
+    modelName: spec?.name || prettifyModelName(resolved?.uiModel || ''),
+    wireModel: resolved?.wireModel || '',
+    inputTokens,
+    outputTokens,
+    cacheReadTokens,
+    cacheWriteTokens,
+    totalTokens,
+    multiplier: mult,
+    discountLabel: bill?.discount_label || bill?.badge || '',
+    badge: bill?.badge || '',
+    tier: bill?.tier || '',
+    isFree,
+    usdCny,
+    costUsd: Number(costUsd.toFixed(6)),
+    costRmb: Number(costRmb.toFixed(6)),
+    officialRmb: Number(officialRmb.toFixed(6)),
+    savedRmb: Number(savedRmb.toFixed(6)),
+    savedPct,
+    exact,
+    estimated,
+  };
+}
+
+function scheduleExactCostRefinement(conv, msgObj, resolved, usage, cfg, balanceBeforePromise, fallbackInputChars, fallbackOutputChars) {
+  if (!conv || !msgObj || !balanceBeforePromise) return;
+  const spec = specById(resolved?.uiModel, cfg);
+  const bill = billingForSpec(spec, cfg);
+  if (bill?.multiplier === 0 || bill?.tier === 'free') return;
+  Promise.resolve(balanceBeforePromise)
+    .then(async (beforeUsd) => {
+      if (typeof beforeUsd !== 'number' || !Number.isFinite(beforeUsd)) return;
+      if (activeStreams.size > 0) return; // overlapping turns would skew balance delta
+      await new Promise((r) => setTimeout(r, 400));
+      if (activeStreams.size > 0) return;
+      const afterUsd = await fetchBalanceSnapshotUsd(cfg);
+      if (typeof afterUsd !== 'number' || !Number.isFinite(afterUsd)) return;
+      const delta = beforeUsd - afterUsd;
+      if (delta > 0 && delta < 50) {
+        msgObj.turn_cost = computeTurnCost({
+          resolved,
+          usage,
+          cfg,
+          exactDeltaUsd: delta,
+          fallbackInputChars,
+          fallbackOutputChars,
+        });
+        save();
+      }
+    })
+    .catch(() => {});
+}
+
+export function getConversationCosts(convId) {
+  const c = convs.get(convId);
+  if (!c) return { convId, items: [] };
+  const items = [];
+  let idx = 0;
+  for (const m of c.messages || []) {
+    if (m.sender !== 'assistant') continue;
+    items.push({
+      index: idx++,
+      uuid: m.uuid,
+      model: m.turn_cost?.model || c.model || '',
+      turn_cost: m.turn_cost || null,
+    });
+  }
+  return { convId, items };
+}
+
 // Active AbortControllers per conversation so Stop button genuinely aborts upstream requests.
 const activeStreams = new Map();
 
@@ -3090,6 +3281,7 @@ async function runCompletion(req, res, convId, isRetry = false) {
   } catch {}
 
   const resolved = resolveUpstreamModel(body.model, body.effort, cfg);
+  const balanceBeforePromise = activeStreams.size === 0 ? fetchBalanceSnapshotUsd(cfg) : Promise.resolve(null);
 
   let c = convs.get(convId);
   const inlineProj = body.create_conversation_params?.project_uuid || body.project_uuid || null;
@@ -3332,6 +3524,7 @@ async function runCompletion(req, res, convId, isRetry = false) {
     console.log(`[work:claude-sdk] conv=${convId.slice(0, 8)} ws=${path.basename(codeWorkspace)} model=${resolved.wireModel} resume=${canResume ? 'yes' : 'no'} plan=${getPlanInfo().plan}${slashCmd ? ` cmd=/${slashCmd.cmd}${slashCmd.nativeSdkPassthrough ? '(native)' : ''}` : ''}`);
     let allSavedBlocks = [];
     let finalStop = 'end_turn';
+    let sdkUsage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
     try {
       const sdkCustomAppend = [customizePromptSection(), priorContextAppend, slashCmd?.systemAppend || ''].filter(Boolean).join('\n\n');
       const sdkRes = await codeAgentBridge.runSdkTurn({
@@ -3353,6 +3546,7 @@ async function runCompletion(req, res, convId, isRetry = false) {
       });
       allSavedBlocks = sdkRes.allSavedBlocks || [];
       finalStop = sdkRes.finalStop || 'end_turn';
+      if (sdkRes.usage) sdkUsage = sdkRes.usage;
       if (sdkRes.sessionId) {
         c.sdk_session_id = sdkRes.sessionId;
       }
@@ -3370,10 +3564,19 @@ async function runCompletion(req, res, convId, isRetry = false) {
     if (!res.writableEnded) res.end();
 
     const fullText = allSavedBlocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
-    c.messages.push({ uuid: asstId, sender: 'assistant', text: fullText, content: allSavedBlocks, parent: parentForAsst, created_at: created });
+    const turnCost = computeTurnCost({
+      resolved,
+      usage: sdkUsage,
+      cfg,
+      fallbackInputChars: String(sdkPrompt || '').length,
+      fallbackOutputChars: fullText.length,
+    });
+    const asstMsg = { uuid: asstId, sender: 'assistant', text: fullText, content: allSavedBlocks, parent: parentForAsst, created_at: created, turn_cost: turnCost };
+    c.messages.push(asstMsg);
     c.leaf = asstId;
     c.updated_at = iso();
     save();
+    scheduleExactCostRefinement(c, asstMsg, resolved, sdkUsage, cfg, balanceBeforePromise, String(sdkPrompt || '').length, fullText.length);
     return;
   }
 
@@ -3490,10 +3693,19 @@ async function runCompletion(req, res, convId, isRetry = false) {
         if (!res.writableEnded) res.end();
 
         const fullText = savedBlocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
-        c.messages.push({ uuid: asstId, sender: 'assistant', text: fullText, content: savedBlocks, parent: parentForAsst, created_at: created });
+        const vidCost = computeTurnCost({
+          resolved,
+          usage: {},
+          cfg,
+          fallbackInputChars: String(body.prompt || '').length + 800,
+          fallbackOutputChars: fullText.length,
+        });
+        const vidAsstMsg = { uuid: asstId, sender: 'assistant', text: fullText, content: savedBlocks, parent: parentForAsst, created_at: created, turn_cost: vidCost };
+        c.messages.push(vidAsstMsg);
         c.leaf = asstId;
         c.updated_at = iso();
         save();
+        scheduleExactCostRefinement(c, vidAsstMsg, resolved, {}, cfg, balanceBeforePromise, String(body.prompt || '').length + 800, fullText.length);
         return;
       } else if (oaiResp) {
         const errSnippet = (await oaiResp.text().catch(() => '')).slice(0, 180);
@@ -3562,6 +3774,7 @@ async function runCompletion(req, res, convId, isRetry = false) {
   });
 
   const allSavedBlocks = [];
+  const turnUsage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
   let nextOutIndex = 0;
   let finalStop = 'end_turn';
 
@@ -3665,7 +3878,13 @@ async function runCompletion(req, res, convId, isRetry = false) {
           if (!data || data === '[DONE]') continue;
           let ev; try { ev = JSON.parse(data); } catch { continue; }
 
-          if (ev.type === 'content_block_start') {
+          if (ev.type === 'message_start' && ev.message?.usage) {
+            const u = ev.message.usage;
+            if (Number.isFinite(u.input_tokens)) turnUsage.input_tokens += u.input_tokens;
+            if (Number.isFinite(u.cache_read_input_tokens)) turnUsage.cache_read_input_tokens += u.cache_read_input_tokens;
+            if (Number.isFinite(u.cache_creation_input_tokens)) turnUsage.cache_creation_input_tokens += u.cache_creation_input_tokens;
+            if (Number.isFinite(u.output_tokens)) turnUsage.output_tokens += u.output_tokens;
+          } else if (ev.type === 'content_block_start') {
             const t = ev.content_block?.type;
             if (t === 'thinking' || t === 'text' || t === 'tool_use') {
               startBlock(ev.index ?? 0, ev.content_block);
@@ -3696,8 +3915,14 @@ async function runCompletion(req, res, convId, isRetry = false) {
               entry.closed = true;
               closeInUi(entry); // no-op if we already closed it prematurely for strict sequencing
             }
-          } else if (ev.type === 'message_delta' && ev.delta?.stop_reason) {
-            turnStop = ev.delta.stop_reason;
+          } else if (ev.type === 'message_delta') {
+            if (ev.delta?.stop_reason) turnStop = ev.delta.stop_reason;
+            if (ev.usage && typeof ev.usage === 'object') {
+              if (Number.isFinite(ev.usage.output_tokens)) turnUsage.output_tokens += ev.usage.output_tokens;
+              if (Number.isFinite(ev.usage.input_tokens) && ev.usage.input_tokens > 0 && turnUsage.input_tokens === 0) {
+                turnUsage.input_tokens += ev.usage.input_tokens;
+              }
+            }
           } else if (ev.type === 'error') {
             sse(res, 'error', { type: 'error', error: ev.error });
           }
@@ -3923,11 +4148,164 @@ async function runCompletion(req, res, convId, isRetry = false) {
     c.compact_summary = fullText.trim().slice(0, 12000);
     c.compact_checkpoint_uuid = asstId;
   }
-  c.messages.push({ uuid: asstId, sender: 'assistant', text: fullText, content: allSavedBlocks, parent: parentForAsst, created_at: created });
+  const approxInChars = String(systemPrompt || '').length + String(body.prompt || '').length;
+  const turnCost = computeTurnCost({
+    resolved,
+    usage: turnUsage,
+    cfg,
+    fallbackInputChars: approxInChars,
+    fallbackOutputChars: fullText.length,
+  });
+  const asstMsg = { uuid: asstId, sender: 'assistant', text: fullText, content: allSavedBlocks, parent: parentForAsst, created_at: created, turn_cost: turnCost };
+  c.messages.push(asstMsg);
   c.leaf = asstId;
   c.updated_at = iso();
   if (!c.name && userMsg) c.name = userMsg.text.replace(/\s+/g, ' ').slice(0, 60) || (userMsg.files_v2?.[0]?.file_name || 'New chat');
   save();
+  scheduleExactCostRefinement(c, asstMsg, resolved, turnUsage, cfg, balanceBeforePromise, approxInChars, fullText.length);
+}
+
+// ---- Floating Quick Ask (Option/Alt+Space Spotlight + Screenshot-to-Ask -> Handoff to Main Window) ----
+export async function runQuickAskTurn({ prompt = '', imageIds = [], model = null, convId = null, res, signal }) {
+  const cfg = getConfig();
+  const resolved = resolveUpstreamModel(model || null, null, cfg);
+  const balanceBeforePromise = activeStreams.size === 0 ? fetchBalanceSnapshotUsd(cfg) : Promise.resolve(null);
+
+  const cid = (typeof convId === 'string' && convId.trim() && convs.has(convId.trim())) ? convId.trim() : uuid();
+  let c = convs.get(cid);
+  if (!c) {
+    c = { uuid: cid, name: '', model: resolved.uiModel, project_uuid: null, settings: {}, created_at: iso(), updated_at: iso(), messages: [], leaf: null };
+    convs.set(cid, c);
+  }
+  c.model = resolved.uiModel;
+
+  const validFiles = [];
+  for (const fid of Array.isArray(imageIds) ? imageIds : []) {
+    const rec = uploads.get(fid);
+    if (rec) validFiles.push(rec);
+  }
+
+  const cleanPrompt = String(prompt || '').trim() || (validFiles.length ? '请详细解答这张截图中的内容。' : '');
+  const userId = uuid();
+  const asstId = uuid();
+  const parentUuid = c.leaf || ROOT_PARENT;
+  const userMsg = {
+    uuid: userId,
+    sender: 'human',
+    text: cleanPrompt,
+    attachments: [],
+    files_v2: validFiles,
+    parent: parentUuid,
+    created_at: iso(),
+  };
+  c.messages.push(userMsg);
+  c.leaf = userId;
+  if (!c.name) c.name = cleanPrompt.replace(/\s+/g, ' ').slice(0, 60) || 'Quick Ask';
+  c.updated_at = iso();
+  save();
+
+  // Build full conversation history (supports multi-turn follow-ups inside Quick Ask AND seamless handoff to main window)
+  const upstreamMessages = [];
+  for (const m of c.messages) {
+    if (m.sender === 'human') {
+      const blocks = await buildUploadedBlocks(m.files_v2 || []);
+      blocks.push({ type: 'text', text: m.text || 'Please analyze the attached image.' });
+      upstreamMessages.push({ role: 'user', content: blocks });
+    } else if (m.sender === 'assistant' && m.text) {
+      upstreamMessages.push({ role: 'assistant', content: m.text });
+    }
+  }
+
+  res.writeHead(200, {
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-cache',
+    connection: 'keep-alive',
+    'x-accel-buffering': 'no',
+  });
+  const sendEv = (obj) => {
+    if (!res.writableEnded) res.write(`data: ${JSON.stringify(obj)}\n\n`);
+  };
+  const spec = specById(resolved.uiModel, cfg);
+  sendEv({ type: 'meta', convId: cid, model: resolved.uiModel, modelName: spec?.name || prettifyModelName(resolved.uiModel) });
+
+  const sys = [
+    'You are Fish AI Quick Ask, a fast, helpful desktop assistant. Give clear, concise, well-formatted Markdown answers. When a screenshot is attached, directly answer what the user asks about the screenshot.',
+    customizePromptSection(),
+  ].filter(Boolean).join('\n\n');
+
+  const turnUsage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+  let fullText = '';
+  try {
+    const r = await upstreamStream({
+      messages: upstreamMessages,
+      system: sys,
+      model: resolved.uiModel,
+      sessionId: `quick-${cid}`,
+      maxTokens: 4096,
+      signal,
+    });
+    if (!r.ok) {
+      const errTxt = (await r.text().catch(() => '')).slice(0, 300);
+      sendEv({ type: 'error', message: `HTTP ${r.status}: ${errTxt}` });
+      res.end();
+      return;
+    }
+    const dec = new TextDecoder();
+    let buf = '';
+    for await (const chunk of r.body) {
+      if (signal?.aborted) break;
+      buf += dec.decode(chunk, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n\n')) >= 0) {
+        const raw = buf.slice(0, i); buf = buf.slice(i + 2);
+        const data = raw.split('\n').find((l) => l.startsWith('data:'))?.slice(5).trim();
+        if (!data || data === '[DONE]') continue;
+        let ev; try { ev = JSON.parse(data); } catch { continue; }
+        if (ev.type === 'message_start' && ev.message?.usage) {
+          const u = ev.message.usage;
+          if (Number.isFinite(u.input_tokens)) turnUsage.input_tokens += u.input_tokens;
+          if (Number.isFinite(u.cache_read_input_tokens)) turnUsage.cache_read_input_tokens += u.cache_read_input_tokens;
+          if (Number.isFinite(u.cache_creation_input_tokens)) turnUsage.cache_creation_input_tokens += u.cache_creation_input_tokens;
+        } else if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && typeof ev.delta.text === 'string') {
+          fullText += ev.delta.text;
+          sendEv({ type: 'delta', text: ev.delta.text });
+        } else if (ev.type === 'message_delta' && ev.usage) {
+          if (Number.isFinite(ev.usage.output_tokens)) turnUsage.output_tokens += ev.usage.output_tokens;
+        } else if (ev.type === 'error') {
+          sendEv({ type: 'error', message: ev.error?.message || JSON.stringify(ev.error) });
+        }
+      }
+    }
+  } catch (e) {
+    if (!signal?.aborted) {
+      sendEv({ type: 'error', message: String(e?.message || e) });
+    }
+  }
+
+  const ts = iso();
+  const turnCost = computeTurnCost({
+    resolved,
+    usage: turnUsage,
+    cfg,
+    fallbackInputChars: cleanPrompt.length + validFiles.length * 600,
+    fallbackOutputChars: fullText.length,
+  });
+  const asstMsg = {
+    uuid: asstId,
+    sender: 'assistant',
+    text: fullText,
+    content: [{ start_timestamp: ts, stop_timestamp: ts, type: 'text', text: fullText, citations: [] }],
+    parent: userId,
+    created_at: ts,
+    turn_cost: turnCost,
+  };
+  c.messages.push(asstMsg);
+  c.leaf = asstId;
+  c.updated_at = ts;
+  save();
+  scheduleExactCostRefinement(c, asstMsg, resolved, turnUsage, cfg, balanceBeforePromise, cleanPrompt.length + validFiles.length * 600, fullText.length);
+  sendEv({ type: 'done', convId: cid, turn_cost: turnCost, fullText });
+  if (!res.writableEnded) res.end();
 }
 
 // Streaming /v1/messages call using the active API profile (used by the Design studio and Settings test).

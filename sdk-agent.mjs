@@ -895,6 +895,7 @@ export async function runClaudeSdkTurn({
 }) {
   const iso = () => new Date().toISOString();
   const allSavedBlocks = [];
+  const turnUsage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
   let nextOutIndex = 0;
   let finalStop = 'end_turn';
   let capturedSessionId = resumeSessionId || null;
@@ -1174,6 +1175,13 @@ export async function runClaudeSdkTurn({
         if (!ev) continue;
         if (ev.type === 'message_start') {
           flushOpenBlocks();
+          const u = ev.message?.usage;
+          if (u && typeof u === 'object') {
+            if (Number.isFinite(u.input_tokens)) turnUsage.input_tokens += u.input_tokens;
+            if (Number.isFinite(u.cache_read_input_tokens)) turnUsage.cache_read_input_tokens += u.cache_read_input_tokens;
+            if (Number.isFinite(u.cache_creation_input_tokens)) turnUsage.cache_creation_input_tokens += u.cache_creation_input_tokens;
+            if (Number.isFinite(u.output_tokens)) turnUsage.output_tokens += u.output_tokens;
+          }
         } else if (ev.type === 'content_block_start') {
           const t = ev.content_block?.type;
           if (t === 'thinking' || t === 'text' || t === 'tool_use') {
@@ -1203,8 +1211,13 @@ export async function runClaudeSdkTurn({
         } else if (ev.type === 'content_block_stop') {
           const entry = turnBlocks.get(ev.index ?? 0);
           if (entry) closeInUi(entry);
-        } else if (ev.type === 'message_delta' && ev.delta?.stop_reason) {
-          finalStop = ev.delta.stop_reason;
+        } else if (ev.type === 'message_delta') {
+          if (ev.delta?.stop_reason) finalStop = ev.delta.stop_reason;
+          const u = ev.usage;
+          if (u && typeof u === 'object') {
+            if (Number.isFinite(u.output_tokens)) turnUsage.output_tokens += u.output_tokens;
+            if (Number.isFinite(u.input_tokens) && u.input_tokens > 0 && turnUsage.input_tokens === 0) turnUsage.input_tokens += u.input_tokens;
+          }
         } else if (ev.type === 'message_stop') {
           flushOpenBlocks();
         }
@@ -1237,6 +1250,13 @@ export async function runClaudeSdkTurn({
 
       if (msg.type === 'result') {
         flushOpenBlocks();
+        const ru = msg.usage;
+        if (ru && typeof ru === 'object') {
+          if (Number.isFinite(ru.input_tokens)) turnUsage.input_tokens = Math.max(turnUsage.input_tokens, ru.input_tokens);
+          if (Number.isFinite(ru.output_tokens)) turnUsage.output_tokens = Math.max(turnUsage.output_tokens, ru.output_tokens);
+          if (Number.isFinite(ru.cache_read_input_tokens)) turnUsage.cache_read_input_tokens = Math.max(turnUsage.cache_read_input_tokens, ru.cache_read_input_tokens);
+          if (Number.isFinite(ru.cache_creation_input_tokens)) turnUsage.cache_creation_input_tokens = Math.max(turnUsage.cache_creation_input_tokens, ru.cache_creation_input_tokens);
+        }
         if (msg.is_error) {
           lastResultError = String(msg.result || (Array.isArray(msg.errors) ? msg.errors.join('; ') : '') || 'Agent SDK error');
         } else if (!emittedAnyText && typeof msg.result === 'string' && msg.result.trim()) {
@@ -1256,5 +1276,5 @@ export async function runClaudeSdkTurn({
   if (lastResultError && !emittedAnyText) {
     throw new Error(lastResultError);
   }
-  return { allSavedBlocks, finalStop, sessionId: capturedSessionId, sawNativeGoal, nativeGoalIterations };
+  return { allSavedBlocks, finalStop, sessionId: capturedSessionId, sawNativeGoal, nativeGoalIterations, usage: turnUsage };
 }

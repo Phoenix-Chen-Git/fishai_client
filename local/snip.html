@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Fish AI Screen Capture</title>
+<style>
+  *{box-sizing:border-box;user-select:none}
+  html,body{margin:0;padding:0;width:100vw;height:100vh;overflow:hidden;background:#000;cursor:crosshair;font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+  canvas{position:fixed;inset:0;width:100vw;height:100vh;display:block}
+  #hint{position:fixed;top:18px;left:50%;transform:translateX(-50%);padding:7px 14px;border-radius:999px;background:rgba(15,23,42,.82);color:#fff;font-size:12.5px;letter-spacing:.01em;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.35);backdrop-filter:blur(8px)}
+  #dim{position:fixed;display:none;padding:3px 8px;border-radius:6px;background:rgba(37,99,235,.92);color:#fff;font:600 11.5px/1.2 ui-monospace,Menlo,Consolas,monospace;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="hint">拖拽框选要提问的屏幕区域 · Esc 取消 / Drag to capture · Esc to cancel</div>
+<div id="dim"></div>
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const dimEl = document.getElementById('dim');
+let img = null;
+let dragging = false;
+let x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+
+async function finish(payload) {
+  try {
+    await fetch('/_local/api/quick/snip-complete', {
+      method: 'POST',
+      headers: { 'x-local-app': '1', 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch {}
+}
+
+function draw() {
+  const w = window.innerWidth, h = window.innerHeight;
+  const dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (img) ctx.drawImage(img, 0, 0, w, h);
+  ctx.fillStyle = 'rgba(0,0,0,0.42)';
+  ctx.fillRect(0, 0, w, h);
+  if (dragging) {
+    const rx = Math.min(x0, x1), ry = Math.min(y0, y1);
+    const rw = Math.abs(x1 - x0), rh = Math.abs(y1 - y0);
+    if (rw > 2 && rh > 2 && img) {
+      const sx = (rx / w) * img.naturalWidth;
+      const sy = (ry / h) * img.naturalHeight;
+      const sw = (rw / w) * img.naturalWidth;
+      const sh = (rh / h) * img.naturalHeight;
+      ctx.drawImage(img, sx, sy, sw, sh, rx, ry, rw, rh);
+      ctx.strokeStyle = '#3b82f6';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
+      dimEl.style.display = 'block';
+      dimEl.textContent = `${Math.round(rw)} × ${Math.round(rh)}`;
+      dimEl.style.left = `${Math.min(w - 90, Math.max(8, rx))}px`;
+      dimEl.style.top = `${Math.max(8, ry - 26)}px`;
+    }
+  } else {
+    dimEl.style.display = 'none';
+  }
+}
+
+cv.addEventListener('mousedown', (e) => {
+  if (e.button !== 0) return;
+  dragging = true;
+  x0 = x1 = e.clientX;
+  y0 = y1 = e.clientY;
+  draw();
+});
+window.addEventListener('mousemove', (e) => {
+  if (!dragging) return;
+  x1 = e.clientX;
+  y1 = e.clientY;
+  draw();
+});
+window.addEventListener('mouseup', () => {
+  if (!dragging) return;
+  dragging = false;
+  const w = window.innerWidth, h = window.innerHeight;
+  const rx = Math.min(x0, x1), ry = Math.min(y0, y1);
+  const rw = Math.abs(x1 - x0), rh = Math.abs(y1 - y0);
+  if (rw < 8 || rh < 8 || !img) {
+    finish({ canceled: true });
+    return;
+  }
+  const sx = Math.max(0, Math.round((rx / w) * img.naturalWidth));
+  const sy = Math.max(0, Math.round((ry / h) * img.naturalHeight));
+  const sw = Math.min(img.naturalWidth - sx, Math.max(1, Math.round((rw / w) * img.naturalWidth)));
+  const sh = Math.min(img.naturalHeight - sy, Math.max(1, Math.round((rh / h) * img.naturalHeight)));
+  const out = document.createElement('canvas');
+  out.width = sw;
+  out.height = sh;
+  out.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+  finish({ dataUrl: out.toDataURL('image/png') });
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') finish({ canceled: true });
+});
+
+fetch('/_local/api/quick/snip-source')
+  .then((r) => r.json())
+  .then((d) => {
+    const im = new Image();
+    im.onload = () => { img = im; draw(); };
+    im.onerror = () => finish({ canceled: true });
+    im.src = d.dataUrl;
+  })
+  .catch(() => finish({ canceled: true }));
+</script>
+</body>
+</html>
