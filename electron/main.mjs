@@ -271,6 +271,8 @@ async function pickNativeFolder({ defaultPath = '' } = {}) {
 }
 
 function quitAndInstallUpdate(installerPath) {
+  // Microsoft Store Policy 10.2.2: Store-packaged builds must receive updates through Microsoft Store only.
+  if (process.windowsStore) return;
   if (!installerPath || !fs.existsSync(installerPath)) return;
   if (!app.isPackaged) {
     shell.showItemInFolder(installerPath);

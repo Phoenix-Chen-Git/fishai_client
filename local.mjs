@@ -2077,6 +2077,20 @@ async function installDownloadedUpdate() {
 }
 
 async function handleAppUpdate(req, res, p, m, url) {
+  if (process.windowsStore && p.startsWith('/app/update')) {
+    if (p === '/app/update' && m === 'GET') {
+      return json(res, 200, {
+        ...publicUpdateState(),
+        currentVersion: APP_VERSION,
+        latestVersion: APP_VERSION,
+        hasUpdate: false,
+        managedByStore: true,
+        state: 'up_to_date',
+        error: '',
+      });
+    }
+    return err(res, 400, 'Updates are managed by Microsoft Store');
+  }
   if (p === '/app/update' && m === 'GET') {
     const refresh = url?.searchParams?.get('refresh') === '1';
     const check = url?.searchParams?.get('check') === '1' || refresh;

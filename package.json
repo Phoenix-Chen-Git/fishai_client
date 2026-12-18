@@ -12,6 +12,7 @@
     "desktop": "electron .",
     "build:mac": "electron-builder --mac --publish never",
     "build:win": "electron-builder --win --publish never",
+    "build:win:store": "electron-builder --win appx --x64 --publish never",
     "set-key": "node tools/set-key.mjs",
     "probe": "node tools/probe.mjs",
     "test:matrix": "node scripts/test-modes-matrix.mjs",
@@ -62,6 +63,26 @@
       "target": [
         "nsis"
       ]
+    },
+    "appx": {
+      "applicationId": "FishAI",
+      "identityName": "handsomefish.FishAI",
+      "publisher": "CN=6178EF74-73B0-43E0-A46D-6A99B92B1520",
+      "publisherDisplayName": "handsome fish",
+      "displayName": "Fish AI",
+      "backgroundColor": "#2563eb",
+      "showNameOnTiles": true,
+      "minVersion": "10.0.17763.0",
+      "maxVersionTested": "10.0.22621.0",
+      "languages": [
+        "zh-CN",
+        "en-US"
+      ],
+      "capabilities": [
+        "runFullTrust",
+        "internetClient"
+      ],
+      "artifactName": "Fish-AI-${version}-${arch}-Store.${ext}"
     }
   },
   "devDependencies": {

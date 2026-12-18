@@ -1,0 +1,176 @@
+name: Build Windows Microsoft Store Package
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build-ms-store:
+    name: Build Windows Store AppX (x64)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify native Windows x64 dependencies & Store assets
+        shell: pwsh
+        run: |
+          $sdkBin = "node_modules/@anthropic-ai/claude-agent-sdk-win32-x64"
+          if (-not (Test-Path $sdkBin)) {
+            Write-Error "Missing expected Windows x64 SDK binary package: $sdkBin"
+            exit 1
+          }
+          $requiredAssets = @(
+            "build/appx/StoreLogo.png",
+            "build/appx/Square44x44Logo.png",
+            "build/appx/Square150x150Logo.png",
+            "build/appx/Wide310x150Logo.png",
+            "build/appx/SmallTile.png",
+            "build/appx/LargeTile.png"
+          )
+          foreach ($a in $requiredAssets) {
+            if (-not (Test-Path $a)) {
+              Write-Error "Missing required Store icon asset: $a"
+              exit 1
+            }
+          }
+          Write-Host "Verified $sdkBin and all Store icon assets."
+
+      - name: Build Microsoft Store Release package (unsigned AppX x64)
+        run: npm run build:win:store
+        env:
+          # Microsoft Store re-signs uploaded AppX/MSIX packages during Partner Center ingestion.
+          # Do not sign with a local certificate or embed credentials in the repository.
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Verify AppX manifest, identity, version, assets & checksum
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $pkgJson = Get-Content package.json -Raw | ConvertFrom-Json
+          $expectedVersion = "$($pkgJson.version).0"
+
+          $appx = Get-ChildItem -Path dist -Filter "*.appx" | Select-Object -First 1
+          if (-not $appx) {
+            Write-Error "No .appx package found in dist/"
+            exit 1
+          }
+
+          $verifyDir = Join-Path "dist" "ms-store-verification"
+          New-Item -ItemType Directory -Force -Path $verifyDir | Out-Null
+          $manifestOut = Join-Path $verifyDir "AppxManifest.xml"
+
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($appx.FullName)
+          try {
+            $entry = $zip.GetEntry("AppxManifest.xml")
+            if (-not $entry) {
+              Write-Error "AppxManifest.xml missing inside $($appx.Name)"
+              exit 1
+            }
+            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $manifestOut, $true)
+
+            $entries = $zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' }
+            foreach ($req in @(
+              "assets/StoreLogo.png",
+              "assets/Square44x44Logo.png",
+              "assets/Square150x150Logo.png",
+              "assets/Wide310x150Logo.png",
+              "assets/SmallTile.png",
+              "assets/LargeTile.png",
+              "app/Fish AI.exe"
+            )) {
+              if ($entries -notcontains $req) {
+                Write-Error "Expected file missing inside AppX: $req"
+                exit 1
+              }
+            }
+            $hasUnpackedSdk = $entries | Where-Object { $_ -like "app/resources/app.asar.unpacked/node_modules/@anthropic-ai/*" } | Select-Object -First 1
+            if (-not $hasUnpackedSdk) {
+              Write-Error "Unpacked @anthropic-ai SDK files missing inside AppX"
+              exit 1
+            }
+            $hasSignature = $entries -contains "AppxSignature.p7x"
+          } finally {
+            $zip.Dispose()
+          }
+
+          [xml]$xml = Get-Content $manifestOut -Raw
+          $ns = New-Object System.Xml.XmlNamespaceManager($xml.NameTable)
+          $ns.AddNamespace("m", "http://schemas.microsoft.com/appx/manifest/foundation/windows10")
+          $ns.AddNamespace("rescap", "http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities")
+
+          $idNode = $xml.SelectSingleNode("/m:Package/m:Identity", $ns)
+          $pubDisp = $xml.SelectSingleNode("/m:Package/m:Properties/m:PublisherDisplayName", $ns).InnerText
+          $dispName = $xml.SelectSingleNode("/m:Package/m:Properties/m:DisplayName", $ns).InnerText
+          $fullTrust = $xml.SelectSingleNode("/m:Package/m:Capabilities/rescap:Capability[@Name='runFullTrust']", $ns)
+
+          $checks = @(
+            @{ Name = "Identity/Name"; Actual = $idNode.Name; Expected = "handsomefish.FishAI" },
+            @{ Name = "Identity/Publisher"; Actual = $idNode.Publisher; Expected = "CN=6178EF74-73B0-43E0-A46D-6A99B92B1520" },
+            @{ Name = "Identity/ProcessorArchitecture"; Actual = $idNode.ProcessorArchitecture; Expected = "x64" },
+            @{ Name = "Identity/Version"; Actual = $idNode.Version; Expected = $expectedVersion },
+            @{ Name = "Properties/PublisherDisplayName"; Actual = $pubDisp; Expected = "handsome fish" },
+            @{ Name = "Properties/DisplayName"; Actual = $dispName; Expected = "Fish AI" }
+          )
+
+          foreach ($c in $checks) {
+            Write-Host "$($c.Name): $($c.Actual)"
+            if ($c.Actual -ne $c.Expected) {
+              Write-Error "Mismatch for $($c.Name): expected '$($c.Expected)', got '$($c.Actual)'"
+              exit 1
+            }
+          }
+          if (-not $fullTrust) {
+            Write-Error "Missing required rescap:runFullTrust capability in AppxManifest.xml"
+            exit 1
+          }
+          if ($idNode.Version -notmatch '^\d+\.\d+\.\d+\.0$') {
+            Write-Error "Store version must be 4-part ending in .0, got: $($idNode.Version)"
+            exit 1
+          }
+
+          $hash = (Get-FileHash -Algorithm SHA256 -Path $appx.FullName).Hash.ToLowerInvariant()
+          $sizeMb = [Math]::Round($appx.Length / 1MB, 2)
+          "$hash  $($appx.Name)" | Out-File -Encoding utf8NoBOM (Join-Path $verifyDir "SHA256SUMS.txt")
+
+          $summary = @(
+            "### Microsoft Store Windows Package Verified",
+            "- **Package**: ``$($appx.Name)`` ($sizeMb MB)",
+            "- **SHA-256**: ``$hash``",
+            "- **Identity/Name**: ``$($idNode.Name)``",
+            "- **Identity/Publisher**: ``$($idNode.Publisher)``",
+            "- **PublisherDisplayName**: ``$pubDisp``",
+            "- **DisplayName**: ``$dispName``",
+            "- **Architecture**: ``$($idNode.ProcessorArchitecture)``",
+            "- **Version**: ``$($idNode.Version)``",
+            "- **Signed locally**: ``$hasSignature`` (unsigned for Partner Center Store ingestion)",
+            "- **runFullTrust**: ``true``"
+          )
+          $summary -join "`n" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+          Write-Host "All Microsoft Store AppX verification checks PASSED."
+
+      - name: Upload Microsoft Store package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fish-AI-Windows-MS-Store-x64
+          path: |
+            dist/*.appx
+            dist/ms-store-verification/AppxManifest.xml
+            dist/ms-store-verification/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
