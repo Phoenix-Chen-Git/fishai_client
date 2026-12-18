@@ -84,7 +84,8 @@ jobs:
             }
             [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $manifestOut, $true)
 
-            $entries = $zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' }
+            # AppX/MSIX follows OPC zip conventions where spaces in entry names are percent-encoded (e.g. Fish%20AI.exe)
+            $entries = $zip.Entries | ForEach-Object { ([Uri]::UnescapeDataString($_.FullName)) -replace '\\', '/' }
             foreach ($req in @(
               "assets/StoreLogo.png",
               "assets/Square44x44Logo.png",
