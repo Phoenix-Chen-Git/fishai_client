@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fish AI Overlay</title>
+<style>
+  * { box-sizing: border-box; pointer-events: none; user-select: none }
+  html, body {
+    margin: 0; width: 100vw; height: 100vh; overflow: hidden; background: transparent;
+    font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  #guides, #notes, #effects, #cursor { position: fixed; inset: 0 }
+  #guides {
+    width: 100%; height: 100%; fill: none; stroke: var(--blue); stroke-width: 2.5;
+    stroke-linecap: round; stroke-linejoin: round;
+  }
+  #marks > * {
+    filter: drop-shadow(0 0 1px white) drop-shadow(0 1px 2px color-mix(in srgb, currentColor 25%, #0f172a45));
+  }
+  #trajectory, .chevrons {
+    filter: drop-shadow(0 0 1px white) drop-shadow(0 1px 4px #2563eb80);
+  }
+  #trajectory { stroke-dasharray: 5 7 }
+  #cursor { display: none; --accent: var(--blue) }
+  #cursor.visible { display: block }
+  #cursor[data-state="thinking"] { --accent: #8957ed }
+  #cursor[data-state="done"] { --accent: #059669 }
+  #cursor[data-state="error"] { --accent: #e34663 }
+  #pointer, #fish, .pill, .answer, .ring, .chevrons { position: absolute; left: 0; top: 0 }
+  #pointer {
+    overflow: visible; fill: var(--blue); stroke: white; stroke-width: 1.6; stroke-linejoin: round;
+    filter: drop-shadow(0 1px 2px #0c276e70);
+  }
+  #fish {
+    left: -19px; top: -19px; width: 38px; height: 38px;
+    filter: drop-shadow(0 2px 3px #16346e52);
+  }
+  #sprite { width: 100%; height: 100%; overflow: hidden }
+  #sprite svg, .answer svg { display: block; width: 100%; height: auto; fill: var(--blue) }
+  #sprite path { stroke: white; stroke-width: 5px; paint-order: stroke fill; stroke-linejoin: round }
+  .lc-xmas-hat { display: none }
+  .pill, .answer {
+    width: max-content; color: #132654; border: 1px solid #fff;
+    background: #f9fbfffa; box-shadow: 0 2px 6px #0c23561f, 0 7px 22px #16387326, 0 0 0 1px #2c58ac24;
+  }
+  .pill {
+    max-width: min(290px, 100vw - 16px); padding: 4px 10px; border-radius: 20px;
+    font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  #badge::before {
+    content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+    margin-right: 7px; vertical-align: 1px; background: var(--accent);
+  }
+  .note { color: white; background: var(--blue); border-color: #ffffff80 }
+  .ink-text {
+    position: absolute; left: 0; top: 0; width: max-content; max-width: calc(100vw - 16px);
+    white-space: pre-wrap; overflow-wrap: anywhere;
+    font: 700 22px/1.35 "Bradley Hand", "Segoe Print", "Kaiti SC", KaiTi, system-ui, sans-serif;
+    -webkit-text-stroke: 3px white; paint-order: stroke fill;
+    text-shadow: 0 0 2px white, 0 2px 4px #0f172a85;
+  }
+  .answer {
+    max-width: min(380px, 100vw - 16px); max-height: calc(100vh - 16px); overflow: hidden;
+    padding: 12px 16px 15px; border-radius: 16px; overflow-wrap: anywhere; white-space: pre-wrap;
+    font-size: 14px; line-height: 1.55;
+  }
+  .answer header {
+    display: flex; align-items: center; gap: 6px; color: var(--blue); font-size: 12px;
+    font-weight: 650; margin-bottom: 6px;
+  }
+  .answer header svg { width: 25px; flex: none; margin: -3px 0 -3px -3px }
+  .ring {
+    width: 58px; height: 58px; margin: -29px; border: 2px solid var(--ring);
+    border-radius: 50%; box-shadow: inset 0 0 0 1px #fff, 0 0 8px var(--glow);
+    background: radial-gradient(transparent 52%, var(--glow));
+  }
+  .chevrons { margin: -14px; fill: none; stroke: var(--blue); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round }
+</style>
+</head>
+<body>
+<svg id="guides">
+  <g id="marks"></g>
+  <g id="trajectory"></g>
+</svg>
+<div id="notes"></div>
+<div id="effects"></div>
+<div id="cursor">
+  <div id="fish"><div id="sprite"></div></div>
+  <svg id="pointer" width="21" height="25" viewBox="0 0 21 25">
+    <path d="M0 0 L2.8 20 L7.3 15.5 L11.6 24 L15.7 21.8 L11.3 13.6 L18.6 12.8 Z"/>
+  </svg>
+  <div id="badge" class="pill" hidden></div>
+</div>
+<script type="module">
+import { animations, STATIC_FISH_SVG, FISH_BLUE } from './fish-sprite.js';
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const displayId = params.get('displayId');
+let ox = Number(params.get('ox')) || 0;
+let oy = Number(params.get('oy')) || 0;
+let width = Number(params.get('w')) || innerWidth;
+let height = Number(params.get('h')) || innerHeight;
+const drawingOrigins = new WeakMap();
+window.__setOverlayBounds = (x, y, w, h) => {
+  const previous = { x: ox, y: oy };
+  if (Number.isFinite(x)) ox = x;
+  if (Number.isFinite(y)) oy = y;
+  if (Number.isFinite(w) && w > 0) width = w;
+  if (Number.isFinite(h) && h > 0) height = h;
+
+  // Keep existing marks pinned to desktop coordinates without replacing animated transforms.
+  if (ox !== previous.x || oy !== previous.y) {
+    for (const layer of [$('marks'), $('notes'), trajectory, effects]) {
+      for (const node of layer.children) {
+        const origin = drawingOrigins.get(node) || previous;
+        drawingOrigins.set(node, origin);
+        node.style.translate = `${origin.x - ox}px ${origin.y - oy}px`;
+      }
+    }
+  }
+  if (position) paint({ x: position.x + (previous.x - ox), y: position.y + (previous.y - oy) }, heading);
+};
+const local = (gx, gy) => ({ x: gx - ox, y: gy - oy });
+const inside = (p) => p && p.x >= 0 && p.x < width && p.y >= 0 && p.y < height;
+const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+const translate = (x, y) => `translate(${x}px, ${y}px)`;
+const cursor = $('cursor');
+const fish = $('fish');
+const sprite = $('sprite');
+const badge = $('badge');
+const trajectory = $('trajectory');
+const effects = $('effects');
+document.documentElement.style.setProperty('--blue', FISH_BLUE);
+sprite.innerHTML = STATIC_FISH_SVG;
+
+let english = false;
+try { english = localStorage.getItem('__lc_lang') === 'en'; } catch {}
+document.documentElement.lang = english ? 'en' : 'zh-CN';
+window.addEventListener('storage', event => {
+  if (event.key !== '__lc_lang') return;
+  english = event.newValue === 'en';
+  document.documentElement.lang = english ? 'en' : 'zh-CN';
+});
+const states = {
+  idle: animations.waiting,
+  thinking: animations.thinking,
+  working: animations.writing,
+  done: animations.shimmer,
+  error: animations.tickle,
+};
+
+function svg(tag, attributes) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  return node;
+}
+
+const palette = {
+  blue: FISH_BLUE, pink: '#f472b6', red: '#ef4444', orange: '#f97316', yellow: '#facc15',
+  green: '#22c55e', teal: '#14b8a6', cyan: '#06b6d4', purple: '#a855f7', magenta: '#ec4899',
+  brown: '#92400e', white: '#ffffff', black: '#1e293b', gray: '#64748b',
+};
+
+function resolveColor(c) {
+  const color = typeof c === 'string' ? c.trim().toLowerCase() : '';
+  if (/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/.test(color)) return color;
+  return Object.hasOwn(palette, color) ? palette[color] : FISH_BLUE;
+}
+
+// Uniform Catmull-Rom splines. Repeat open endpoints or wrap the neighbors
+// across a closed seam so the incoming and outgoing tangents agree.
+function smoothSvgPath(pts, closed = false) {
+  const n = pts.length;
+  if (n < 2) return '';
+  let d = `M ${pts[0].x} ${pts[0].y}`;
+  if (n === 2) return `${d} L ${pts[1].x} ${pts[1].y}`;
+  const point = i => pts[closed ? (i + n) % n : clamp(i, 0, n - 1)];
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const a = point(i - 1), b = point(i), c = point(i + 1), next = point(i + 2);
+    d += ` C ${b.x + (c.x - a.x) / 6} ${b.y + (c.y - a.y) / 6}` +
+      ` ${c.x - (next.x - b.x) / 6} ${c.y - (next.y - b.y) / 6} ${c.x} ${c.y}`;
+  }
+  return closed ? d + ' Z' : d;
+}
+
+let position = null;
+let heading = -Math.PI / 4;
+let state = 'idle';
+let flightFrame = 0;
+let swimAnimation;
+let lungeAnimation;
+
+// The strips are vertical stacks of 100 × 100 frames. Play whole cycles, then
+// leave a static SVG with no animation, timer or frame callback running.
+function swim(strip, duration = 0) {
+  swimAnimation?.cancel();
+  sprite.innerHTML = strip.svg;
+  const frames = sprite.firstElementChild;
+  const cycle = strip.frameCount * strip.speed;
+  swimAnimation = frames.animate(
+    [{ transform: 'translateY(0)' }, { transform: 'translateY(-100%)' }],
+    { duration: cycle, iterations: Math.max(1, Math.ceil(duration / cycle)), easing: `steps(${strip.frameCount})` },
+  );
+  swimAnimation.onfinish = () => {
+    if (frames.isConnected) sprite.innerHTML = STATIC_FISH_SVG;
+  };
+}
+
+function setBadge(label) {
+  cursor.dataset.state = state;
+  badge.textContent = typeof label === 'string' ? label.trim() : '';
+  badge.hidden = !badge.textContent;
+}
+
+function paint(p, angle) {
+  position = p;
+  heading = angle;
+  cursor.classList.toggle('visible', inside(p));
+  if (!inside(p)) return;
+  $('pointer').style.transform = translate(p.x, p.y);
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  // Leave extra room for the pointer's stem when swimming northwest.
+  const trail = 27 + (dx < 0 && dy < 0 ? 30 * dx * dy : 0);
+  const fx = clamp(p.x - dx * trail, 17, width - 17);
+  const fy = clamp(p.y - dy * trail, 17, height - 17);
+  fish.style.transform = `${translate(fx, fy)} rotate(${angle}rad) scaleY(${dx < 0 ? -1 : 1})`;
+  if (!badge.hidden) {
+    const x = clamp(p.x + 9, 8, width - badge.offsetWidth - 8);
+    const y = Math.max(p.y + 29, fy + 17);
+    badge.style.transform = translate(x, y + 36 < height ? y : Math.max(8, Math.min(p.y, fy) - 48));
+  }
+}
+
+function stopFlight() {
+  cancelAnimationFrame(flightFrame);
+  flightFrame = 0;
+  trajectory.replaceChildren();
+  lungeAnimation?.cancel();
+}
+
+function hideCursor() {
+  stopFlight();
+  cursor.classList.remove('visible');
+  position = null;
+  state = 'idle';
+  setBadge();
+  swimAnimation?.cancel();
+}
+
+function fly(from, to, duration, drag, onArrival) {
+  stopFlight();
+  const dx = to.x - from.x, dy = to.y - from.y;
+  const distance = Math.hypot(dx, dy);
+  swim(state === 'idle' ? animations.writing : states[state], distance ? duration : 0);
+  if (!distance || duration === 0) {
+    paint(to, distance ? Math.atan2(dy, dx) : heading);
+    onArrival?.();
+    return;
+  }
+  // Offset both interior control points along the normal for a gentle cubic
+  // Bézier arc. Drags follow their exact straight, dashed path.
+  const bend = Math.min(44 / distance, 0.13);
+  // Keep both control points inside this display even along a screen edge.
+  const bx = drag ? 0 : clamp(dy * bend, -Math.min(from.x, to.x), width - Math.max(from.x, to.x));
+  const by = drag ? 0 : clamp(-dx * bend, -Math.min(from.y, to.y), height - Math.max(from.y, to.y));
+  if (drag) {
+    trajectory.append(svg('line', { x1: from.x, y1: from.y, x2: to.x, y2: to.y }));
+  }
+  const start = performance.now(), startOx = ox, startOy = oy;
+  function frame(now) {
+    const t = clamp((now - start) / duration, 0, 1);
+    // Fade during the last third of the drag, then remove the line on arrival.
+    if (drag) trajectory.style.opacity = Math.min(1, 3 * (1 - t));
+    const u = t * t * (3 - 2 * t);
+    const arc = 3 * u * (1 - u);
+    const slope = 3 * (1 - 2 * u);
+    const angle = Math.atan2(dy + by * slope, dx + bx * slope);
+    const p = t === 1 ? to : { x: from.x + dx * u + bx * arc, y: from.y + dy * u + by * arc };
+    paint({ x: p.x + (startOx - ox), y: p.y + (startOy - oy) }, angle);
+    if (t < 1) {
+      flightFrame = requestAnimationFrame(frame);
+    } else {
+      flightFrame = 0;
+      trajectory.replaceChildren();
+      onArrival?.();
+    }
+  }
+  frame(start);
+}
+
+function click(p, { button, count }) {
+  const right = button === 'right' || button === 2;
+  for (let i = 0; i < (count >= 2 ? 2 : 1); i++) {
+    const ring = document.createElement('div');
+    ring.className = 'ring';
+    ring.style.left = p.x + 'px';
+    ring.style.top = p.y + 'px';
+    ring.style.setProperty('--ring', right ? '#9333ea' : i ? '#06b6d4' : FISH_BLUE);
+    ring.style.setProperty('--glow', right ? '#c084fc99' : '#22d3ee99');
+    effects.append(ring);
+    ring.animate([
+      { transform: 'scale(.14)', opacity: 1 },
+      { transform: 'scale(1)', opacity: 0 },
+    ], { duration: 480, delay: i * 115, fill: 'both', easing: 'ease-out' }).onfinish = () => ring.remove();
+  }
+  lungeAnimation = sprite.animate([
+    { transform: 'none' }, { transform: 'translateX(7px) scale(1.08, .94)', offset: .36 }, { transform: 'none' },
+  ], { duration: 240, easing: 'ease-out' });
+}
+
+function scroll(p, { dx = 0, dy = 0 }) {
+  if (!dx && !dy) return;
+  const angle = Math.atan2(dy, dx);
+  const arrows = svg('svg', { class: 'chevrons', width: 28, height: 28, viewBox: '0 0 28 28' });
+  arrows.append(svg('path', { d: 'M5 7 L12 14 L5 21 M15 7 L22 14 L15 21' }));
+  effects.append(arrows);
+  const base = `${translate(p.x, p.y)} rotate(${angle}rad)`;
+  arrows.animate([
+    { transform: base + ' translateX(15px)', opacity: 0 },
+    { transform: base + ' translateX(27px)', opacity: 1, offset: .25 },
+    { transform: base + ' translateX(55px)', opacity: 0 },
+  ], { duration: 520, fill: 'both', easing: 'ease-out' }).onfinish = () => arrows.remove();
+}
+
+// Each display receives the same global coordinates. Clip spanning geometry
+// in SVG and place text on the display containing its anchor only.
+const drawings = new Map();
+
+function followInk(path, ink, len, duration) {
+  stopFlight();
+  setBadge();
+  swim(animations.writing, duration);
+  const startOx = ox, startOy = oy;
+  let previous = path.getPointAtLength(0);
+  const ahead = path.getPointAtLength(Math.min(1, len));
+  paint(previous, Math.atan2(ahead.y - previous.y, ahead.x - previous.x));
+  function frame() {
+    flightFrame = 0;
+    if (!path.isConnected) return;
+    // Read the animation's eased progress so the tip never outruns the ink.
+    const t = ink.effect.getComputedTiming().progress ?? 1;
+    const p = path.getPointAtLength(t * len);
+    const dx = p.x - previous.x, dy = p.y - previous.y;
+    paint({ x: p.x + (startOx - ox), y: p.y + (startOy - oy) }, dx || dy ? Math.atan2(dy, dx) : heading);
+    previous = p;
+    if (t < 1) flightFrame = requestAnimationFrame(frame);
+  }
+  flightFrame = requestAnimationFrame(frame);
+}
+
+function animateInk(shape, event, freehand) {
+  const len = shape.getTotalLength();
+  if (!Number.isFinite(len) || len <= 0) return;
+  const duration = clamp(Number(event.durationMs) || len * 0.55, 140, 750);
+  const dash = len + 'px';
+  shape.style.strokeDasharray = shape.style.strokeDashoffset = dash;
+  const ink = shape.animate([{ strokeDashoffset: dash }, { strokeDashoffset: '0px' }], {
+    duration, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both',
+  });
+  ink.onfinish = () => {
+    shape.style.strokeDasharray = shape.style.strokeDashoffset = '';
+    ink.cancel();
+  };
+  if (event.op === 'fill') {
+    shape.animate([{ fillOpacity: 0 }, { fillOpacity: 0.34 }], {
+      delay: duration * 0.3, duration: duration * 0.7, easing: 'ease-out', fill: 'backwards',
+    });
+  }
+  if (freehand) followInk(shape, ink, len, duration);
+}
+
+function noteAt(p, event) {
+  const note = document.createElement('div');
+  if (event.op === 'text') {
+    note.className = 'ink-text';
+    note.textContent = event.text || event.label;
+    note.style.color = resolveColor(event.color);
+    if (Number.isFinite(event.size) && event.size > 0) note.style.fontSize = event.size + 'px';
+  } else if (event.op === 'answer') {
+    note.className = 'answer';
+    const header = document.createElement('header');
+    header.innerHTML = STATIC_FISH_SVG;
+    header.append(english ? 'Handsome Fish' : '帅鱼');
+    note.append(header, document.createTextNode(event.text || ''));
+  } else {
+    note.className = 'pill note';
+    note.textContent = event.label || event.text;
+  }
+  $('notes').append(note);
+  const w = note.offsetWidth, h = note.offsetHeight;
+  let { x, y } = p;
+  if (event.op !== 'text') {
+    x = p.x + 24 + w <= width - 8 ? p.x + 24 : p.x - w - 24;
+    // Prefer the opposite side from the cursor's status pill.
+    y = p.y - h - 20 >= 8 ? p.y - h - 20 : p.y + 28;
+  }
+  note.style.transform = translate(clamp(x, 8, width - w - 8), clamp(y, 8, height - h - 8));
+  return note;
+}
+
+function draw(event) {
+  const { id, op, x, y, x1, y1, x2, y2, w, h, r } = event;
+  if (id != null) {
+    drawings.get(id)?.forEach((node) => node.remove());
+    drawings.delete(id);
+  }
+  let anchor = local(x ?? x1, y ?? y1);
+  const freehand = ['pen', 'stroke', 'draw', 'fill'].includes(op);
+  let pts;
+  if (freehand) {
+    if (!Array.isArray(event.points) || !event.points.every(p => Number.isFinite(p?.x) && Number.isFinite(p?.y))) return;
+    pts = event.points.map(p => local(p.x, p.y));
+    // A supplied closing point would otherwise add a loop at the seam.
+    if (op === 'fill' && pts.length && pts[0].x === pts.at(-1).x && pts[0].y === pts.at(-1).y) pts.pop();
+    if (pts.length < (op === 'fill' ? 3 : 2)) return;
+    const pad = 128;
+    if (!pts.some(p => p.x >= -pad && p.x <= width + pad && p.y >= -pad && p.y <= height + pad)) return;
+    anchor = pts[Math.floor(pts.length / 2)];
+  } else if (op === 'answer' && !Number.isFinite(anchor.x + anchor.y)) {
+    const fallback = event.displayId != null || (!position && inside(local(0, 0)));
+    anchor = inside(position) ? position : fallback ? { x: width / 2, y: height / 2 } : null;
+  }
+  if (!anchor || !Number.isFinite(anchor.x + anchor.y)) return;
+  const end = local(x2, y2);
+  const color = resolveColor(event.color);
+  const strokeWidth = Number.isFinite(event.width) && event.width > 0 ? event.width : freehand ? 3.5 : 2.5;
+  let shape;
+  switch (op) {
+    case 'pen':
+    case 'stroke':
+    case 'draw':
+    case 'fill':
+      shape = svg('path', {
+        d: smoothSvgPath(pts, op === 'fill'), stroke: color, fill: op === 'fill' ? color : 'none',
+        'fill-opacity': op === 'fill' ? 0.34 : 0, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
+      });
+      break;
+    case 'point':
+    case 'circle': {
+      const radius = Math.max(1, r ?? (op === 'point' ? 6 : 28));
+      if (!Number.isFinite(radius)) return;
+      shape = svg('circle', {
+        cx: anchor.x, cy: anchor.y, r: radius,
+        fill: color, 'fill-opacity': op === 'point' ? 1 : 0.05, stroke: op === 'point' ? 'white' : color,
+      });
+      break;
+    }
+    case 'arrow': {
+      if (!Number.isFinite(end.x + end.y)) return;
+      // Draw the wings last in the same stroke, so no detached marker flashes ahead.
+      const dx = end.x - anchor.x, dy = end.y - anchor.y;
+      const distance = Math.hypot(dx, dy);
+      if (!distance) return;
+      const scale = Math.min(0.45, 5 * strokeWidth / distance);
+      const u = dx * scale, v = dy * scale;
+      shape = svg('path', {
+        d: `M ${anchor.x} ${anchor.y} L ${end.x} ${end.y} l ${-u + v / 2} ${-v - u / 2}` +
+          ` L ${end.x} ${end.y} l ${-u - v / 2} ${-v + u / 2}`,
+        stroke: color, fill: 'none',
+      });
+      break;
+    }
+    case 'box':
+    case 'highlight': {
+      const right = w == null ? end.x : anchor.x + Number(w);
+      const bottom = h == null ? end.y : anchor.y + Number(h);
+      if (!Number.isFinite(right + bottom)) return;
+      shape = svg('rect', {
+        x: Math.min(anchor.x, right), y: Math.min(anchor.y, bottom),
+        width: Math.abs(right - anchor.x), height: Math.abs(bottom - anchor.y), rx: 7,
+        fill: color, 'fill-opacity': op === 'highlight' ? 0.27 : 0.05, stroke: color,
+      });
+      break;
+    }
+    case 'text':
+    case 'answer': break;
+    default: return;
+  }
+  if (shape) {
+    shape.setAttribute('color', color);
+    shape.setAttribute('stroke-width', strokeWidth);
+    $('marks').append(shape);
+    if (op !== 'point') animateInk(shape, event, freehand);
+  }
+  const showNote = inside(anchor) && (op === 'answer' || event.label || event.text);
+  const note = showNote ? noteAt(anchor, event) : null;
+  if (id != null) drawings.set(id, [shape, note].filter(Boolean));
+}
+
+function handleEvent(event) {
+  if (!event || typeof event.type !== 'string') return;
+  const { type, label } = event;
+  if (event.displayId != null && String(event.displayId) !== displayId) {
+    if (type.startsWith('cursor_')) hideCursor();
+    return;
+  }
+  if (type === 'cursor_hide') return hideCursor();
+  if (type === 'clear') {
+    $('marks').replaceChildren();
+    $('notes').replaceChildren();
+    trajectory.replaceChildren();
+    effects.replaceChildren();
+    drawings.clear();
+    if (event.hideCursor !== false) hideCursor();
+    return;
+  }
+  if (type === 'draw') return draw(event);
+  if (type === 'cursor_state' || type === 'cursor_move') {
+    if (event.state === 'hidden') return hideCursor();
+    if (Object.hasOwn(states, event.state)) state = event.state;
+    if (type === 'cursor_state') {
+      if (inside(position)) {
+        setBadge(label);
+        paint(position, heading);
+        swim(states[state]);
+      }
+      return;
+    }
+  }
+
+  const drag = type === 'cursor_drag';
+  if (!drag && !['cursor_move', 'cursor_click', 'cursor_scroll'].includes(type)) return;
+  const to = drag ? local(event.x2, event.y2) : local(event.x, event.y);
+  const from = drag ? local(event.x1, event.y1) : inside(position) ? position : to;
+  if (!Number.isFinite(from.x + from.y + to.x + to.y)) return;
+  const crossesDisplay = drag && Math.max(from.x, to.x) >= 0 && Math.min(from.x, to.x) < width
+    && Math.max(from.y, to.y) >= 0 && Math.min(from.y, to.y) < height;
+  if (!inside(to) && !crossesDisplay) {
+    hideCursor();
+    position = to;
+    return;
+  }
+  setBadge(label);
+  const defaultMs = drag ? 550 : type === 'cursor_move' ? 320 : type === 'cursor_click' ? 160 : 0;
+  const duration = Number.isFinite(event.durationMs) ? Math.max(0, event.durationMs) : defaultMs;
+  fly(from, to, duration, drag, () => {
+    if (type === 'cursor_click') click(position, event);
+    if (type === 'cursor_scroll') scroll(position, event);
+  });
+}
+
+window.__onOverlayEvent = handleEvent;
+if (Array.isArray(window.__pendingOverlayEvents)) {
+  const queued = window.__pendingOverlayEvents.splice(0);
+  for (const ev of queued) handleEvent(ev);
+}
+
+let stream;
+let retry;
+const nativePush = params.get('native') === '1';
+function connect() {
+  if (nativePush) return;
+  stream = new EventSource('/_local/api/desktop/overlay-stream');
+  stream.onmessage = ({ data }) => {
+    let event;
+    try { event = JSON.parse(data); } catch { return; }
+    handleEvent(event);
+  };
+  stream.onerror = () => {
+    // Native EventSource retries interrupted streams. A terminal HTTP error
+    // closes it instead, e.g. while the local server is restarting.
+    if (stream.readyState === EventSource.CLOSED) retry = setTimeout(connect, 3000);
+  };
+}
+window.addEventListener('pagehide', () => {
+  clearTimeout(retry);
+  stream?.close();
+  hideCursor();
+});
+connect();
+</script>
+</body>
+</html>

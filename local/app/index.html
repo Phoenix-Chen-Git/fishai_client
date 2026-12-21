@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>Fish AI</title>
+  <link rel="icon" href="/_local/fish-icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/_local/app/styles.css">
+  <script src="/_local/common.js"></script>
+  <script type="module" src="/_local/app/app.js"></script>
+</head>
+<body>
+  <button id="shade" tabindex="-1" data-label="收起侧栏|Close sidebar"></button>
+  <aside id="sidebar">
+    <header class="brand">
+      <img src="/_local/fish-icon.svg" width="37" height="37" alt="">
+      <strong>Fish AI</strong><small id="version" hidden></small>
+      <button class="icon-button end" id="collapse" data-label="收起侧栏|Collapse sidebar" data-icon="panel"></button>
+    </header>
+    <nav>
+      <button id="new" class="nav-row"><i data-icon="plus"></i><span data-t="新建对话|New Chat"></span></button>
+      <a class="nav-row" href="/customize"><i data-icon="tune"></i><span data-t="自定义|Customize"></span></a>
+      <button class="nav-row" data-local-usage="1" data-page="usage"><i data-icon="usage"></i><span data-t="用量|Usage"></span><small class="end" id="balance"></small></button>
+      <button class="nav-row" data-local-quick="1" id="quick"><i data-icon="scan"></i><span data-t="截图即问|Quick Ask"></span></button>
+      <button class="nav-row" data-local-desktop-agent="1" id="desktop"><i data-icon="fish"></i><span data-t="帅鱼|Handsome Fish"></span><small class="tag amber" data-t="测试版|Beta"></small></button>
+      <a class="nav-row" data-local-visual-canvas="1" href="/canvas"><i data-icon="canvas"></i><span data-t="视觉画布|Visual Canvas"></span><small class="tag" data-t="测试版|Beta"></small></a>
+    </nav>
+    <label class="search"><i data-icon="search"></i><input id="search" type="search" data-placeholder="搜索对话|Search chats" autocomplete="off"></label>
+    <div id="recents"></div>
+    <footer>
+      <button class="nav-row" id="account" aria-haspopup="true" aria-expanded="false">
+        <span class="avatar" data-icon="user"></span><span id="profile" data-t="我的账户|My account"></span><i class="end" data-icon="more"></i>
+      </button>
+      <div class="popup" id="menu" hidden>
+        <button data-page="settings" data-testid="fish-menu-settings"><i data-icon="settings"></i><span data-t="设置|Settings"></span></button>
+        <button data-page="usage" data-testid="fish-menu-usage"><i data-icon="usage"></i><span data-t="用量|Usage"></span></button>
+        <button data-page="announcements" data-lc-announcements="1"><i data-icon="bell"></i><span data-t="公告栏|Announcements"></span></button>
+        <button id="lang" data-testid="fish-menu-lang"><i data-icon="globe"></i><span data-t="语言|Language"></span><small class="end" data-t="English|中文"></small></button>
+        <hr>
+        <button data-page="tutorial"><i data-icon="book"></i><span data-t="使用指南|User Guide"></span></button>
+        <button data-page="settings.html#contact" data-testid="fish-menu-help"><i data-icon="help"></i><span data-t="获取帮助|Get Help"></span></button>
+      </div>
+    </footer>
+  </aside>
+  <main id="stage">
+    <header id="topbar">
+      <button class="icon-button" id="expand" data-label="展开侧栏|Open sidebar" data-icon="panel"></button>
+      <span id="title"></span>
+      <div id="announcement" hidden>
+        <button id="news"><i data-icon="bell"></i><span></span></button>
+        <button id="dismiss" data-icon="close" data-label="忽略公告|Dismiss announcement"></button>
+      </div>
+      <button class="icon-button end" id="art-toggle" data-label="作品预览|Artifacts" data-icon="split" aria-expanded="false"></button>
+    </header>
+    <div id="conversation" class="empty">
+      <div id="scroll"><div id="thread"></div></div>
+      <div id="dock">
+        <section id="welcome">
+          <div class="mascot" aria-hidden="true">
+            <svg viewBox="0 0 140 94" fill="none" stroke="currentColor" stroke-linecap="round">
+              <path d="M13 40q6 0 6-7 0 7 6 7-6 0-6 7 0-7-6-7M109 24q5 0 5-6 0 6 5 6-5 0-5 6 0-6-5-6" fill="currentColor"/>
+              <circle cx="119" cy="41" r="3"/><circle cx="127" cy="33" r="1.6"/>
+              <path d="M37 82q8-4 16 0t16 0 16 0 16 0" stroke-width="2"/>
+            </svg>
+            <img src="/_local/fish-icon.svg" alt="">
+          </div>
+          <h1 data-t="今天想聊点什么？|What’s on your mind?"></h1>
+        </section>
+        <div id="__lc_subagent_strip" hidden></div>
+        <div id="__lc_approvals" aria-live="polite"></div>
+        <div class="df-pills" data-lc-pills3="1" role="group" data-label="对话模式|Conversation mode">
+          <button data-mode="chat"><i data-icon="chat"></i><span data-t="对话|Chat"></span></button>
+          <button data-mode="code"><i data-icon="work"></i><span data-t="工作|Work"></span></button>
+          <button data-mode="design"><i data-icon="design"></i><span data-t="设计|Design"></span></button>
+        </div>
+        <section id="composer">
+          <div id="workspace" class="options" hidden>
+            <i data-icon="folder"></i><span id="folder"></span>
+            <button id="browse" class="end" data-t="选择文件夹|Choose folder"></button>
+          </div>
+          <div id="__lc_composer_designbar" class="options" hidden>
+            <button class="dkind" data-dk="web" data-t="网页|Web"></button>
+            <button class="dkind" data-dk="poster" data-t="海报|Poster"></button>
+            <button class="dkind" data-dk="slides" data-t="演示文稿|Slides"></button>
+            <button class="dkind" data-dk="app" data-t="应用|App"></button>
+            <button class="dkind" data-dk="diagram" data-t="图表|Diagram"></button>
+          </div>
+          <div id="pending" class="files"></div>
+          <textarea data-testid="fish-chat-input" id="prompt" rows="2" data-label="输入消息|Message" aria-controls="commands" autocomplete="off"></textarea>
+          <div class="actions">
+            <input type="file" multiple hidden id="file">
+            <button id="attach" class="icon-button" data-icon="clip" data-label="添加文件|Attach files"></button>
+            <button id="slash" class="icon-button" data-icon="slash" data-label="快捷指令|Commands"></button>
+            <button id="model" class="end" aria-haspopup="true" aria-expanded="false"><span></span><i data-icon="down"></i></button>
+            <button id="mic" class="icon-button" data-icon="mic" data-label="语音输入|Dictate"></button>
+            <button id="send" disabled></button>
+          </div>
+        </section>
+        <p class="ai-notice" data-t="AI 生成内容可能不准确、不完整、具有误导性或已过时，请对所有事实陈述独立核实。|AI-generated output may be inaccurate, incomplete, misleading, or outdated. Independently verify all factual assertions."></p>
+      </div>
+    </div>
+  </main>
+  <aside id="art" hidden></aside>
+  <div class="popup" id="bulletin" hidden></div>
+  <div class="popup" id="models" hidden></div>
+  <div class="popup" id="commands" role="listbox" hidden></div>
+  <div id="drop" hidden><i data-icon="clip"></i><span data-t="松开即可添加文件|Drop files to attach"></span></div>
+  <dialog id="modal"></dialog>
+</body>
+</html>

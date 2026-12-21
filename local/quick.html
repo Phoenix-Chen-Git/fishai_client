@@ -1,0 +1,1095 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fish AI · 快捷浮窗</title>
+<style>
+  :root{
+    --bg:#ffffff;--bg2:#f8fafc;--fg:#18181b;--muted:#64748b;--border:rgba(15,23,42,.11);
+    --accent:#2563eb;--accent-bg:rgba(37,99,235,.1);--green:#15803d;--green-bg:rgba(22,163,74,.12);
+    --danger:#b91c1c;--shadow:0 22px 64px rgba(15,23,42,.26);
+  }
+  @media(prefers-color-scheme:dark){
+    :root{
+      --bg:#1e1f22;--bg2:#27292d;--fg:#f1f5f9;--muted:#94a3b8;--border:rgba(255,255,255,.12);
+      --accent:#60a5fa;--accent-bg:rgba(96,165,250,.16);--green:#4ade80;--green-bg:rgba(34,197,94,.16);
+      --danger:#fca5a5;--shadow:0 24px 68px rgba(0,0,0,.62);color-scheme:dark;
+    }
+  }
+  *{box-sizing:border-box}
+  [hidden]{display:none!important}
+  html,body{margin:0;padding:0;height:100%;background:transparent;color:var(--fg);font:13.5px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;overflow:hidden}
+  .shell{display:flex;flex-direction:column;height:100%;background:var(--bg);border:1px solid var(--border);border-radius:16px;overflow:hidden;box-shadow:var(--shadow)}
+  .hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-bottom:1px solid var(--border);background:var(--bg2);-webkit-app-region:drag;user-select:none;flex:none}
+  .hdr-l{display:flex;align-items:center;gap:7px;min-width:0}
+  .hdr-title{font-weight:650;font-size:13.5px;white-space:nowrap}
+  .hdr-k{font-size:11px;padding:1px 6px;border-radius:6px;background:var(--accent-bg);color:var(--accent);font-family:ui-monospace,Menlo,Consolas,monospace;white-space:nowrap}
+  .hdr-r{display:flex;align-items:center;gap:6px;-webkit-app-region:no-drag;flex:none}
+  select.msel{height:27px;max-width:170px;padding:0 8px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--fg);font:inherit;font-size:12px;outline:none;cursor:pointer}
+  select.msel:focus{border-color:var(--accent)}
+  .btn{display:inline-flex;align-items:center;gap:5px;height:27px;padding:0 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--fg);font:inherit;font-size:12px;font-weight:540;cursor:pointer;white-space:nowrap;transition:background .12s ease,border-color .12s ease}
+  .btn:hover:not(:disabled){background:var(--accent-bg);border-color:var(--accent);color:var(--accent)}
+  .btn:disabled{opacity:.5;cursor:wait}
+  .btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn.pri:hover:not(:disabled){opacity:.92;background:var(--accent);color:#fff}
+  .btn.icon{padding:0 8px;font-size:15px}
+
+  .modes{display:flex;gap:3px;margin:10px 12px 0;padding:3px;border-radius:11px;border:1px solid var(--border);background:var(--bg2);flex:none}
+  .mode{flex:1;display:flex;gap:6px;align-items:center;justify-content:center;height:29px;border:1px solid transparent;border-radius:8px;background:none;color:var(--muted);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+  .mode svg,#refreshStatus svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .mode:hover:enabled{color:var(--accent)}
+  .mode[aria-pressed="true"]{background:var(--bg);color:var(--accent);border-color:var(--border);box-shadow:0 1px 3px rgba(15,23,42,.08)}
+  .mode:disabled{cursor:default}
+  .mode:disabled[aria-pressed="false"]{opacity:.6}
+  .agent-tools,.permissions,.restore{display:flex;align-items:center;gap:6px}
+  .agent-tools{flex:none;flex-wrap:wrap;padding:9px 12px 0;font-size:12px}
+  .agent-tools .btn{padding:0 8px}
+  .permissions{margin-right:auto;gap:4px;min-width:0}
+  #permissionBadge{border-radius:7px;padding:3px 7px;font-size:11.5px;background:var(--bg2);color:var(--muted)}
+  #permissionBadge.ready{color:var(--green);background:var(--green-bg)}
+  #permissionBadge.warn{color:var(--danger);background:rgba(220,38,38,.08)}
+  #refreshStatus{padding:0 5px;border-color:transparent;color:var(--muted)}
+  .restore{gap:4px;white-space:nowrap;cursor:pointer;margin-right:3px}
+  .restore input{margin:0;accent-color:var(--accent)}
+  .btn.stop,.btn.stop:hover:enabled,.send-btn.stop{background:#c62632;color:white;border-color:#c62632}
+  .btn.stop:hover:enabled,.send-btn.stop:hover{background:#ab1723}
+  .test-ring{position:fixed;pointer-events:none;width:62px;height:62px;margin:-31px;border:2px solid var(--accent);border-radius:50%;box-shadow:0 0 9px #38bdf8,inset 0 0 10px #38bdf880}
+
+  .composer{padding:10px 12px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:8px;flex:none;background:var(--bg)}
+  .img-tray{display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-height:24vh;overflow:auto}
+  .thumb{position:relative;display:inline-flex;align-items:center;gap:6px;padding:4px 8px 4px 4px;border-radius:10px;border:1px solid var(--border);background:var(--bg2);max-width:220px}
+  .thumb img{width:42px;height:42px;object-fit:cover;border-radius:7px;display:block;flex:none;cursor:pointer}
+  .thumb .tm{font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+  .thumb .tx{border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:15px;line-height:1;padding:0 3px}
+  .thumb .tx:hover{color:#dc2626}
+  .chips{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+  .chip{height:23px;padding:0 9px;border-radius:999px;border:1px solid var(--border);background:var(--bg2);color:var(--fg);font:inherit;font-size:11.5px;cursor:pointer}
+  .chip:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-bg)}
+  .input-row{display:flex;align-items:flex-end;gap:8px}
+  textarea#prompt{flex:1;min-width:0;min-height:42px;max-height:120px;field-sizing:content;resize:none;padding:9px 11px;border-radius:11px;border:1px solid var(--border);background:var(--bg2);color:var(--fg);font:inherit;outline:none}
+  textarea#prompt:focus{border-color:var(--accent);background:var(--bg)}
+  #micBtn{flex:none;display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:50%;background:color-mix(in srgb,var(--muted) 10%,transparent);color:var(--muted);cursor:pointer;touch-action:none;user-select:none;-webkit-app-region:no-drag}
+  #micBtn:enabled:hover{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+  #micBtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  #micBtn:disabled{opacity:.5;cursor:default}
+  #micBtn.recording,#micBtn.recording:hover{background:#cc243a;color:white;animation:mic-pulse 1.4s ease-out infinite}
+  #micBtn.recording::after{content:attr(data-time);font:600 10px/1 system-ui;font-variant-numeric:tabular-nums}
+  #micBtn.recording svg,#micBtn.pending svg,#micBtn.transcribing svg{display:none}
+  #micBtn.pending,#micBtn.transcribing{opacity:1;color:var(--accent);cursor:progress}
+  #micBtn.pending::after,#micBtn.transcribing::after{content:"";width:13px;height:13px;border:2px solid;border-right-color:transparent;border-radius:50%;animation:mic-spin .8s linear infinite}
+  @keyframes mic-spin{to{transform:rotate(360deg)}}
+  @keyframes mic-pulse{from{box-shadow:0 0 0 0 #dc264664}to{box-shadow:0 0 0 5px #dc264600}}
+  @media(prefers-reduced-motion:reduce){#micBtn.recording,#micBtn.pending::after,#micBtn.transcribing::after{animation:none}}
+  .input-row #micBtn{margin-bottom:3px}
+  .send-btn{height:38px;padding:0 14px;border-radius:10px;border:0;background:var(--accent);color:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer;flex:none}
+  .send-btn:disabled{opacity:.5;cursor:not-allowed}
+  @media(prefers-color-scheme:dark){.btn.pri,.btn.pri:hover:not(:disabled),.send-btn:not(.stop){background:#2563eb;border-color:#2563eb}}
+
+  .body{flex:1;min-height:0;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+  .empty{margin:auto;text-align:center;color:var(--muted);padding:16px 8px;max-width:440px}
+  .empty h3{margin:0 0 6px;font-size:14.5px;color:var(--fg)}
+  .empty p{margin:0;font-size:12.5px;line-height:1.6}
+  .msg{display:flex;flex-direction:column;gap:4px}
+  .msg.user{align-self:flex-end;max-width:86%;background:var(--accent-bg);color:var(--fg);padding:8px 11px;border-radius:12px;font-size:13px;white-space:pre-wrap;word-break:break-word}
+  .msg.asst{background:var(--bg2);border:1px solid var(--border);padding:11px 13px;border-radius:12px;font-size:13.5px;line-height:1.6;word-break:break-word}
+  .msg.asst p{margin:0 0 8px}.msg.asst p:last-child{margin-bottom:0}
+  .msg.asst pre{margin:8px 0;padding:9px 11px;border-radius:9px;background:rgba(15,23,42,.08);overflow:auto;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace}
+  @media(prefers-color-scheme:dark){.msg.asst pre{background:rgba(0,0,0,.35)}}
+  .msg.asst code{font:12px/1.4 ui-monospace,Menlo,Consolas,monospace;background:rgba(15,23,42,.07);padding:1px 4px;border-radius:4px}
+  .msg.asst pre code{background:transparent;padding:0}
+  .msg.asst ul,.msg.asst ol{margin:4px 0 8px;padding-left:20px}
+  .msg.err{color:var(--danger);background:rgba(220,38,38,.08);border:1px solid rgba(220,38,38,.22);padding:8px 11px;border-radius:10px;font-size:12.5px}
+  .thread{display:contents}
+  #desktopThread .user strong{font-size:11px;color:var(--accent)}
+  .agent-step,.agent-progress{display:flex;align-items:baseline;gap:8px;color:var(--muted);font-size:12px}
+  .agent-step span{flex:none;font-variant-numeric:tabular-nums}
+  .agent-step code{font-size:11.5px;overflow-wrap:anywhere}
+  .agent-progress{color:var(--accent)}
+  .agent-progress::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+  .agent-result{white-space:pre-wrap;overflow-wrap:anywhere}
+  .agent-result strong{font-size:12px;color:var(--green)}
+  .agent-result.interrupted strong{color:var(--muted)}
+  .cost-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);margin-top:4px}
+  .cost-save{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:10.5px;font-weight:600;background:var(--green-bg);color:var(--green)}
+  .ftr{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-top:1px solid var(--border);background:var(--bg2);flex:none}
+  .ftr-l,.ftr-r{display:flex;align-items:center;gap:6px}
+  .status{font-size:11.5px;color:var(--muted);overflow-wrap:anywhere}
+  .ftr-l{min-width:0}
+  .ftr-r{flex-wrap:wrap;justify-content:flex-end}
+  @media(max-width:600px){
+    .hdr-k{display:none}
+    :lang(en) .mode{height:auto;min-height:29px;line-height:1.25;padding:3px}
+    select.msel{max-width:27vw}
+    .ftr-r .btn{padding:0 6px;font-size:12px}
+    .agent-tools{gap:5px}
+  }
+  @media(max-width:450px){
+    .hdr-title{overflow:hidden;text-overflow:ellipsis}
+    .mode{padding:0 3px;font-size:12px}
+    .mode svg{display:none}
+  }
+  @media(max-height:400px){
+    .hdr,.composer,.ftr,.body{padding-top:6px;padding-bottom:6px}
+    .modes{margin-top:6px}
+    .agent-tools{padding-top:6px}
+    .empty{padding:4px}
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="hdr">
+    <div class="hdr-l">
+      <svg viewBox="0 0 100 100" width="22" height="22" style="flex:none;overflow:visible" aria-hidden="true">
+        <path fill="#2563eb" fill-rule="evenodd" d="M 88.5 50.82 C 83.5 36.82, 69 27.48, 59 28.48 C 53 17.33, 44 15.33, 38 20.33 C 41 26.48, 40 31.48, 35 35.4 C 31 39.4, 28 40.4, 24 35.4 C 19 23.24, 14 18.24, 10 20.24 C 14 33.26, 17 38.85, 20 44.26 C 17 48.85, 14 55.26, 10 63.37 C 14 65.37, 19 60.37, 24 57.4 C 28 52.4, 31 53.4, 36 57.4 C 42 66.48, 45 75.28, 40 81.28 C 47 82.28, 54 75.48, 58 69.48 C 70 70.48, 83.5 63.82, 88.5 50.82 Z M 77.48 45.74 A 4.2 4.2 0 1 0 69.08 45.74 A 4.2 4.2 0 1 0 77.48 45.74 Z M 60.6 45.59 C 55.6 49.59, 55.6 55.59, 60.6 59.59 C 58.4 55.59, 58.4 49.59, 60.6 45.59 Z"/>
+        <g id="xmasHat">
+          <path d="M 56 29 C 56 14, 65 5, 76 7 C 81 8, 84 18, 83 34 C 75 29, 65 27, 56 29 Z" fill="#dc2626"/>
+          <path d="M 67 6 C 57 4, 47 8, 42 15 C 48 16, 53 19, 57 25 C 58 17, 62 11, 67 6 Z" fill="#b91c1c"/>
+          <path d="M 53 28 C 62 24, 75 27, 85 34 C 87 36, 85 40, 81 39 C 73 34, 62 31, 54 33 C 50.5 33.5, 50 29.2, 53 28 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
+          <circle cx="42" cy="15.5" r="5.3" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.3"/>
+        </g>
+      </svg>
+      <span class="hdr-title" id="t-title">Fish AI 快捷浮窗</span>
+      <span class="hdr-k" id="k-shortcut">Option+Space</span>
+    </div>
+    <div class="hdr-r">
+      <select class="msel" id="modelSel" aria-label="Model"></select>
+      <button type="button" class="btn" id="snipBtn">📸 <span id="t-snip">框选截图</span></button>
+      <button type="button" class="btn icon" id="closeBtn" title="Esc">×</button>
+    </div>
+  </div>
+
+  <div class="modes" id="modes" role="group" aria-label="模式">
+    <button type="button" class="mode" data-mode="ask" aria-pressed="true">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z"/><path d="M8 9h8M8 13h5"/></svg>
+      <span id="t-ask">快捷提问</span>
+    </button>
+    <button type="button" class="mode" data-mode="guide" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="m16.5 7.5-3 6-6 3 3-6Z"/></svg>
+      <span id="t-guide">帅鱼指导</span>
+    </button>
+    <button type="button" class="mode" data-mode="drive" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 3 16.5 9-7 1.5L12 21Z"/></svg>
+      <span id="t-drive">帅鱼操控</span>
+    </button>
+  </div>
+  <div class="agent-tools" id="desktopTools" hidden>
+    <div class="permissions">
+      <span id="permissionBadge" role="status"></span>
+      <button type="button" class="btn" id="refreshStatus" title="刷新权限状态">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 4v6h-6M4 20v-6h6M5 9a8 8 0 0 1 14.5 0M19 15a8 8 0 0 1-14.5 0"/></svg>
+      </button>
+    </div>
+    <label class="restore" id="restoreLabel" hidden><input type="checkbox" id="restoreCursor" checked><span id="t-restore">还原真鼠标</span></label>
+    <button type="button" class="btn" id="testCursorBtn">🐟 <span id="t-test">测试帅鱼光标</span></button>
+    <button type="button" class="btn" id="clearOverlayBtn">清屏</button>
+    <button type="button" class="btn stop" id="emergencyStop" hidden>⏹ 急停 (双击 Esc)</button>
+  </div>
+
+  <div class="composer">
+    <div class="img-tray" id="imgTray" hidden></div>
+    <div class="chips" id="imgChips" hidden>
+      <button type="button" class="chip" data-q="请清晰解释这张截图的核心内容。" data-en="Explain" data-q-en="Explain the main points of this screenshot clearly.">解释这张图</button>
+      <button type="button" class="chip" data-q="请完整提取这张图片中的全部文字，保持原有排版。" data-en="Extract text (OCR)" data-q-en="Extract all text from this image, preserving the original layout.">提取文字 (OCR)</button>
+      <button type="button" class="chip" data-q="请把这张图里的内容准确翻译成自然流畅的中文。" data-en="Translate to Chinese" data-q-en="Translate the content of this image into natural, accurate Chinese.">翻译成中文</button>
+      <button type="button" class="chip" data-q="请分析截图里的报错原因，并给出直接可执行的修复步骤。" data-en="Troubleshoot" data-q-en="Explain what caused the error in this screenshot and give step-by-step instructions to fix it.">排查报错</button>
+    </div>
+    <div class="input-row">
+      <textarea id="prompt" rows="1" placeholder="输入问题，或点击右上角“框选截图”/ 直接粘贴图片 (Ctrl/Cmd+V)…"></textarea>
+      <button id="micBtn" type="button" aria-label="语音输入" aria-pressed="false">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3"/>
+        </svg>
+      </button>
+      <button type="button" class="send-btn" id="sendBtn">发送</button>
+    </div>
+  </div>
+
+  <div class="body" id="chatBody">
+    <div class="thread" id="askThread">
+      <div class="empty" id="emptyState">
+        <h3 id="t-empty-h">随时随地截图即问</h3>
+        <p id="t-empty-p">在任意软件（PDF 论文、Word、微信、终端报错）按下快捷键即可呼出浮窗，支持框选截图、直接粘贴图片提问，并可一键转入主窗口继续深入对话。</p>
+      </div>
+    </div>
+    <div class="thread" id="desktopThread" role="log" hidden>
+      <div class="empty" id="desktopIntro">
+        <h3 id="desktopTitle"></h3>
+        <p id="desktopDescription"></p>
+      </div>
+      <div class="agent-progress" id="taskProgress" hidden></div>
+    </div>
+  </div>
+
+  <div class="ftr">
+    <div class="ftr-l">
+      <span class="status" id="statusTxt"></span>
+      <span class="status" id="desktopHint" role="status" hidden></span>
+    </div>
+    <div class="ftr-r">
+      <button type="button" class="btn" id="copyBtn" hidden>📋 <span id="t-copy">复制回答</span></button>
+      <button type="button" class="btn" id="resetBtn" hidden>🔄 <span id="t-reset">新提问</span></button>
+      <button type="button" class="btn pri" id="openMainBtn">💬 <span id="t-main">转入主窗口继续深聊</span></button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+let lang = 'zh';
+let convId = null;
+let lastReply = null;
+let streaming = false;
+let abortCtrl = null;
+const attachedImages = []; // [{ file_uuid, preview_url, file_name }]
+let mode = 'ask';
+let lastEscape = -Infinity;
+const drafts = { ask: '', guide: '', drive: '' };
+const desk = {
+  source: null, retry: null, statusRequest: null, health: null, revision: 0,
+  task: null, starting: null, stopping: false, saving: false, testing: false,
+};
+const t = (zh, en) => lang === 'zh' ? zh : en;
+const desktopBusy = () => Boolean(desk.task || desk.starting || desk.stopping);
+const mic = setupMic($('prompt'), t, renderControls, text => {
+  if (mode !== 'ask') return desktopError(text);
+  const error = document.createElement('div');
+  error.className = 'msg err';
+  error.setAttribute('role', 'alert');
+  error.textContent = text;
+  $('emptyState')?.remove();
+  $('askThread').append(error);
+  $('chatBody').scrollTop = $('chatBody').scrollHeight;
+});
+
+// Keep this recorder identical in the two standalone window composers.
+function setupMic(input, tr, refresh, showError) {
+  const button = $('micBtn');
+  let current = null, press = null;
+
+  function updateTime() {
+    const seconds = Math.floor((performance.now() - current.started) / 1000);
+    const time = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+    button.dataset.time = time;
+    button.title = tr('停止录音', 'Stop recording') + ' · ' + time;
+  }
+
+  function render(blocked) {
+    const state = current?.state;
+    button.className = state || '';
+    button.disabled = state === 'transcribing' || (!current && blocked);
+    button.setAttribute('aria-pressed', String(state === 'recording'));
+    button.setAttribute('aria-busy', String(state === 'pending' || state === 'transcribing'));
+    const label = state === 'pending' ? tr('等待麦克风权限，点击取消', 'Waiting for microphone access. Click to cancel')
+      : state === 'transcribing' ? tr('正在转写…', 'Transcribing…')
+      : state === 'recording' ? tr('停止录音', 'Stop recording')
+      : tr('语音输入，点击开始或停止，按住说话', 'Voice input. Click to start or stop, or hold to talk');
+    button.setAttribute('aria-label', label);
+    if (state === 'recording') updateTime();
+    else {
+      delete button.dataset.time;
+      button.title = label;
+    }
+  }
+
+  function release(session) {
+    clearInterval(session.timer);
+    session.stream?.getTracks().forEach(track => track.stop());
+    session.stream = null;
+  }
+
+  function cancel() {
+    press = null;
+    stop(true);
+  }
+
+  function stop(discard = false) {
+    const session = current;
+    if (!session) return;
+    if (discard || session.state === 'pending') {
+      current = null;
+      session.controller.abort();
+    } else if (session.state !== 'recording') return;
+    try {
+      if (session.state === 'recording') {
+        session.recorder.stop();
+        if (!discard) session.state = 'transcribing';
+      }
+    } catch {
+      current = null;
+      if (!discard) showError(tr('录音失败，请重试。', 'Recording failed. Try again.'));
+    } finally {
+      release(session);
+      refresh();
+    }
+  }
+
+  async function record() {
+    const session = current = { state: 'pending', controller: new AbortController() };
+    refresh();
+    try {
+      if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+        return showError(tr('此设备不支持录音。', 'Recording is unavailable on this device.'));
+      }
+      session.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (current !== session) return; // Permission may arrive after release or hide.
+      const mimeType = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']
+        .find(type => MediaRecorder.isTypeSupported?.(type));
+      const recorder = session.recorder = new MediaRecorder(session.stream, mimeType ? { mimeType } : undefined);
+      const chunks = [];
+      await new Promise((resolve, reject) => {
+        recorder.ondataavailable = ({ data }) => { if (data?.size) chunks.push(data); };
+        recorder.onerror = reject;
+        recorder.onstop = resolve;
+        recorder.start();
+        session.started = performance.now();
+        session.state = 'recording';
+        session.timer = setInterval(updateTime, 1000);
+        refresh();
+      });
+      if (current !== session) return;
+      if (session.state !== 'transcribing' || !chunks.length) {
+        return showError(tr('未录到声音，请重试。', 'No audio recorded. Try again.'));
+      }
+      const blob = new Blob(chunks, { type: recorder.mimeType || chunks[0].type || mimeType || 'audio/webm' });
+      const response = await fetch('/_local/api/voice/transcribe?model=gpt-4o-transcribe', {
+        method: 'POST', headers: { 'x-local-app': '1', 'content-type': blob.type || 'audio/webm' },
+        body: blob, signal: session.controller.signal,
+      });
+      const result = await response.json();
+      if (current !== session) return;
+      if (!response.ok || !result.ok || typeof result.text !== 'string') throw new Error();
+      const text = result.text.trim();
+      if (!text) return showError(tr('未识别到语音，请重试。', 'No speech detected. Try again.'));
+      const draft = input.value.trimEnd();
+      input.value = draft ? draft + ' ' + text : text;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.focus();
+    } catch (error) {
+      if (current !== session) return;
+      if (session.state === 'transcribing') showError(tr('语音转写失败，请重试。', 'Transcription failed. Try again.'));
+      else if (error?.name === 'NotAllowedError') showError(tr('请允许使用麦克风。', 'Allow microphone access to record.'));
+      else showError(tr('无法录音，请检查麦克风。', 'Recording failed. Check your microphone.'));
+    } finally {
+      release(session);
+      if (current === session) {
+        current = null;
+        refresh();
+      }
+    }
+  }
+
+  // Capture immediately so the first syllable of a long press is included.
+  button.addEventListener('pointerdown', event => {
+    if (button.disabled || press || event.button !== 0 || event.isPrimary === false) return;
+    button.setPointerCapture?.(event.pointerId);
+    press = { id: event.pointerId, start: performance.now(), stopping: !!current };
+    if (!current) record();
+  });
+  button.addEventListener('pointerup', event => {
+    if (!press || event.pointerId !== press.id) return;
+    const shouldStop = press.stopping || performance.now() - press.start > 350;
+    press = null;
+    if (shouldStop) stop();
+  });
+  for (const type of ['pointercancel', 'lostpointercapture']) {
+    button.addEventListener(type, event => { if (press && event.pointerId === press.id) cancel(); });
+  }
+  button.addEventListener('click', event => {
+    // Pointer clicks were handled above. Keyboard and assistive clicks have no click count.
+    if (!event.detail) current ? stop() : record();
+  });
+  window.addEventListener('pagehide', cancel);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) cancel(); });
+  return { render, cancel, get active() { return !!current; } };
+}
+
+function api(p, opts = {}) {
+  return fetch('/_local/api' + p, {
+    method: opts.method || 'GET',
+    headers: { 'x-local-app': '1', ...(opts.body ? { 'content-type': 'application/json' } : {}) },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+    signal: opts.signal,
+  }).then(async (r) => {
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  });
+}
+
+function applyLang() {
+  const zh = lang === 'zh';
+  document.documentElement.lang = zh ? 'zh-CN' : 'en';
+  document.title = $('t-title').textContent = mode === 'ask' ? t('Fish AI 快捷浮窗', 'Fish AI Quick Ask') : t('帅鱼', 'Handsome Fish');
+  $('modelSel').setAttribute('aria-label', t('模型', 'Model'));
+  $('t-snip').textContent = zh ? '框选截图' : 'Snap Screen';
+  for (const chip of $('imgChips').children) {
+    chip.dataset.zh ??= chip.textContent;
+    chip.textContent = t(chip.dataset.zh, chip.dataset.en);
+  }
+  $('modes').setAttribute('aria-label', t('模式', 'Mode'));
+  $('t-ask').textContent = t('快捷提问', 'Quick Ask');
+  $('t-guide').textContent = t('帅鱼指导', 'Handsome Fish Guide');
+  $('t-drive').textContent = t('帅鱼操控', 'Handsome Fish Drive');
+  $('t-restore').textContent = t('还原真鼠标', 'Restore cursor');
+  $('t-test').textContent = t('测试帅鱼光标', 'Test Handsome Fish Cursor');
+  $('clearOverlayBtn').textContent = t('清屏', 'Clear');
+  $('emergencyStop').textContent = t('⏹ 急停 (双击 Esc)', '⏹ Stop (2×Esc)');
+  $('refreshStatus').title = t('刷新权限状态', 'Refresh permissions');
+  $('refreshStatus').setAttribute('aria-label', $('refreshStatus').title);
+  $('prompt').placeholder = zh
+    ? '输入问题，或点击右上角“框选截图”/ 直接粘贴图片 (Ctrl/Cmd+V)…'
+    : 'Ask anything, snap screen, or paste an image (Ctrl/Cmd+V)…';
+  if (mode !== 'ask') {
+    const guide = mode === 'guide';
+    $('prompt').placeholder = guide
+      ? t('想让帅鱼指出什么？例如，在哪里导出 PDF？', 'What should Handsome Fish show you? Try “Where can I export a PDF?”')
+      : t('输入要让帅鱼在电脑上执行的任务…', 'What should Handsome Fish do on your computer?');
+    $('desktopTitle').textContent = guide ? t('在屏幕上为你指路', 'Get on-screen guidance') : t('让帅鱼动手操作', 'Let Handsome Fish take the controls');
+    $('desktopDescription').textContent = guide
+      ? t('帅鱼查看屏幕，用光标、圆圈、箭头和答案卡为你指路。鼠标和键盘始终由你控制。', 'Handsome Fish looks at your screen and points things out with a cursor, circles, arrows and answer cards. You keep control of your mouse and keyboard.')
+      : t('帅鱼查看屏幕并操作鼠标和键盘。帅鱼光标会标出点击位置。点击急停或连按两次 Esc 即可中断。', 'Handsome Fish reads your screen and controls your mouse and keyboard. Its cursor shows you where it clicks. Click Stop or press Esc twice to interrupt.');
+  }
+  if ($('t-empty-h')) $('t-empty-h').textContent = zh ? '随时随地截图即问' : 'Instant Screenshot & Quick Ask';
+  if ($('t-empty-p')) $('t-empty-p').textContent = zh
+    ? '在任意软件（PDF 论文、Word、微信、终端报错）按下快捷键即可呼出浮窗，支持框选截图、直接粘贴图片提问，并可一键转入主窗口继续深入对话。'
+    : 'Summon from any app (PDF, Word, browser, terminal errors), capture a region or paste an image, get instant answers, and continue in the main window with one click.';
+  $('t-copy').textContent = zh ? '复制回答' : 'Copy';
+  $('t-reset').textContent = zh ? '新提问' : 'New';
+  $('t-main').textContent = mode === 'ask' && convId
+    ? (zh ? '转入主窗口继续深聊' : 'Continue in Main Window')
+    : (zh ? '打开主窗口' : 'Open Main Window');
+  renderControls();
+  renderPermissions();
+}
+
+function renderControls() {
+  const ask = mode === 'ask';
+  const busy = desktopBusy();
+  for (const button of $('modes').children) {
+    button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+    button.disabled = streaming || busy || desk.testing || desk.saving || mic.active;
+  }
+  $('desktopTools').hidden = $('desktopThread').hidden = $('desktopHint').hidden = ask;
+  $('snipBtn').hidden = $('askThread').hidden = $('statusTxt').hidden = !ask;
+  $('copyBtn').hidden = $('resetBtn').hidden = !ask || lastReply === null;
+  $('restoreLabel').hidden = mode !== 'drive';
+  $('restoreCursor').disabled = busy || desk.saving;
+  $('testCursorBtn').hidden = busy;
+  $('testCursorBtn').disabled = desk.testing;
+  $('emergencyStop').hidden = !busy;
+  $('emergencyStop').disabled = desk.stopping;
+  mic.render(streaming || busy || desk.testing || desk.saving);
+  $('sendBtn').disabled = desk.stopping || (!busy && (desk.testing || desk.saving || mic.active));
+  $('sendBtn').classList.toggle('stop', busy);
+  $('sendBtn').textContent = streaming || busy ? t('停止', 'Stop') : t('发送', 'Send');
+  $('taskProgress').hidden = !busy;
+  if (!ask) {
+    $('desktopHint').textContent = desk.retry ? t('正在重新连接…', 'Reconnecting…')
+      : mode === 'guide' ? t('仅标注屏幕', 'On-screen guidance only') : t('可操作鼠标和键盘', 'Mouse and keyboard control');
+    if (desk.stopping) $('taskProgress').textContent = t('正在停止…', 'Stopping…');
+    else if (desk.starting && !desk.task) $('taskProgress').textContent = t('正在启动…', 'Starting…');
+  }
+}
+
+function setMode(next) {
+  if (next === mode) return;
+  mic.cancel();
+  drafts[mode] = $('prompt').value;
+  mode = next;
+  $('prompt').value = drafts[mode];
+  if (mode === 'ask') disconnectDesktop();
+  else {
+    connectDesktop();
+    refreshDesktopStatus();
+  }
+  renderImages();
+  applyLang();
+  $('chatBody').scrollTop = $('chatBody').scrollHeight;
+  $('prompt').focus();
+}
+
+$('modes').addEventListener('click', (event) => {
+  const button = event.target.closest('[data-mode]');
+  if (button && !button.disabled) setMode(button.dataset.mode);
+});
+
+function renderPermissions() {
+  const badge = $('permissionBadge');
+  const health = desk.health;
+  const doctor = health?.doctor;
+  const mac = health?.platform === 'darwin';
+  const ready = health?.available && doctor?.ok !== false && (!mac || (doctor?.accessibility && doctor?.screenRecording));
+  $('refreshStatus').disabled = !!desk.statusRequest;
+  badge.className = !health ? '' : ready ? 'ready' : 'warn';
+  badge.title = health?.error || doctor?.error || '';
+  const mark = (value) => value == null ? '?' : value ? '✓' : '✕';
+  if (!health) badge.textContent = t('检查权限中…', 'Checking permissions…');
+  else if (health.error) badge.textContent = t('无法获取状态', 'Status unavailable');
+  else if (!health.available) badge.textContent = t('本机助手不可用', 'Helper unavailable');
+  else if (doctor?.ok === false) badge.textContent = t('本机助手异常', 'Helper error');
+  else if (ready) badge.textContent = t('✓ 已就绪', '✓ Ready');
+  else badge.textContent = t('辅助功能 ', 'Accessibility ') + mark(doctor?.accessibility)
+    + ' · ' + t('屏幕录制 ', 'Screen Recording ') + mark(doctor?.screenRecording);
+}
+
+async function refreshDesktopStatus() {
+  desk.statusRequest?.abort();
+  const request = desk.statusRequest = new AbortController();
+  const revision = desk.revision;
+  renderPermissions();
+  try {
+    const status = await api('/desktop/status', { signal: request.signal });
+    if (request.signal.aborted) return;
+    desk.health = status;
+    // A live task event or a checkbox change takes precedence over a slow doctor call.
+    if (desk.revision === revision) applySnapshot(status);
+  } catch (e) {
+    if (!request.signal.aborted) desk.health = { error: e.message };
+  } finally {
+    if (request === desk.statusRequest) {
+      desk.statusRequest = null;
+      renderPermissions();
+    }
+  }
+}
+
+function addDesktopLine(className, text, label) {
+  const line = document.createElement('div');
+  line.className = className;
+  if (label) {
+    const title = document.createElement('strong');
+    title.textContent = label;
+    line.append(title);
+  }
+  if (text) line.append(document.createTextNode(text));
+  $('desktopIntro').hidden = true;
+  $('taskProgress').before(line);
+  $('chatBody').scrollTop = $('chatBody').scrollHeight;
+  return line;
+}
+
+function desktopError(message) {
+  addDesktopLine('msg err agent-result', message || t('桌面任务出错', 'Desktop task failed'));
+}
+
+function applySnapshot(snapshot) {
+  if (!desk.saving && typeof snapshot.restoreCursor === 'boolean') {
+    $('restoreCursor').checked = snapshot.restoreCursor;
+  }
+  const task = snapshot.currentTask;
+  if (!snapshot.running) {
+    if (desk.task && snapshot.type === 'status') addDesktopLine('agent-step', t('任务已结束，未收到最终结果。', 'Task ended without a final update.'));
+    desk.task = null;
+  } else if (task && task.id !== desk.task?.id) {
+    // Either the stream or the POST can acknowledge a start first.
+    if (desk.starting && desk.starting.goal === task.goal && desk.starting.mode === task.mode) {
+      if ($('prompt').value.trim() === task.goal) $('prompt').value = '';
+      desk.starting = null;
+    }
+    lastEscape = -Infinity;
+    desk.task = task;
+    // Rejoin an already running task in its actual mode. Idle config never changes the selection.
+    if (task.mode === 'guide' || task.mode === 'drive') setMode(task.mode);
+    addDesktopLine('msg user', task.goal, $('t-' + mode).textContent);
+    $('taskProgress').textContent = task.step ? t('已完成步骤数 ', 'Steps completed · ') + task.step : t('正在执行…', 'Running…');
+  }
+  renderControls();
+}
+
+function handleDesktopEvent(event) {
+  desk.revision++;
+  if (event.type === 'status' && 'currentTask' in event) return applySnapshot(event);
+  if (desk.task && event.taskId && event.taskId !== desk.task.id) return;
+  if (event.type === 'status' && event.status === 'thinking') {
+    const turnTxt = event.maxSteps ? `${event.turn}/${event.maxSteps}` : `${t('第 ', 'Turn ')}${event.turn}${t(' 轮 · ∞', ' · ∞')}`;
+    $('taskProgress').textContent = t('正在查看屏幕', 'Reading screen') + ' · ' + turnTxt;
+  } else if (event.type === 'step') {
+    $('taskProgress').textContent = t('正在执行…', 'Running…');
+    // The loop also emits the full text in a separate say event.
+    if (event.op === 'say') return;
+    const line = addDesktopLine('agent-step');
+    const step = document.createElement('span');
+    step.textContent = t('步骤 ', 'Step ') + event.step;
+    const command = document.createElement('code');
+    command.textContent = event.op === 'type' ? t('输入文本', 'Type text') : event.command || event.op;
+    line.append(step, command);
+  } else if (event.type === 'say') {
+    addDesktopLine('msg asst agent-result', event.text);
+  } else if (['done', 'error', 'interrupted'].includes(event.type)) {
+    desk.task = null;
+    if (event.type === 'done') addDesktopLine('msg asst agent-result', event.text, t('✓ 已完成', '✓ Done'));
+    else if (event.type === 'error') desktopError(event.message);
+    else {
+      const reason = event.reason === 'escape' ? t('双击 Esc', '2×Esc')
+        : ['manual', 'user'].includes(event.reason) ? t('手动停止', 'Stopped by user')
+        : event.reason === 'shutdown' ? t('助手已关闭', 'Agent shut down') : event.reason;
+      addDesktopLine('msg asst agent-result interrupted', reason, t('任务已中断', 'Interrupted'));
+    }
+    renderControls();
+  }
+  $('chatBody').scrollTop = $('chatBody').scrollHeight;
+}
+
+function connectDesktop() {
+  if (mode === 'ask' || desk.source) return;
+  clearTimeout(desk.retry);
+  const source = desk.source = new EventSource('/_local/api/desktop/events');
+  source.onmessage = ({ data }) => {
+    if (desk.source !== source) return;
+    let event;
+    try { event = JSON.parse(data); } catch { return; }
+    if (event?.type) handleDesktopEvent(event);
+  };
+  source.onopen = () => {
+    if (desk.source !== source) return;
+    if (desk.retry && !desk.statusRequest) refreshDesktopStatus();
+    desk.retry = null;
+    renderControls();
+  };
+  source.onerror = () => {
+    if (desk.source !== source) return;
+    // Own the retry, including terminal HTTP errors. The new stream starts with a snapshot.
+    source.close();
+    desk.source = null;
+    desk.retry = setTimeout(connectDesktop, 2500);
+    renderControls();
+  };
+}
+
+function disconnectDesktop() {
+  clearTimeout(desk.retry);
+  desk.source?.close();
+  desk.statusRequest?.abort();
+  desk.retry = desk.source = desk.statusRequest = desk.health = null;
+}
+
+window.addEventListener('pagehide', disconnectDesktop);
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted && mode !== 'ask') { connectDesktop(); refreshDesktopStatus(); }
+});
+$('refreshStatus').addEventListener('click', refreshDesktopStatus);
+
+const post = (path, body = {}) => api(path, { method: 'POST', body });
+$('restoreCursor').addEventListener('change', async () => {
+  const restoreCursor = $('restoreCursor').checked;
+  desk.revision++;
+  desk.saving = true;
+  renderControls();
+  try {
+    await post('/desktop/config', { mode, restoreCursor });
+  } catch (e) {
+    $('restoreCursor').checked = !restoreCursor;
+    desktopError(e.message);
+  } finally {
+    desk.saving = false;
+    renderControls();
+  }
+});
+
+$('testCursorBtn').addEventListener('click', async (event) => {
+  desk.testing = true;
+  renderControls();
+  // Aim at the Quick window so the ripple can be drawn here. A native test click would operate the real mouse.
+  const rect = $('chatBody').getBoundingClientRect();
+  const x = Math.round(rect.left + rect.width / 2), y = Math.round(rect.top + Math.min(40, rect.height / 2));
+  const left = event.detail ? event.screenX - event.clientX : window.screenX;
+  const top = event.detail ? event.screenY - event.clientY : window.screenY;
+  try {
+    await post('/desktop/test-cursor', { x: left + x, y: top + y, click: false });
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const ring = document.createElement('span');
+      ring.className = 'test-ring';
+      ring.style.left = x + 'px';
+      ring.style.top = y + 'px';
+      document.body.append(ring);
+      ring.animate([{ transform: 'scale(.25)', opacity: 1 }, { transform: 'scale(1)', opacity: 0 }],
+        { duration: 550, easing: 'ease-out' }).onfinish = () => ring.remove();
+    }
+  } catch (e) { desktopError(e.message); }
+  finally { desk.testing = false; renderControls(); }
+});
+$('clearOverlayBtn').addEventListener('click', () => {
+  post('/desktop/clear-overlay', { hideCursor: true }).catch((e) => desktopError(e.message));
+});
+
+async function stopDesktop() {
+  if (!desktopBusy() || desk.stopping) return;
+  const taskId = desk.task?.id;
+  desk.stopping = true;
+  renderControls();
+  try {
+    await post('/desktop/stop');
+    desk.revision++;
+    desk.starting = null;
+    if (desk.task && (!taskId || desk.task.id === taskId)) {
+      if (desk.retry) handleDesktopEvent({ type: 'interrupted', reason: 'user', taskId: desk.task.id });
+      else desk.task = null;
+    }
+  } catch (e) {
+    desktopError(e.message);
+    $('taskProgress').textContent = t('正在确认任务状态…', 'Checking task status…');
+    refreshDesktopStatus();
+  } finally {
+    desk.stopping = false;
+    renderControls();
+  }
+}
+$('emergencyStop').addEventListener('click', stopDesktop);
+
+async function sendDesktop() {
+  if (desktopBusy()) return stopDesktop();
+  const text = $('prompt').value.trim();
+  if (!text || desk.testing || desk.saving) return;
+  const restoreCursor = $('restoreCursor').checked;
+  const request = desk.starting = { goal: text, mode, model: $('modelSel').value || null, restoreCursor };
+  desk.revision++;
+  renderControls();
+  try {
+    const result = await post('/desktop/start', request);
+    if (desk.starting === request) applySnapshot(result);
+  } catch (e) {
+    if (desk.starting !== request) return;
+    desktopError(e.message);
+    refreshDesktopStatus();
+  } finally {
+    if (desk.starting === request) desk.starting = null;
+    renderControls();
+  }
+}
+
+function renderMd(raw) {
+  let s = esc(raw || '');
+  const codeBlocks = [];
+  s = s.replace(/```([a-zA-Z0-9_-]*)\n([\s\S]*?)```/g, (_, _lang, code) => {
+    const idx = codeBlocks.length;
+    codeBlocks.push(`<pre><code>${code}</code></pre>`);
+    return `@@CB${idx}@@`;
+  });
+  s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/^###\s+(.+)$/gm, '<div style="font-weight:650;margin:8px 0 4px">$1</div>');
+  s = s.replace(/^##\s+(.+)$/gm, '<div style="font-weight:700;font-size:14.5px;margin:8px 0 4px">$1</div>');
+  s = s.replace(/^[-*]\s+(.+)$/gm, '<li>$1</li>');
+  s = s.replace(/(<li>[\s\S]*?<\/li>)(?=\s*(?!<li>))/g, '<ul>$1</ul>');
+  s = s.replace(/\n{2,}/g, '</p><p>').replace(/\n/g, '<br>');
+  s = `<p>${s}</p>`.replace(/<p>\s*<\/p>/g, '');
+  codeBlocks.forEach((html, idx) => { s = s.replace(`@@CB${idx}@@`, html); });
+  return s;
+}
+
+function formatRmb(rmb, isFree) {
+  if (isFree) return '¥0.00';
+  const v = Number(rmb || 0);
+  if (v <= 0) return '¥0.00';
+  if (v < 0.0001) return '<¥0.0001';
+  if (v < 0.01) return `¥${v.toFixed(4)}`;
+  if (v < 1) return `¥${v.toFixed(3)}`;
+  return `¥${v.toFixed(2)}`;
+}
+
+function renderCostHtml(tc) {
+  if (!tc) return '';
+  const zh = lang === 'zh';
+  const costStr = formatRmb(tc.costRmb, tc.isFree);
+  const tokStr = tc.totalTokens > 0 ? (tc.totalTokens >= 1000 ? `${(tc.totalTokens / 1000).toFixed(1)}k tokens` : `${tc.totalTokens} tokens`) : '';
+  const disc = tc.isFree ? (zh ? '免费' : 'Free') : ((tc.discountLabel && !String(tc.discountLabel).includes('标准付费')) ? tc.discountLabel : (tc.badge || ''));
+  const approx = (tc.exact || tc.isFree) ? '' : (zh ? '约 ' : '~');
+  const parts = [tc.modelName || tc.model, disc, tokStr, zh ? `本次${approx}${costStr}` : `${approx}${costStr}`].filter(Boolean);
+  const save = tc.isFree ? (zh ? '省 100%' : '100% free') : (tc.savedPct > 0 ? (zh ? `比官方省 ${tc.savedPct}%` : `Saved ${tc.savedPct}%`) : '');
+  return `<div class="cost-bar"><span>${esc(parts.join(' · '))}</span>${save ? `<span class="cost-save">${esc(save)}</span>` : ''}</div>`;
+}
+
+function renderImages() {
+  const tray = $('imgTray');
+  const chips = $('imgChips');
+  if (mode !== 'ask' || !attachedImages.length) {
+    tray.hidden = true;
+    chips.hidden = true;
+    tray.innerHTML = '';
+    return;
+  }
+  tray.hidden = false;
+  chips.hidden = false;
+  tray.innerHTML = attachedImages.map((img, i) => `
+    <div class="thumb">
+      <img src="${esc(img.preview_url)}" alt="">
+      <span class="tm">${esc(img.file_name || 'screenshot.png')}</span>
+      <button type="button" class="tx" data-rm="${i}" title="${t('移除', 'Remove')}">×</button>
+    </div>
+  `).join('');
+}
+
+$('imgTray').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-rm]');
+  if (!b) return;
+  attachedImages.splice(Number(b.dataset.rm), 1);
+  renderImages();
+});
+
+$('imgChips').addEventListener('click', (e) => {
+  const c = e.target.closest('[data-q]');
+  if (!c || streaming || mic.active || mode !== 'ask') return;
+  $('prompt').value = t(c.dataset.q, c.dataset.qEn);
+  sendPrompt();
+});
+
+function populateModels(catalog) {
+  if (!catalog || !Array.isArray(catalog.models)) return;
+  const sel = $('modelSel');
+  const zh = lang === 'zh';
+  const cats = catalog.categories || [
+    { id: 'gpt', nameZh: 'GPT', nameEn: 'GPT' },
+    { id: 'gemini', nameZh: 'Gemini', nameEn: 'Gemini' },
+    { id: 'claude', nameZh: 'Claude', nameEn: 'Claude' },
+    { id: 'cn', nameZh: '国模', nameEn: 'Chinese' },
+  ];
+  const visible = catalog.models.filter((m) => !m.hiddenByTest);
+  sel.innerHTML = cats.map((cat) => {
+    const list = visible.filter((m) => m.category === cat.id);
+    if (!list.length) return '';
+    return `<optgroup label="${esc(zh ? cat.nameZh : cat.nameEn)}">` +
+      list.map((m) => {
+        const b = m.billing?.badge ? ` (${m.billing.badge})` : '';
+        return `<option value="${esc(m.id)}">${esc((m.name || m.id) + b)}</option>`;
+      }).join('') +
+      '</optgroup>';
+  }).join('');
+  if (catalog.active?.model) sel.value = catalog.active.model;
+}
+
+$('modelSel').addEventListener('change', () => {
+  const model = $('modelSel').value;
+  if (model) api('/models/select', { method: 'POST', body: { model } }).catch(() => {});
+});
+
+async function refreshInfo() {
+  try {
+    const info = await api('/quick/info');
+    lang = info.language === 'en' ? 'en' : 'zh';
+    if (info.shortcuts?.quickAsk) $('k-shortcut').textContent = info.shortcuts.quickAsk;
+    if (info.catalog) populateModels(info.catalog);
+    if (info.pendingImage?.file_uuid) {
+      if (!desktopBusy()) setMode('ask');
+      attachedImages.push(info.pendingImage);
+      renderImages();
+      $('statusTxt').textContent = lang === 'zh' ? '已捕获区域截图，直接输入问题或点上方快捷指令' : 'Screenshot captured — ask a question or pick a quick prompt';
+    }
+    applyLang();
+  } catch {}
+}
+
+async function handleImageFile(file) {
+  if (!file || !file.type?.startsWith('image/')) return;
+  const reader = new FileReader();
+  reader.onload = async () => {
+    try {
+      $('statusTxt').textContent = lang === 'zh' ? '正在上传图片…' : 'Uploading image…';
+      const r = await api('/quick/upload-image', { method: 'POST', body: { dataUrl: reader.result, fileName: file.name || 'paste.png' } });
+      if (r?.image?.file_uuid) {
+        attachedImages.push(r.image);
+        renderImages();
+        $('statusTxt').textContent = lang === 'zh' ? '图片已附加' : 'Image attached';
+      }
+    } catch (e) {
+      $('statusTxt').textContent = e.message;
+    }
+  };
+  reader.readAsDataURL(file);
+}
+
+document.addEventListener('paste', (e) => {
+  const items = e.clipboardData?.items || [];
+  for (const it of items) {
+    if (it.type?.startsWith('image/')) {
+      const f = it.getAsFile();
+      if (f && !desktopBusy()) {
+        e.preventDefault();
+        setMode('ask');
+        handleImageFile(f);
+        break;
+      }
+    }
+  }
+});
+
+$('snipBtn').addEventListener('click', async () => {
+  if (streaming) return;
+  $('snipBtn').disabled = true;
+  $('statusTxt').textContent = lang === 'zh' ? '请拖拽框选屏幕区域（Esc 取消）…' : 'Drag to capture screen region (Esc to cancel)…';
+  try {
+    const r = await api('/quick/capture', { method: 'POST', body: {} });
+    if (r?.ok && r.image?.file_uuid) {
+      attachedImages.push(r.image);
+      renderImages();
+      $('statusTxt').textContent = lang === 'zh' ? '截图成功！输入问题或点击上方快捷按钮' : 'Captured! Ask your question below';
+      $('prompt').focus();
+    } else if (r?.canceled) {
+      $('statusTxt').textContent = lang === 'zh' ? '已取消截图' : 'Capture canceled';
+    } else {
+      $('statusTxt').textContent = r?.error || (lang === 'zh' ? '截图失败，请检查屏幕录制权限或使用 Ctrl/Cmd+V 粘贴截图' : 'Capture failed — check Screen Recording permission or paste with Ctrl/Cmd+V');
+    }
+  } catch (e) {
+    $('statusTxt').textContent = e.message;
+  } finally {
+    $('snipBtn').disabled = false;
+  }
+});
+
+async function sendPrompt() {
+  if (mic.active && !desktopBusy()) return;
+  if (mode !== 'ask') return sendDesktop();
+  if (streaming) {
+    abortCtrl?.abort();
+    return;
+  }
+  const text = $('prompt').value.trim();
+  if (!text && !attachedImages.length) return;
+  const imgIds = attachedImages.map((x) => x.file_uuid);
+  const imgPreviews = [...attachedImages];
+  $('prompt').value = '';
+  attachedImages.length = 0;
+  renderImages();
+  $('emptyState')?.remove();
+
+  const body = $('chatBody');
+  const uDiv = document.createElement('div');
+  uDiv.className = 'msg user';
+  uDiv.innerHTML = (imgPreviews.length ? `<div style="display:flex;gap:6px;margin-bottom:5px;flex-wrap:wrap">${imgPreviews.map((im) => `<img src="${esc(im.preview_url)}" style="max-height:76px;border-radius:7px">`).join('')}</div>` : '') + esc(text || (lang === 'zh' ? '请分析这张截图' : 'Analyze this screenshot'));
+  $('askThread').appendChild(uDiv);
+
+  const aDiv = document.createElement('div');
+  aDiv.className = 'msg asst';
+  aDiv.innerHTML = `<span style="opacity:.6">${lang === 'zh' ? '思考中…' : 'Thinking…'}</span>`;
+  $('askThread').appendChild(aDiv);
+  body.scrollTop = body.scrollHeight;
+
+  streaming = true;
+  abortCtrl = new AbortController();
+  applyLang();
+  $('statusTxt').textContent = lang === 'zh' ? '正在回答…' : 'Streaming…';
+
+  let accText = '';
+  try {
+    const resp = await fetch('/_local/api/quick/ask', {
+      method: 'POST',
+      headers: { 'x-local-app': '1', 'content-type': 'application/json' },
+      body: JSON.stringify({ prompt: text, imageIds: imgIds, model: $('modelSel').value || null, convId }),
+      signal: abortCtrl.signal,
+    });
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf('\n\n')) >= 0) {
+        const chunk = buf.slice(0, idx); buf = buf.slice(idx + 2);
+        const line = chunk.split('\n').find((l) => l.startsWith('data:'));
+        if (!line) continue;
+        let ev; try { ev = JSON.parse(line.slice(5).trim()); } catch { continue; }
+        if (ev.type === 'meta' && ev.convId) {
+          convId = ev.convId;
+          applyLang();
+        } else if (ev.type === 'delta' && ev.text) {
+          accText += ev.text;
+          aDiv.innerHTML = renderMd(accText);
+          body.scrollTop = body.scrollHeight;
+        } else if (ev.type === 'done') {
+          if (ev.convId) convId = ev.convId;
+          lastReply = ev.fullText || accText;
+          aDiv.innerHTML = renderMd(lastReply) + renderCostHtml(ev.turn_cost);
+          applyLang();
+          body.scrollTop = body.scrollHeight;
+        } else if (ev.type === 'error') {
+          const eDiv = document.createElement('div');
+          eDiv.className = 'msg err';
+          eDiv.textContent = ev.message || 'Error';
+          aDiv.replaceWith(eDiv);
+        }
+      }
+    }
+  } catch (e) {
+    if (e?.name !== 'AbortError') {
+      aDiv.innerHTML = `<span style="color:#dc2626">${esc(e.message || e)}</span>`;
+    }
+  } finally {
+    streaming = false;
+    abortCtrl = null;
+    applyLang();
+    $('statusTxt').textContent = '';
+    $('prompt').focus();
+  }
+}
+
+$('sendBtn').addEventListener('click', sendPrompt);
+$('prompt').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    sendPrompt();
+  }
+});
+
+$('copyBtn').addEventListener('click', async () => {
+  if (!lastReply) return;
+  try {
+    await navigator.clipboard.writeText(lastReply);
+    $('statusTxt').textContent = lang === 'zh' ? '✓ 已复制回答' : '✓ Copied';
+    setTimeout(() => { $('statusTxt').textContent = ''; }, 1800);
+  } catch {}
+});
+
+$('resetBtn').addEventListener('click', () => {
+  mic.cancel();
+  convId = null;
+  lastReply = null;
+  attachedImages.length = 0;
+  renderImages();
+  $('askThread').innerHTML = `<div class="empty" id="emptyState"><h3 id="t-empty-h"></h3><p id="t-empty-p"></p></div>`;
+  applyLang();
+  $('prompt').focus();
+});
+
+$('openMainBtn').addEventListener('click', async () => {
+  try {
+    const r = await api('/quick/open-main', { method: 'POST', body: { convId: mode === 'ask' ? convId || '' : '' } });
+    if (r?.mode === 'web' && r?.url) {
+      window.top.location.href = r.url;
+    }
+  } catch {}
+});
+
+function closeSelf() {
+  mic.cancel();
+  if (window.parent && window.parent !== window) {
+    window.parent.postMessage('close-overlay', '*');
+  } else {
+    api('/quick/hide', { method: 'POST', body: {} }).catch(() => window.close());
+  }
+}
+$('closeBtn').addEventListener('click', closeSelf);
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.repeat) return;
+  if (!desktopBusy()) return closeSelf();
+  // Keep Stop reachable on the first press, even in Guide without the native helper.
+  e.preventDefault();
+  if (e.timeStamp - lastEscape <= 1000) {
+    lastEscape = -Infinity;
+    stopDesktop();
+  } else lastEscape = e.timeStamp;
+});
+
+window.addEventListener('focus', () => {
+  refreshInfo();
+  setTimeout(() => { if (!desktopBusy()) $('prompt').focus(); }, 40);
+});
+
+refreshInfo().then(() => $('prompt').focus());
+</script>
+</body>
+</html>

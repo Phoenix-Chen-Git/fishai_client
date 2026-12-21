@@ -1,0 +1,226 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>使用教程 · Fish AI</title>
+<link rel="stylesheet" href="/_local/common.css"><script src="/_local/common.js"></script>
+<style>
+body{padding:22px 28px;overflow:auto}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.x{font-size:20px;line-height:1;padding:2px 9px}
+.step{display:flex;gap:12px;margin:0 0 11px}
+.n{flex:none;width:24px;height:24px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-weight:600;font-size:12.5px;margin-top:1px}
+.card{margin-bottom:14px}
+.card h2{margin-bottom:10px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:8px}
+.mcard{padding:11px 12px;border-radius:10px;border:1px solid var(--border);background:var(--bg2,rgba(0,0,0,.02))}
+.mcard h3{margin:0 0 5px;font-size:13.5px;display:flex;align-items:center;gap:6px}
+.mcard p{margin:0;font-size:12.5px;line-height:1.55;opacity:.85}
+.pill-tag{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;background:rgba(37,99,235,.12);color:#2563eb}
+.pill-green{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;background:rgba(22,163,74,.14);color:#15803d}
+ul.clean{margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.65}
+ul.clean li{margin-bottom:4px}
+[data-l]{display:none}
+body[data-lang=en] [data-l=en],body[data-lang=zh] [data-l=zh]{display:block}
+body[data-lang=en] span[data-l=en],body[data-lang=zh] span[data-l=zh]{display:inline}
+</style></head>
+<body data-lang="zh">
+<div class="top">
+  <h1><span data-l="zh">Fish AI 使用教程</span><span data-l="en">Fish AI User Guide</span></h1>
+  <div class="row"><button id="lang">English</button><button class="x" onclick="closeOverlay()" aria-label="Close">×</button></div>
+</div>
+
+<div class="card">
+  <h2><span data-l="zh">1. 两分钟快速上手</span><span data-l="en">1. Get started in 2 minutes</span></h2>
+  <div class="step"><div class="n">1</div><div>
+    <div data-l="zh">打开左下角 <b>账号菜单 → 设置</b>，添加你的统一中转 API Key（名称、接口地址、密钥），点击 <b>测试</b> 确认可用后选中它。</div>
+    <div data-l="en">Open the bottom-left <b>Account menu → Settings</b>, add your API key (name, base URL, key), click <b>Test</b> to verify, and select it.</div>
+  </div></div>
+  <div class="step"><div class="n">2</div><div>
+    <div data-l="zh">点击输入框右下角的 <b>模型选择器</b>，左侧已按 <b>GPT / Gemini / Claude / 国模</b> 分好目录，所有模型（包括 GPT）开箱即见；也可随时点击右上角 <b>⚡ hi 检测</b> 实时发送 <code>hi</code> 测试全部模型可用性，检测完成后<b>立即刷新当前页面生效，无需新建对话</b>，并展示绿色 <span class="pill-green">倍率 / 折扣 / 免费</span> 泡泡与响应延迟。</div>
+    <div data-l="en">Click the <b>Model Selector</b> at the bottom right of the composer to browse categorized directories (<b>GPT / Gemini / Claude / Chinese</b>) immediately on launch. Click <b>⚡ hi Check</b> right inside the picker to test every model live with <code>hi</code>—results apply <b>instantly in-place without starting a new chat</b>, complete with green <span class="pill-green">multiplier / discount / free</span> bubbles and latency.</div>
+  </div></div>
+  <div class="step"><div class="n">3</div><div>
+    <div data-l="zh">选中任意模型（及底部的 <b>思考强度</b>）即可立即发送消息，并在顶部 <b>对话 / 工作 / 设计</b> 三个模式间无缝切换。</div>
+    <div data-l="en">Pick any model (and <b>Effort</b> level in the footer when supported) and start chatting right away—switching seamlessly across <b>Chat / Work / Design</b> at the top left.</div>
+  </div></div>
+</div>
+
+<div class="card">
+  <h2><span data-l="zh">2. 三合一模式切换（对话 · 工作 · 设计）</span><span data-l="en">2. Unified 3-Mode Workspace (Chat · Work · Design)</span></h2>
+  <div class="grid3">
+    <div class="mcard">
+      <h3><span data-l="zh">对话</span><span data-l="en">Chat</span> <span class="pill-tag"><span data-l="zh">默认</span><span data-l="en">Default</span></span></h3>
+      <p data-l="zh">无需选择本地文件夹，同样具备完整的 <b>Agentic 智能体能力</b>：自动联网搜索与网页读取、多轮自主推理、右侧实时 <b>作品 (Artifact)</b> 预览，以及一键召唤并行 <b>鱼群子代理</b> 协同调研。</p>
+      <p data-l="en">Zero folder setup required, yet fully <b>agentic</b>: live web search &amp; page reading, multi-turn tool reasoning, side-by-side live <b>Artifacts</b>, and parallel <b>Fish School sub-agents</b>.</p>
+    </div>
+    <div class="mcard">
+      <h3><span data-l="zh">工作</span><span data-l="en">Work</span></h3>
+      <p data-l="zh">在输入框底部选择本地文件夹，左侧自动按目录展开历史会话（支持收藏、重命名、删除）。内置 <b>Fish AI 原生 Agent 引擎</b>，可读写代码、搜索目录、运行终端命令，默认改动前弹出审批卡片（也可开启 <b>自动执行</b>）。</p>
+      <p data-l="en">Pick a local folder right inside the composer; all opened folders and their sessions stay organized in the expandable left tree (star, rename, delete). Powered by the <b>Fish AI native Agent engine</b> for reading, editing, and running terminal commands with approval cards (or <b>Auto-run</b>).</p>
+    </div>
+    <div class="mcard">
+      <h3><span data-l="zh">设计</span><span data-l="en">Design</span></h3>
+      <p data-l="zh">在输入框底部选择 <b>网页 / 应用界面 / 演示文稿 / 海报学术图</b>，上传参考图片或 PDF/Word 文献后，右侧实时渲染可交互 HTML 预览，并可直接在对话中多轮迭代微调，上传的图片还支持直接嵌入到页面中。</p>
+      <p data-l="en">Pick <b>Web / App UI / Slides / Poster</b> in the composer footer, attach reference images or PDF/Word docs, and watch live interactive HTML designs render side-by-side in the Artifacts pane—with uploaded images embeddable directly into the design.</p>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2><span data-l="zh">3. 全模式文件与多模态读取</span><span data-l="en">3. Multimodal Upload &amp; Reading in All Modes</span></h2>
+  <ul class="clean" data-l="zh">
+    <li><b>图片（PNG / JPG / WebP / GIF）</b>：在对话、工作、设计三种模式均可点击输入框左下角 <b>+</b> 上传或粘贴图片；工作模式中主助手与子代理通过 <code>Read</code> 工具直接读取本地图片也可在各类视觉模型中完整识别。</li>
+    <li><b>PDF 论文与文档（含内嵌图片与图表）</b>：自动解析完整分页文本，并同步渲染/提取 PDF 中的图片与页面视觉画面发给模型，论文插图、扫描页与图表都能看见。</li>
+    <li><b>Word（.docx）/ PPT（.pptx）/ Excel</b>：跨平台（macOS &amp; Windows）解析文档文字与表格，并<b>自动提取文档内嵌图片</b>一并传给多模态模型识别。</li>
+    <li><b>视频（MP4 / MOV / WebM / MKV 等）</b>：支持直接上传或拖拽视频文件。遇到支持原生视频的模型（如 Gemini 系列等）时自动采用原生视频直传，<b>直传原始视频文件</b>（完整保留时间轴与音轨，Windows 零解码依赖）；不支持原生视频的模型则自动降级为本地关键帧抽取。</li>
+  </ul>
+  <ul class="clean" data-l="en">
+    <li><b>Images (PNG / JPG / WebP / GIF)</b>: Click <b>+</b> or paste in Chat, Work, or Design mode for vision understanding, UI debugging, or embedding assets; in Work mode, both the main agent and sub-agents can also inspect local images directly via the <code>Read</code> tool across vision models.</li>
+    <li><b>PDF documents &amp; papers (with embedded figures)</b>: Automatically extracts full page text AND renders/extracts embedded PDF figures &amp; pages as visual inputs so charts, diagrams, and scanned pages are all seen by the model.</li>
+    <li><b>Word (.docx) / PPT (.pptx) / Excel</b>: Cross-platform (macOS &amp; Windows) parsing for text &amp; tables plus <b>automatic extraction of embedded images</b> inside the document for multimodal vision models.</li>
+    <li><b>Videos (MP4 / MOV / WebM / MKV)</b>: Upload or drag-and-drop video files directly. For native-video models (such as Gemini), raw video is routed directly via the native OpenAI-compatible protocol (full timeline &amp; audio, zero local codec dependency); other models automatically fall back to extracted keyframes.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2><span data-l="zh">4. 并行鱼群子代理与 Pro 权益</span><span data-l="en">4. Parallel Fish School Sub-agents &amp; Pro Tier</span></h2>
+  <ul class="clean" data-l="zh">
+    <li>在 <b>对话</b> 或 <b>工作</b> 模式中，直接让助手“召唤多个子代理并行调研/分析”，输入框上方会出现游动的 <b>鱼群状态条</b>；工作模式下子代理在后台运行且 <b>不阻塞主对话</b>，点击任意鱼群标签可实时查看任务、工具调用与报告。</li>
+    <li><b>普通用户</b>：最多同时召唤 <b>2 个</b> 子代理。</li>
+    <li><b>Pro 用户</b>：由中转站余额接口实时认证（余额或累计充值/消费满 <b>¥100 RMB</b> 自动解锁），最多同时召唤 <b>5 个</b> 子代理（可在左侧 <b>用量</b> 页面查看当前等级与余额）。</li>
+  </ul>
+  <ul class="clean" data-l="en">
+    <li>In <b>Chat</b> or <b>Work</b> mode, ask the assistant to summon parallel sub-agents. A live swimming <b>Fish School strip</b> appears above the composer (non-blocking in Work mode so you can keep chatting), and clicking any chip opens its live tool log &amp; report.</li>
+    <li><b>Standard users</b>: Up to <b>2</b> parallel sub-agents.</li>
+    <li><b>Pro users</b>: Verified live via the relay balance API (unlocked once balance or cumulative spend/recharge reaches <b>¥100 RMB</b>) — up to <b>5</b> parallel sub-agents (check your live tier and balance in <b>Usage</b>).</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2><span data-l="zh">5. 斜杠命令（内置 Agent 原生命令）</span><span data-l="en">5. Slash Commands (Native Agent Engine)</span></h2>
+  <ul class="clean" data-l="zh">
+    <li>在输入框键入 <b><code>/</code></b> 弹出命令与自定义技能面板（支持 <b>↑↓ 选择、Tab/Enter 填入</b>），工作模式下直接调用内置 Agent 原生命令：</li>
+    <li><b><code>/goal [--max N] &lt;目标&gt;</code></b>：直连原生 <code>/goal</code> 闭环引擎，持续执行与复核直到条件满足（默认上限 <b>45 轮</b>，可在「设置」自由修改 5–200 轮或用 <code>--max N</code> 单次覆盖）。</li>
+    <li><b><code>/plan &lt;需求&gt;</code></b>：启用原生只读规划模式，先调研给方案待确认后再修改。</li>
+    <li><b><code>/verify</code> · <code>/code-review</code> · <code>/simplify</code> · <code>/security-review</code> · <code>/debug</code></b>：原生端到端验证、代码审查、重构精简、安全审计与调试排错技能。</li>
+    <li><b><code>/deep-research</code> · <code>/compact</code> · <code>/context</code> · <code>/init</code></b>：原生深度研究、上下文压缩、Token 占用查看与项目指南初始化。</li>
+    <li><b><code>/team</code> · <code>/clear</code></b>：召唤鱼群并行子代理协同分工，或保留当前目录一键新开会话。</li>
+  </ul>
+  <ul class="clean" data-l="en">
+    <li>Type <b><code>/</code></b> at the start of the input box to open the command &amp; custom-skill palette (<b>↑↓ select · Tab/Enter insert</b>). Work mode connects directly to native Agent engine commands:</li>
+    <li><b><code>/goal [--max N] &lt;condition&gt;</code></b>: Native <code>/goal</code> loop engine—keeps working until the condition is met (default <b>45 turns</b>, customizable 5–200 in Settings or via <code>--max N</code>).</li>
+    <li><b><code>/plan &lt;task&gt;</code></b>: Native read-only planning mode before any edits.</li>
+    <li><b><code>/verify</code> · <code>/code-review</code> · <code>/simplify</code> · <code>/security-review</code> · <code>/debug</code></b>: Native verification, code review, simplification, security review, and debugging skills.</li>
+    <li><b><code>/deep-research</code> · <code>/compact</code> · <code>/context</code> · <code>/init</code></b>: Native deep research, context compaction, context inspector, and project guide generator.</li>
+    <li><b><code>/team</code> · <code>/clear</code></b>: Parallel Fish School teamwork or instant fresh session in the current folder.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2><span data-l="zh">6. 版本显示、自动更新与全盘文件夹浏览</span><span data-l="en">6. Version Badge, Auto-Update &amp; All-Drives Folder Browser</span></h2>
+  <ul class="clean" data-l="zh">
+    <li><b>版本号与自动更新</b>：左侧栏 Fish AI 图标旁及 <b>设置 → 版本与自动更新</b> 会实时显示当前版本号；启动后自动检查腾讯云高速更新源，发现新版本后可一键下载进度条可视化安装并自动重启（macOS 自动替换应用且免拖 DMG，Windows 自动拉起安装器升级）。</li>
+    <li><b>全盘可见与极简浏览</b>：点击选择工作文件夹时，桌面端可直接点右上角 <b>📂 系统窗口选择</b> 打开原生 Finder / 资源管理器；内置浏览器顶部提供 <b>常用位置（桌面/文档/下载/主目录）</b> 与 <b>全部磁盘（Windows 的 C:/D:/E: 及 macOS 外置卷）</b> 一键切换、可点击面包屑路径、实时搜索过滤、新建文件夹，以及每行右侧 <b>选择</b> 按钮一步选中。</li>
+  </ul>
+  <ul class="clean" data-l="en">
+    <li><b>Version &amp; Auto-Update</b>: The current version badge is always shown next to the sidebar Fish AI logo and in <b>Settings → Version &amp; Updates</b>. The app checks automatically on startup and lets you download &amp; install updates in one click with live progress.</li>
+    <li><b>All Drives &amp; Simple Browser</b>: The workspace folder picker includes a 1-click <b>System Picker</b> (native Finder / Explorer dialog in the desktop app), <b>Quick Access</b> (Desktop, Documents, Downloads, Home), <b>All Drives</b> (C:, D:, E: on Windows &amp; external volumes on macOS), clickable breadcrumbs, instant search filter, New Folder, and 1-click Select buttons.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2><span data-l="zh">7. 用量、公告栏、语言切换与帮助</span><span data-l="en">7. Usage, Announcements, Language &amp; Help</span></h2>
+  <ul class="clean" data-l="zh">
+    <li><b>全局快捷键与一键截图即问</b>：在任意软件（PDF 论文、Word、微信、终端报错）按下 <b><code>Option+Space</code>（macOS）/ <code>Alt+Space</code>（Windows）</b> 即可呼出迷你快捷浮窗；或按 <b><code>Option/Alt+Shift+S</code></b> 直接框选屏幕截图发给视觉模型解答，随时点 <b>💬 转入主窗口继续深聊</b>（也可在左侧栏点击 <b>截图即问</b> 打开）。</li>
+    <li><b>每条回复底部费用与省钱明细</b>：每条回复结束后，底部会用一行极淡小字展示所用模型、折扣（如 <code>2折</code> / <code>免费</code>）、Token 消耗、本次折合人民币费用与<b>比官方节省比例</b>，悬停可查看完整输入/输出/缓存明细。</li>
+    <li><b>用量与余额</b>：点击左侧栏 <b>用量</b> 或左下角菜单，实时查看账户余额、Pro 等级、最近 1/7/30 天费用与 Token 消耗分布。</li>
+    <li><b>顶部公告栏</b>：页面顶部蓝色胶囊会展示最新活动与价格通知，点击可展开查看全文；也可在左下角菜单 → <b>公告栏</b>随时回看。</li>
+    <li><b>中英文切换</b>：默认中文，可在左下角菜单 → <b>语言</b> 或 <b>设置</b> 中一键切换中文 / English。</li>
+    <li><b>内容准确性提示</b>：AI 生成的文字、代码、视觉画布与桌面操作建议均可能不准确、不完整、具有误导性或已过时，请对所有事实陈述以及高风险操作独立核实。</li>
+    <li><b>联系作者</b>：点击左下角 <b>账号菜单 → 获取帮助</b> 即可联系我们。</li>
+  </ul>
+  <ul class="clean" data-l="en">
+    <li><b>Global Shortcuts &amp; Screenshot Quick Ask</b>: Press <b><code>Option+Space</code> (macOS) / <code>Alt+Space</code> (Windows)</b> from any app to summon the Quick Ask window, or <b><code>Option/Alt+Shift+S</code></b> to snap any screen region straight to a vision model—then click <b>Continue in Main Window</b> anytime (or click <b>Quick Ask</b> in the left sidebar).</li>
+    <li><b>Per-Reply Cost &amp; Savings Footer</b>: Beneath every completed reply, a subtle footer shows the model, discount tier, token count, estimated/actual RMB cost, and <b>% saved vs. official pricing</b> (hover for full token breakdown).</li>
+    <li><b>Usage &amp; Balance</b>: Click <b>Usage</b> in the sidebar or account menu to inspect live balance, Pro tier status, and 1/7/30-day cost &amp; token charts.</li>
+    <li><b>Announcements</b>: Click the slim pill at the top of the screen to expand full release/pricing notices, or open <b>Account menu → Announcements</b>.</li>
+    <li><b>Language</b>: Switch between Chinese (default) and English anytime via <b>Account menu → Language</b> or <b>Settings</b>.</li>
+    <li><b>Output Accuracy Notice</b>: AI-generated text, code, visual artifacts, and desktop suggestions may be inaccurate, incomplete, misleading, or outdated—independently verify all factual assertions and high-risk actions.</li>
+    <li><b>Get help</b>: Choose <b>Account menu → Get help</b> to reach the author.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2><span data-l="zh">8. 帅鱼（测试版）：屏幕丝滑动笔与键鼠操控</span><span data-l="en">8. Handsome Fish (Beta): On-Screen Pen Drawing &amp; Desktop Control</span></h2>
+  <div data-l="zh">在桌面端点击左侧栏的<b>帅鱼（测试版）</b>，即可打开紧凑的置顶悬浮窗（窗口顶部带有「测试版」提示，功能仍在持续优化中）。它始终显示在所有应用与全屏窗口上方，拖动顶栏即可移到任意副屏或分屏——<b>帅鱼默认锁定所在屏幕操作，不干扰主屏工作</b>。</div>
+  <div data-l="en">In the desktop app, click <b>Handsome Fish (Beta)</b> in the left sidebar to open the compact always-on-top floating window (marked with a Beta notice while under active refinement). Drag it onto any secondary or split display—<b>Handsome Fish locks to whichever display it sits on without disturbing your main screen</b>.</div>
+  <div class="grid3">
+    <div class="mcard">
+      <h3><span data-l="zh">帅鱼操控</span><span data-l="en">Handsome Fish Drive</span></h3>
+      <p data-l="zh">说「点击保存」，帅鱼会用辅助功能编号（<code>AX #N</code>）精准定位控件。应用支持时，可在后台点击或填写内容，不移动鼠标、不抢焦点。否则会用鼠标操作，必要时再用键盘。操作后默认还原鼠标位置。</p>
+      <p data-l="en">Say “Click Save” and Handsome Fish uses accessibility IDs (<code>AX #N</code>) to pinpoint controls. Supported apps allow background clicks and text entry without moving your pointer or taking focus. Otherwise, Fish uses the mouse first and the keyboard as needed. Your pointer returns to its original position by default.</p>
+    </div>
+    <div class="mcard">
+      <h3><span data-l="zh">帅鱼指导 &amp; 丝滑动笔</span><span data-l="en">Handsome Fish Guide &amp; Silky Pen</span></h3>
+      <p data-l="zh">双模式均支持直接在全屏透明画板上丝滑手绘（默认自由动笔 + 色彩填充 + 几何标注），画作会持续保留至下轮新指令或点击顶栏橡皮擦一键清除。</p>
+      <p data-l="en">Both modes feature a full-screen transparent glass canvas with silky-smooth freehand pen strokes (default), fills and geometric annotations. Drawings persist until your next turn or a click on the header eraser.</p>
+    </div>
+    <div class="mcard">
+      <h3><span data-l="zh">快捷提问</span><span data-l="en">Quick Ask</span></h3>
+      <p data-l="zh">按 <code>Option+Space</code>（macOS）或 <code>Alt+Space</code>（Windows）打开快捷浮窗，直接提问或附上截图。这里也能切换到帅鱼指导或帅鱼操控，并在操控模式下选择是否<b>还原真鼠标</b>。</p>
+      <p data-l="en">Press <code>Option+Space</code> (macOS) or <code>Alt+Space</code> (Windows) to open Quick Ask and ask a question with or without a screenshot. You can also switch to Handsome Fish Guide or Drive here and toggle <b>Restore cursor</b> in Drive.</p>
+    </div>
+  </div>
+  <ul class="clean" data-l="zh">
+    <li>点击帅鱼小窗左上角的<b>圣诞帽小鱼</b>可一键折叠成 <code>68×68</code> 悬浮圣诞帽🐟球（拖动移动位置、单击展开）；折叠期间免手点实时语音监听与喊停依然照常工作。</li>
+    <li>帅鱼的回复会在小窗或小鱼球旁的<b>即时气泡</b>中逐字显示，你再次开口或发送消息时气泡会自动消失，也可随时关掉当前气泡或用顶栏「+」旁的气泡按钮停用此功能。</li>
+    <li>操控时，检测到你亲自接管鼠标或键盘，帅鱼会<b>自动暂停</b>。需要继续时，再告诉它下一步要做什么。</li>
+    <li>帅鱼执行任务时<b>无步数上限</b>，运行期间<b>自动防休眠</b>，避免长任务中断。</li>
+    <li>任务运行时，<b>发送</b>会变成红色的<b>停止</b>按钮。点击它或连按两次 <code>Esc</code> 即可停止。若系统允许，也可按 <code>Cmd+Shift+Esc</code>（macOS）或 <code>Ctrl+Shift+Esc</code>（Windows）。</li>
+    <li>在 macOS 上，请为 Fish AI 开启<b>屏幕录制</b>和<b>辅助功能</b>权限。Windows 开箱即用，无需额外设置。</li>
+  </ul>
+  <ul class="clean" data-l="en">
+    <li>Click the <b>Santa-hat fish</b> in the top-left of the compact window to collapse it into a <code>68×68</code> floating fish orb (drag to move, click to expand); hands-free live voice and voice stop keep running while collapsed.</li>
+    <li>The <b>instant speech bubble</b> beside the window or fish orb types out Handsome Fish’s replies and disappears when you speak or send your next message (dismiss it anytime or turn it off with the icon next to <b>+</b>).</li>
+    <li>In Drive, Handsome Fish <b>pauses automatically</b> when it detects you taking over the physical mouse or keyboard. Tell it what to do next when you’re ready to continue.</li>
+    <li>Handsome Fish runs with <b>unlimited steps</b> and automatically <b>prevents system sleep</b> during tasks.</li>
+    <li>While a task runs, <b>Send</b> turns into a red <b>Stop</b> button. Click it or press <code>Esc</code> twice to stop. If your system allows it, you can also press <code>Cmd+Shift+Esc</code> (macOS) or <code>Ctrl+Shift+Esc</code> (Windows).</li>
+    <li>On macOS, grant Fish AI <b>Screen Recording</b> and <b>Accessibility</b> permissions. Windows works out of the box.</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h2><span data-l="zh">9. 语音输入与免手点实时对话</span><span data-l="en">9. Voice Input &amp; Hands-Free Live Voice</span></h2>
+  <div data-l="zh"><b>帅鱼悬浮窗</b>支持<b>免手点实时语音对话</b>：打开后自动持续监听（无需手点麦克风），直接开口说话停顿片刻即可自动识别并执行；帅鱼操作过程中随时开口即可立刻打断——喊「停 / 停下 / 别动 / stop」立即停手，说出新指令则保留记忆直接改道执行。主窗口（<b>对话、工作、设计</b>）与<b>快捷浮窗</b>输入框旁同样提供麦克风按钮（点击开关或按住说话）。</div>
+  <div data-l="en">The <b>Handsome Fish floating window</b> supports <b>hands-free real-time voice</b>: it listens continuously once authorized (no manual clicking), automatically transcribes after a brief pause, and runs your request immediately. Speak anytime while it is acting to barge in instantly—say “stop / wait / cancel” to halt, or speak a new instruction to redirect with full conversation memory. The main window (<b>Chat, Work, or Design</b>) and <b>Quick Window</b> also include a microphone button beside <b>Send</b>.</div>
+  <p data-l="zh">macOS 26+ 默认优先使用系统自带 <b>Apple Speech 端侧毫秒级识别</b>（零网延、零费用），其他平台或识别为空时自动回退 Fish AI 云端 <code>gpt-4o-transcribe</code>。</p>
+  <p data-l="en">On macOS 26+, Handsome Fish prioritizes on-device <b>Apple Speech</b> for sub-100ms local recognition, automatically falling back to Fish AI cloud <code>gpt-4o-transcribe</code> on Windows or older macOS.</p>
+</div>
+
+<div class="card">
+  <h2><span data-l="zh">10. 视觉画布（测试版）：纯白实时视觉交互与语音画笔</span><span data-l="en">10. Visual Canvas (Beta): Pure-White Live Visual Interaction &amp; Freehand Pen</span></h2>
+  <div data-l="zh">点击左侧栏的<b>视觉画布（测试版）</b>或访问 <code>/canvas</code>，即可进入以<b>纯白画布</b>为主战场的实时视觉交互空间。在这里无需翻看冗长文字，只需直接开口与 AI 交流，画布上的交互式 HTML 作品与任意画笔标注会随你的语音实时演变。</div>
+  <div data-l="en">Click <b>Visual Canvas (Beta)</b> in the left sidebar or visit <code>/canvas</code> to open a full-bleed <b>pure-white canvas</b> built for live voice-driven visual interaction—replacing chat walls with real-time interactive HTML artifacts and silky freehand pen guidance.</div>
+  <ul class="clean" data-l="zh">
+    <li><b>严格行动优先级</b>：Agent 永远优先<b>实时创建/修改 HTML Artifact</b>（支持无闪烁实时脚本微调与版本切换），其次用<b>丝滑任意画笔、指示鱼、圈选与箭头</b>直接在画布上指点标注，<b>纯文字永远排在最后</b>（仅在必要时在画布上写简短标注或极短提示）。</li>
+    <li><b>2D 默认 · 按需 3D</b>：默认生成清爽的 2D 矢量/交互图；只需口头说「改成 3D / 立体展示」或点击左上角 <code>3D</code> 切换按钮，即可无缝转为可拖拽旋转、滚轮缩放的离线纯白 3D 交互场景。</li>
+    <li><b>清爽学术预设</b>：默认遵循 2017 年经典论文 <i>Attention Is All You Need</i> Figure 1 的极简清爽风格——纯白背景、柔和马卡龙色块、细线边框与清晰箭头，视觉零干扰。</li>
+    <li><b>语音与圈选联动</b>：底部极简悬浮舱的麦克风按钮<b>默认关闭、点击开启/关闭</b>（开启后可随时说话或喊「停」打断，默认使用 <code>gpt-6.1-terra</code>）；也可点右上角画笔按钮直接在画布上圈出任意区域，再开口提问「帮我改一下这里」。</li>
+  </ul>
+  <ul class="clean" data-l="en">
+    <li><b>Strict Action Priority</b>: The agent prioritizes <b>real-time HTML Artifact creation and live patching</b> first, <b>silky freehand pen strokes, swimming pointer, circles and arrows</b> second, and keeps <b>text strictly last</b> (concise on-canvas labels or ultra-short whispers only when truly needed).</li>
+    <li><b>2D by Default, 3D on Request</b>: Generates crisp 2D interactive diagrams by default, and switches smoothly to interactive drag-to-orbit 3D scenes on a pure-white studio backdrop whenever you ask for 3D or toggle <code>3D</code>.</li>
+    <li><b>Clean Academic Aesthetic</b>: Styled after Vaswani et al. (2017) <i>Attention Is All You Need</i> Figure 1—pure white canvas, soft pastel blocks, crisp hairline strokes, generous whitespace, and zero clutter.</li>
+    <li><b>Click-to-Toggle Voice &amp; Sketch Context</b>: Voice in the minimal bottom dock starts <b>off by default</b>—click the mic button to start or stop live listening with barge-in (default model <code>gpt-6.1-terra</code>), or toggle the top-right sketch pen to circle any region before speaking.</li>
+  </ul>
+</div>
+
+<script>
+const b = document.body;
+const syncLang = (l) => {
+  b.dataset.lang = l === 'en' ? 'en' : 'zh';
+  document.documentElement.lang = b.dataset.lang === 'zh' ? 'zh-CN' : 'en';
+  document.title = b.dataset.lang === 'zh' ? '使用教程 · Fish AI' : 'User Guide · Fish AI';
+  L.textContent = b.dataset.lang === 'en' ? '中文' : 'English';
+};
+const L = document.getElementById('lang');
+syncLang(typeof getAppLang === 'function' ? getAppLang() : 'zh');
+L.onclick = () => syncLang(b.dataset.lang === 'en' ? 'zh' : 'en');
+</script></body></html>

@@ -1,0 +1,367 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Settings</title>
+<link rel="stylesheet" href="/_local/common.css"><script src="/_local/common.js"></script>
+<style>body{padding:22px 26px;overflow:auto}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+section{margin-bottom:18px}.prof{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}.prof:first-of-type{border-top:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.x{font-size:20px;line-height:1;padding:2px 9px}
+.active-pill{background:var(--accent);color:#fff;font-size:11px;padding:1px 7px;border-radius:99px}
+.lang-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.lang-seg{display:inline-flex;padding:3px;border-radius:10px;border:1px solid var(--line);background:rgba(128,128,128,.06);gap:2px}
+.lang-seg button{border:0;background:transparent;padding:6px 16px;border-radius:7px;font-size:13px;font-weight:550;cursor:pointer;color:inherit;opacity:.75;transition:background .15s,color .15s,opacity .15s}
+.lang-seg button:hover{opacity:1}
+.lang-seg button.on{background:#2563eb;color:#fff;opacity:1}
+.mrow{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:12.5px}
+.mrow:first-child{border-top:0}
+.mst{display:inline-flex;align-items:center;justify-content:center;min-width:56px;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;flex:none}
+.mst.ok{background:rgba(22,163,74,.12);color:#15803d}
+.mst.fail{background:rgba(220,38,38,.12);color:#b91c1c}
+.mst.idle{background:rgba(128,128,128,.12);opacity:.7}
+@media(prefers-color-scheme:dark){.mst.ok{background:rgba(74,222,128,.16);color:#4ade80}.mst.fail{background:rgba(248,113,113,.16);color:#f87171}}
+.mbubble{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:600;background:rgba(22,163,74,.14);color:#15803d;border:1px solid rgba(22,163,74,.28);margin-left:6px;white-space:nowrap}
+.mbubble.free,.mbubble.discount{background:rgba(22,163,74,.18);color:#15803d;border-color:rgba(22,163,74,.4)}
+@media(prefers-color-scheme:dark){.mbubble{background:rgba(34,197,94,.16);color:#4ade80;border-color:rgba(74,222,128,.32)}.mbubble.free,.mbubble.discount{background:rgba(34,197,94,.24);color:#86efac;border-color:rgba(74,222,128,.48)}}
+.mreply{font-size:11.5px;opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}
+.mtestbtn{padding:3px 9px;font-size:11.5px;flex:none}
+.ver-pill{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:rgba(37,99,235,.12);color:#2563eb;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.upbar{height:7px;border-radius:999px;background:rgba(128,128,128,.18);overflow:hidden;margin-top:8px}
+.upfill{height:100%;background:#2563eb;border-radius:999px;transition:width .2s ease}</style></head><body>
+<div class="top"><div class="row" style="gap:10px;align-items:center"><h1 id="pageTitle" style="margin:0">Settings</h1><span class="ver-pill" id="appVerBadge">v—</span></div><button class="x" onclick="closeOverlay()" aria-label="Close">×</button></div>
+
+<section class="card" id="updateCard">
+  <div class="lang-row">
+    <div style="min-width:0;flex:1">
+      <h2 id="h-upd" style="margin:0 0 4px">Version &amp; Updates</h2>
+      <div id="updStatus" class="muted" style="font-size:12.5px">Checking version…</div>
+      <div class="upbar" id="updBar" hidden><div class="upfill" id="updFill" style="width:0%"></div></div>
+    </div>
+    <div class="row" style="gap:6px;flex:none">
+      <button type="button" id="updCheckBtn">Check for updates</button>
+      <button type="button" class="primary" id="updActBtn" hidden>Download</button>
+    </div>
+  </div>
+</section>
+
+<section class="card" id="langCard">
+  <div class="lang-row">
+    <div>
+      <h2 id="h-lang" style="margin:0 0 4px">Language / 语言</h2>
+      <div id="d-lang" class="muted" style="font-size:12.5px">Choose the display language for Fish AI.</div>
+    </div>
+    <div class="lang-seg" id="langSeg" role="radiogroup" aria-label="Language">
+      <button type="button" data-lang="zh">中文</button>
+      <button type="button" data-lang="en">English</button>
+    </div>
+  </div>
+</section>
+
+<section class="card" id="quickCard">
+  <h2 id="h-quick">全局快捷键与一键截图即问</h2>
+  <p id="d-quick" class="muted" style="margin:0 0 10px">在任意软件（PDF、Word、微信、报错弹窗）按下全局快捷键即可弹出迷你浮窗，框选截图后直接发给视觉模型解答，并可一键转入主窗口继续深聊。</p>
+  <div class="row" style="gap:10px;flex-wrap:wrap">
+    <div style="flex:1;min-width:190px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:rgba(128,128,128,.04)">
+      <div id="l-sc-quick" class="muted" style="font-size:11.5px">呼出 / 隐藏快捷浮窗</div>
+      <div id="v-sc-quick" style="font-weight:650;font-size:13.5px;margin-top:2px;font-family:ui-monospace,Menlo,Consolas,monospace">Option+Space</div>
+    </div>
+    <div style="flex:1;min-width:190px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:rgba(128,128,128,.04)">
+      <div id="l-sc-snip" class="muted" style="font-size:11.5px">直接框选截图并提问</div>
+      <div id="v-sc-snip" style="font-weight:650;font-size:13.5px;margin-top:2px;font-family:ui-monospace,Menlo,Consolas,monospace">Option+Shift+S</div>
+    </div>
+    <button type="button" id="openQuickNow" class="primary">📸 打开快捷浮窗</button>
+  </div>
+</section>
+
+<section class="card"><h2 id="h-api">API keys</h2>
+<p id="d-api" class="muted">Choose which API key the whole app uses (Chat, Design, and Work). Keys are stored locally on this computer only (<code>data/local-settings.json</code>).</p>
+<div id="profiles"></div>
+<div class="row" style="margin-top:10px"><button id="add">+ Add API key</button><span id="effective" class="muted"></span></div>
+<form id="form" hidden style="margin-top:14px;border-top:1px solid var(--line);padding-top:6px">
+<div class="grid"><div><label class="f" id="l-name">Name</label><input id="f-name" placeholder="My Fish AI relay" required></div>
+<div><label class="f" id="l-type" for="f-type">Type</label><select id="f-type"><option value="relay" id="opt-relay">Relay / unified API (Bearer token)</option><option value="direct" id="opt-direct">Direct API (x-api-key)</option></select></div></div>
+<label class="f" id="l-url" for="f-url">Base URL</label><input id="f-url" type="url" autocomplete="off">
+<label class="f"><span id="l-key">API key</span> <span id="f-hint" class="muted"></span></label><input id="f-token" type="password" autocomplete="off" placeholder="paste key">
+<label class="f" id="l-model">Default model (optional)</label><input id="f-model" placeholder="gpt-6.2-sol">
+<div class="row" style="margin-top:12px"><button class="primary" type="submit" id="saveProfBtn">Save</button><button type="button" id="cancel">Cancel</button><span id="msg" class="muted"></span></div></form></section>
+
+<section class="card"><h2 id="h-models">Models</h2>
+<div class="row"><span id="mstat" class="muted grow">Detecting upstream models…</span><button id="mrefresh">Refresh &amp; test all</button></div>
+<div id="mlist" style="margin-top:10px;max-height:280px;overflow:auto"></div></section>
+
+<section class="card"><h2 id="h-work">Work agent</h2>
+<label class="f" id="l-ws">Default workspace folder</label>
+<div class="row" style="gap:8px"><input id="ws" class="grow" placeholder="/Users/you/projects/my-app"><button type="button" id="wsBrowse" hidden>Browse…</button></div>
+<div class="grid">
+  <div>
+    <label class="f" id="l-goal-turns">/goal max turns</label>
+    <input id="goalTurns" type="number" min="5" max="200" step="1" value="45">
+    <div id="d-goal-turns" class="muted" style="font-size:11.5px;margin-top:4px">Default: 45 (range 5–200; override per run with <code>/goal --max N</code>)</div>
+  </div>
+  <div>
+    <label class="f" id="l-plan">Account tier (Sub-agent limit)</label>
+    <div id="planReadout" style="padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:13px;background:rgba(128,128,128,.05)">—</div>
+    <div id="d-plan" class="muted" style="font-size:11.5px;margin-top:4px">Verified from balance: Pro (5 sub-agents) unlocks automatically over ¥100 RMB</div>
+  </div>
+</div>
+<label class="row" style="margin-top:10px;gap:8px"><input id="auto" type="checkbox" style="width:auto"> <span id="l-auto">Run file edits and shell commands without asking (off = ask each time)</span></label>
+<div class="row" style="margin-top:10px"><button id="saveAgent">Save</button></div></section>
+
+<section class="card" id="contact"><h2 id="h-contact">Contact the author (Get help)</h2>
+<p id="d-contact" class="muted">“Get help” in the account menu emails this address. Leave blank until you are ready to set the author's email.</p>
+<div class="row"><input id="email" type="email" placeholder="author@example.com" class="grow"><button id="saveEmail">Save</button><button id="openMail" type="button">Email now</button></div></section>
+<script>
+let S=null,U=null,updPoll=null,editing=null;const $=id=>document.getElementById(id);
+function fmtB(n){const v=Number(n||0);if(v>=1048576)return(v/1048576).toFixed(1)+' MB';if(v>=1024)return(v/1024).toFixed(0)+' KB';return v+' B'}
+function applyStaticI18n(){
+ const zh=getAppLang()==='zh';
+ document.title=zh?'设置 · Fish AI':'Settings · Fish AI';
+ $('pageTitle').textContent=zh?'设置':'Settings';
+ $('h-upd').textContent=zh?'版本与自动更新':'Version & Updates';
+ $('updCheckBtn').textContent=zh?'检查更新':'Check for updates';
+ $('wsBrowse').textContent=zh?'系统选择…':'Browse…';
+ $('h-lang').textContent=zh?'语言设置 (Language)':'Language / 语言';
+ $('d-lang').textContent=zh?'选择 Fish AI 客户端的界面显示语言。':'Choose the display language for Fish AI.';
+ $('langSeg').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.lang===getAppLang()));
+ $('h-quick').textContent=zh?'全局快捷键与一键截图即问':'Global Shortcuts & Screenshot Quick Ask';
+ $('d-quick').textContent=zh?'在任意软件（PDF、Word、微信、报错弹窗）按下全局快捷键即可弹出迷你浮窗，框选截图直接发给视觉模型解答，并支持一键转入主窗口继续深聊。':'Summon the floating Quick Ask window from any app, snap a screen region directly to a vision model, and hand off to the main window in one click.';
+ $('l-sc-quick').textContent=zh?'呼出 / 隐藏快捷浮窗':'Toggle Quick Ask window';
+ $('l-sc-snip').textContent=zh?'直接框选截图并提问':'Snap screen region & ask';
+ $('openQuickNow').textContent=zh?'📸 打开快捷浮窗':'📸 Open Quick Ask';
+ $('h-api').textContent=zh?'API 密钥':'API keys';
+ $('d-api').innerHTML=zh
+  ?'选择整个客户端（对话、设计与工作模式）使用的 API 密钥。密钥仅保存在本地电脑（<code>data/local-settings.json</code>）。'
+  :'Choose which API key the whole app uses (Chat, Design, and Work). Keys are stored locally on this computer only (<code>data/local-settings.json</code>).';
+ $('add').textContent=zh?'+ 添加 API 密钥':'+ Add API key';
+ $('l-name').textContent=zh?'名称':'Name';
+ $('f-name').placeholder=zh?'我的中转站 / 自定义接口':'My Fish AI relay';
+ $('l-type').textContent=zh?'接口类型':'Type';
+ $('opt-relay').textContent=zh?'中转站 / 统一接口 (Bearer Token)':'Relay / unified API (Bearer token)';
+ $('opt-direct').textContent=zh?'直连接口 (x-api-key)':'Direct API (x-api-key)';
+ $('l-url').textContent=zh?'接口地址 (Base URL)':'Base URL';
+ updateProfileHints();
+ $('l-key').textContent=zh?'API 密钥':'API key';
+ $('f-token').placeholder=zh?'粘贴密钥':'paste key';
+ $('l-model').textContent=zh?'默认模型（可选）':'Default model (optional)';
+ $('saveProfBtn').textContent=zh?'保存':'Save';
+ $('cancel').textContent=zh?'取消':'Cancel';
+ $('h-models').textContent=zh?'模型列表与检测':'Models';
+ if(!$('mrefresh').disabled)$('mrefresh').textContent=zh?'刷新并全部测试':'Refresh & test all';
+ $('h-work').textContent=zh?'工作模式与 /goal 代理设置':'Work & /goal agent';
+ $('l-ws').textContent=zh?'默认工作目录':'Default workspace folder';
+ $('l-goal-turns').textContent=zh?'/goal 最大执行轮数':'/goal max turns';
+ $('d-goal-turns').innerHTML=zh?'默认 45 轮（可设 5–200；单次可用 <code>/goal --max 80</code> 临时覆盖）':'Default: 45 (5–200; override per run with <code>/goal --max 80</code>)';
+ $('l-plan').textContent=zh?'当前等级（子代理上限）':'Account tier (Sub-agent limit)';
+ $('d-plan').textContent=zh?'按余额自动核验：累计充值超 ¥100 自动解锁 Pro 5 个子代理':'Verified via balance: Pro (5 sub-agents) unlocks automatically over ¥100 RMB';
+ $('l-auto').textContent=zh?'自动执行文件修改和终端命令（关闭则每次运行前询问确认）':'Run file edits and shell commands without asking (off = ask each time)';
+ $('saveAgent').textContent=zh?'保存':'Save';
+ $('h-contact').textContent=zh?'联系作者（获取帮助）':'Contact the author (Get help)';
+ $('d-contact').textContent=zh?'点击账号菜单中的“获取帮助”会向此邮箱发信；暂不配置可留空。':'“Get help” in the account menu emails this address. Leave blank until you are ready to set the author\'s email.';
+ $('saveEmail').textContent=zh?'保存':'Save';
+ $('openMail').textContent=zh?'立即发邮件':'Email now';
+}
+async function load(){
+ S=await api('/settings');
+ if(S.language==='zh'||S.language==='en')setAppLang(S.language,false);
+ applyStaticI18n();
+ render();
+ loadUpdateStatus(false);
+}
+function renderUpdate(){
+ const zh=getAppLang()==='zh';
+ const ver=U?.currentVersion||S?.appVersion||'—';
+ const plat=S?.platform==='darwin'?'macOS':S?.platform==='win32'?'Windows':(S?.platform||'');
+ $('appVerBadge').textContent='v'+ver;
+ const st=$('updStatus'),bar=$('updBar'),fill=$('updFill'),chk=$('updCheckBtn'),act=$('updActBtn');
+ if(!U){st.textContent=zh?`当前版本：v${ver}${plat?' ('+plat+' '+(S?.arch||'')+')':''}`:`Current version: v${ver}${plat?' ('+plat+' '+(S?.arch||'')+')':''}`;bar.hidden=true;act.hidden=true;return}
+ chk.disabled=(U.state==='checking'||U.state==='downloading'||U.state==='installing');
+ if(U.state==='checking'){
+  st.textContent=zh?'正在检查新版本…':'Checking for updates…';bar.hidden=true;act.hidden=true;
+ }else if(U.state==='downloading'){
+  st.textContent=zh?`正在下载 v${U.latestVersion}：${U.percent||0}%（${fmtB(U.downloadedBytes)}${U.totalBytes?' / '+fmtB(U.totalBytes):''}${U.speedBps?' · '+fmtB(U.speedBps)+'/s':''}）`:`Downloading v${U.latestVersion}: ${U.percent||0}% (${fmtB(U.downloadedBytes)}${U.totalBytes?' / '+fmtB(U.totalBytes):''})`;
+  bar.hidden=false;fill.style.width=Math.max(2,Math.min(100,U.percent||0))+'%';
+  act.hidden=false;act.textContent=zh?'取消下载':'Cancel';act.className='';act.dataset.mode='cancel';
+ }else if(U.state==='downloaded'){
+  st.textContent=zh?`新版本 v${U.latestVersion} 已下载完成，点击右侧立即安装并重启。`:`v${U.latestVersion} downloaded. Click Install & Restart.`;
+  bar.hidden=false;fill.style.width='100%';
+  act.hidden=false;act.textContent=zh?'立即安装并重启':'Install & Restart';act.className='primary';act.dataset.mode='install';
+ }else if(U.state==='installing'){
+  st.textContent=zh?'正在安装更新并重启 Fish AI…':'Installing update and restarting…';
+  bar.hidden=false;fill.style.width='100%';act.hidden=true;
+ }else if(U.state==='error'){
+  st.textContent=(zh?'检查/下载失败：':'Update error: ')+(U.error||'');bar.hidden=true;act.hidden=!U.hasUpdate;
+ }else if(U.hasUpdate){
+  st.textContent=zh?`发现新版本 v${U.latestVersion}（当前 v${ver}），支持腾讯云高速一键更新！`:`New version v${U.latestVersion} available (current v${ver}).`;
+  bar.hidden=true;act.hidden=false;act.textContent=zh?`下载 v${U.latestVersion}`:`Download v${U.latestVersion}`;act.className='primary';act.dataset.mode='download';
+ }else{
+  st.textContent=zh?`当前已是最新版本 v${ver}${plat?' · '+plat+' '+(S?.arch||''):''}`:`Up to date: v${ver}${plat?' · '+plat+' '+(S?.arch||''):''}`;
+  bar.hidden=true;act.hidden=true;
+ }
+}
+async function loadUpdateStatus(refresh){
+ try{U=await api('/app/update?check=1'+(refresh?'&refresh=1':''));renderUpdate();if(U.state==='downloading')startUpdPoll()}catch(e){U={currentVersion:S?.appVersion,state:'error',error:e.message};renderUpdate()}
+}
+function startUpdPoll(){
+ if(updPoll)return;
+ updPoll=setInterval(async()=>{try{U=await api('/app/update');renderUpdate();if(U.state!=='downloading'&&U.state!=='checking'&&U.state!=='installing'){clearInterval(updPoll);updPoll=null}}catch{}},600);
+}
+function render(){
+ const zh=getAppLang()==='zh';
+ const envRow=`<div class="prof"><input type="radio" name="act" style="width:auto" ${!S.activeId?'checked':''} data-use="">
+ <div class="grow"><b>${zh?'内置 .env 默认配置':'Built-in .env default'}</b> <span class="badge">.env</span>${!S.activeId?` <span class="active-pill">${zh?'当前使用':'Active'}</span>`:''}
+ <div class="muted">${esc(S.effective.baseUrl)} · ${zh?'密钥':'key'} ${S.effective.hasToken?(zh?'已配置':'configured'):(zh?'未配置':'missing')}${!S.activeId&&S.effective.model?' · '+esc(S.effective.model):''}</div></div>
+ <button data-test="">${zh?'测试':'Test'}</button></div>`;
+ const rows=S.profiles.map(p=>`<div class="prof"><input type="radio" name="act" style="width:auto" ${p.id===S.activeId?'checked':''} data-use="${p.id}">
+ <div class="grow"><b>${esc(p.name)}</b> <span class="badge">${isDirect(p.type)?t('Direct API','直连接口'):t('Relay','中转站')}</span>${p.id===S.activeId?` <span class="active-pill">${zh?'当前使用':'Active'}</span>`:''}
+ <div class="muted">${esc(p.baseUrl||(zh?'默认地址':'default URL'))} · ${zh?'密钥':'key'} ${p.hasToken?esc(p.tokenHint):(zh?'未配置':'missing')}${p.model?' · '+esc(p.model):''}</div></div>
+ <button data-test="${p.id}">${zh?'测试':'Test'}</button><button data-edit="${p.id}">${zh?'编辑':'Edit'}</button><button class="danger" data-del="${p.id}">${zh?'删除':'Delete'}</button></div>`).join('');
+ $('profiles').innerHTML=envRow+rows;
+ $('ws').value=S.agent.workspace||'';
+ $('wsBrowse').hidden=!S.hasNativePicker;
+ if(S.appVersion)$('appVerBadge').textContent='v'+S.appVersion;
+ if(S.shortcuts){
+  if(S.shortcuts.quickAsk)$('v-sc-quick').textContent=S.shortcuts.quickAsk;
+  if(S.shortcuts.screenshotAsk)$('v-sc-snip').textContent=S.shortcuts.screenshotAsk;
+ }
+ renderUpdate();
+ $('goalTurns').value=S.agent.goalMaxTurns||45;
+ $('planReadout').textContent=S.plan==='paid'?(zh?`Pro 会员 · 最多 ${S.maxSubagents||5} 个并行子代理`:`Pro Tier · max ${S.maxSubagents||5} sub-agents`):(zh?`普通版 · 最多 ${S.maxSubagents||2} 个并行子代理`:`Standard · max ${S.maxSubagents||2} sub-agents`);
+ $('auto').checked=!!S.agent.autoRun;$('email').value=S.authorEmail||'';
+ renderModels();
+}
+function renderModels(){
+ const zh=getAppLang()==='zh';
+ const d=S.modelDiscovery||{};
+ const src=(zh
+  ?{listing:'上游目录',probe:'实时探测',cache:'本地缓存',fallback:'内置兜底'}
+  :{listing:'upstream listing',probe:'live probe',cache:'cache',fallback:'built-in fallback'})[d.source]||d.source||(zh?'内置兜底':'built-in fallback');
+ const ago=d.updatedAt?Math.max(0,Math.round((Date.now()-new Date(d.updatedAt).getTime())/60000)):null;
+ const allList=Array.isArray(d.testList)?d.testList:[];
+ const hasPassed=allList.some(m=>m.ok===true);
+ const list=hasPassed?allList.filter(m=>m.ok!==false):allList;
+ let line=d.probing
+  ?(zh?'正在向所有模型发送 "hi" 检测可用性…':'Testing every model with "hi"…')
+  :(zh?`${list.length} 个可用模型`:`${list.length} active model${list.length===1?'':'s'}`);
+ if(!d.probing)line+=zh?` · 来源：${src}`:` · source: ${src}`;
+ if(ago!==null&&!d.probing)line+=zh?` · 更新于 ${ago<1?'刚刚':ago+' 分钟前'}`:` · updated ${ago<1?'just now':ago+' min ago'}`;
+ if(d.error)line+=` · ⚠ ${d.error}`;
+  $('mstat').textContent=line;
+ if(!list.length){$('mlist').innerHTML=`<div class="muted" style="font-size:12px">${zh?'暂无可用模型，请点击“刷新并全部测试”进行检测。':'No active models yet. Click “Refresh &amp; test all” to check.'}</div>`;return}
+ const catDefs=[
+  {id:'gpt',zh:'GPT',en:'GPT'},
+  {id:'gemini',zh:'Gemini',en:'Gemini'},
+  {id:'claude',zh:'Claude',en:'Claude'},
+  {id:'cn',zh:'国模',en:'Chinese'},
+  {id:'other',zh:'其他',en:'Other'},
+ ];
+ const renderRow=m=>{
+  const cls=m.ok===true?'ok':m.ok===false?'fail':'idle';
+  const lbl=m.ok===true?(zh?'✓ 可用':'✓ OK'):m.ok===false?(zh?'✗ 失败':'✗ Failed'):(zh?'未测试':'Untested');
+  const info=m.ok===true
+   ?`${m.ms!=null?m.ms+'ms':''}${m.reply?' · “'+esc(m.reply)+'”':''}`
+   :m.ok===false
+    ?`${m.httpStatus?m.httpStatus+' ':''}${esc(m.error||(zh?'失败':'Failed'))}`
+    :esc(m.wireId||'');
+  const billHtml=m.billing?.badge?`<span class="mbubble ${esc(m.billing.tier||'')}">${esc(m.billing.badge)}</span>`:'';
+  return `<div class="mrow">
+   <span class="mst ${cls}">${lbl}</span>
+   <div class="grow" style="min-width:0"><div style="display:flex;align-items:center;min-width:0"><span style="font-weight:540;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.name)}</span>${billHtml}</div><div class="muted" style="font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.wireId)}</div></div>
+   <span class="mreply" title="${esc(info)}">${info}</span>
+   <button type="button" class="mtestbtn" data-mtest="${esc(m.id)}">${zh?'测试':'Test'}</button>
+  </div>`;
+ };
+ const groups=catDefs.map(c=>({cat:c,items:list.filter(m=>(m.category||'other')===c.id)})).filter(g=>g.items.length);
+ $('mlist').innerHTML=groups.map(g=>`<div style="font-size:11.5px;font-weight:620;color:var(--m);margin:8px 0 3px;letter-spacing:.02em">${esc(zh?g.cat.zh:g.cat.en)} (${g.items.length})</div>`+g.items.map(renderRow).join('')).join('');
+}
+function notifyModelsChanged(){try{window.parent.postMessage({type:'models-updated'},'*')}catch{}}
+$('langSeg').addEventListener('click',async e=>{
+ const b=e.target.closest('button[data-lang]');if(!b)return;
+ const lang=b.dataset.lang==='zh'?'zh':'en';
+ setAppLang(lang,true);
+ applyStaticI18n();
+ if(S)render();
+ try{
+  S=await api('/settings',{method:'PUT',body:{language:lang}});
+  toast(lang==='zh'?'已切换为中文':'Switched to English');
+ }catch(x){toast(x.message)}
+});
+$('profiles').addEventListener('click',async e=>{const t=e.target;const zh=getAppLang()==='zh';
+ try{
+ const profile=S.profiles.find(p=>p.id===(t.dataset.use||t.dataset.test));
+ if(profile&&isDirect(profile.type)&&isRelayUrl(profile.baseUrl)){
+  e.preventDefault();openForm(profile);showUrlError();return;
+ }
+ if('use' in t.dataset){S=await api('/settings/active',{method:'POST',body:{id:t.dataset.use||null}});render();notifyModelsChanged();toast(zh?'已切换 API 密钥':'Switched API key')}
+ if(t.dataset.del&&confirm(zh?'确定删除此 API 密钥？':'Delete this API key?')){S=await api('/settings/profiles/'+t.dataset.del,{method:'DELETE'});render();notifyModelsChanged()}
+ if(t.dataset.edit)openForm(S.profiles.find(p=>p.id===t.dataset.edit));
+ if('test' in t.dataset){t.textContent=zh?'测试中…':'Testing…';const r=await api('/settings/test',{method:'POST',body:{id:t.dataset.test||null}});t.textContent=zh?'测试':'Test';toast(r.ok?(zh?'连接成功':'Connection OK'):(zh?'连接失败：':'Failed: ')+(r.message||r.status))}
+ }catch(x){toast(x.message)}});
+const relayHost='fishapi.kdns.fr';
+const relayUrl='https://'+relayHost;
+const isDirect=type=>type==='direct'||type==='anthropic';
+function isRelayUrl(value){
+ if(String(value).toLowerCase().includes(relayHost))return true;
+ // URL canonicalization also catches encoded letters and Unicode dots.
+ try{return new URL(value).hostname.replace(/\.+$/,'').endsWith(relayHost)}catch{return false}
+}
+function validDirectUrl(value){
+ return /^https?:\/\//i.test(value)&&URL.canParse(value)&&!isRelayUrl(value);
+}
+function showUrlError(){
+ $('msg').textContent=t('Enter the direct API base URL. The relay address cannot be used here.','请填写直连接口地址，不能使用默认中转站地址。');
+ $('f-url').focus();
+}
+function updateProfileHints(){
+ const direct=isDirect($('f-type').value);
+ const changedType=editing&&isDirect(editing.type)!==direct;
+ $('f-url').placeholder=direct?t('Enter the direct API base URL','请输入直连接口地址'):relayUrl;
+ $('f-url').required=direct;
+ $('f-token').required=!!(editing?.hasToken&&changedType);
+ $('f-hint').textContent=!editing?.hasToken?'':changedType
+  ?t('(enter a new key for this API type)','（切换接口类型后请重新填写密钥）')
+  :t('(leave blank to keep '+editing.tokenHint+')','（留空则保留 '+editing.tokenHint+'）');
+}
+function syncProfileType(){
+ const url=$('f-url');
+ if(isDirect($('f-type').value)&&isRelayUrl(url.value))url.value='';
+ $('f-token').value='';
+ $('msg').textContent='';
+ updateProfileHints();
+}
+function openForm(p){
+ editing=p||null;
+ $('form').hidden=false;
+ $('f-name').value=p?p.name:'Fish API';
+ $('f-type').value=isDirect(p?.type)?'direct':'relay';
+ $('f-url').value=p?p.baseUrl||'':relayUrl;
+ $('f-model').value=p?p.model:'';
+ syncProfileType();
+ ($('f-url').required&&!$('f-url').value?$('f-url'):$('f-token')).focus();
+}
+$('f-type').onchange=syncProfileType;
+$('add').onclick=()=>openForm(null);$('cancel').onclick=()=>$('form').hidden=true;
+$('form').onsubmit=async e=>{
+ e.preventDefault();
+ const type=$('f-type').value,baseUrl=$('f-url').value.trim();
+ // Never rely on an implicit server default for direct credentials.
+ if(isDirect(type)&&!validDirectUrl(baseUrl))return showUrlError();
+ try{
+  S=await api('/settings/profiles',{method:'POST',body:{id:editing?.id,name:$('f-name').value,type,baseUrl,token:$('f-token').value,model:$('f-model').value}});
+  $('form').hidden=true;render();notifyModelsChanged();toast(t('Saved','已保存'));
+ }catch(x){$('msg').textContent=x.message}
+};
+$('saveAgent').onclick=async()=>{try{const gt=Math.max(5,Math.min(200,Math.round(Number($('goalTurns').value)||45)));$('goalTurns').value=gt;S=await api('/settings',{method:'PUT',body:{agent:{workspace:$('ws').value,autoRun:$('auto').checked,goalMaxTurns:gt}}});toast(t('Saved','已保存'))}catch(x){toast(x.message)}};
+$('wsBrowse').onclick=async()=>{try{const r=await api('/agent/dirs/native',{method:'POST',body:{path:$('ws').value}});if(r&&!r.canceled&&r.path){$('ws').value=r.path;toast(getAppLang()==='zh'?'已选择目录，请点击保存':'Folder selected — click Save')}}catch(x){toast(x.message)}};
+$('updCheckBtn').onclick=()=>loadUpdateStatus(true);
+$('updActBtn').onclick=async()=>{
+ const mode=$('updActBtn').dataset.mode;
+ try{
+  if(mode==='download'){U=await api('/app/update/download',{method:'POST',body:{}});renderUpdate();startUpdPoll();}
+  else if(mode==='cancel'){U=await api('/app/update/cancel',{method:'POST',body:{}});renderUpdate();}
+  else if(mode==='install'){if(U){U.state='installing';renderUpdate();}await api('/app/update/install',{method:'POST',body:{}});}
+ }catch(x){toast(x.message)}
+};
+$('mrefresh').onclick=async()=>{const zh=getAppLang()==='zh';try{$('mrefresh').disabled=true;$('mrefresh').textContent=zh?'测试中…':'Testing…';$('mstat').textContent=zh?'正在向所有模型发送 "hi" 验证可用性…':'Sending "hi" to every model to verify availability…';S=await api('/settings/models/refresh',{method:'POST'});render();notifyModelsChanged();const d=S.modelDiscovery||{};toast(zh?`模型测试完成：${d.passedCount??0} 可用，${d.failedCount??0} 失败`:`Model test complete: ${d.passedCount??0} OK, ${d.failedCount??0} failed`)}catch(x){toast(x.message)}finally{$('mrefresh').disabled=false;$('mrefresh').textContent=zh?'刷新并全部测试':'Refresh & test all'}};
+$('mlist').addEventListener('click',async e=>{const b=e.target.closest('button[data-mtest]');if(!b)return;const id=b.dataset.mtest;const zh=getAppLang()==='zh';try{b.disabled=true;b.textContent='…';const r=await api('/settings/models/test',{method:'POST',body:{id}});S=r.settings;render();notifyModelsChanged();toast(r.result.ok?`${r.result.name}: ${zh?'可用':'OK'} (${r.result.ms}ms, “${r.result.reply}”)`:`${r.result.name}: ${zh?'失败':'Failed'} (${r.result.error})`)}catch(x){toast(x.message)}finally{b.disabled=false;b.textContent=zh?'测试':'Test'}});
+$('openQuickNow').onclick=async()=>{try{const r=await api('/quick/open',{method:'POST',body:{}});if(r?.mode==='web'&&r?.url){window.open(r.url,'_blank');}}catch(x){toast(x.message)}};
+$('saveEmail').onclick=async()=>{try{S=await api('/settings',{method:'PUT',body:{authorEmail:$('email').value}});toast(t('Saved','已保存'))}catch(x){toast(x.message)}};
+$('openMail').onclick=()=>{const addr=($('email').value||S?.authorEmail||'').trim();window.top.location.href='mailto:'+addr+'?subject='+encodeURIComponent(t('Help request','求助反馈'))};
+applyStaticI18n();
+load().then(()=>{if(location.hash==='#contact'){$('contact').scrollIntoView();$('email').focus()}});
+</script></body></html>

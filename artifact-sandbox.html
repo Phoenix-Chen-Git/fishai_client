@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Fish AI</title>
+  <style>
+    html,body { margin:0; height:100%; background:Canvas; color:CanvasText; font:15px/1.65 system-ui,sans-serif }
+    iframe { display:block; border:none; height:100%; width:100% }
+    iframe[hidden] { display:none }
+    img { display:block; width:100%; height:100%; object-fit:contain }
+    pre { margin:0; padding:20px; font:13px/1.65 ui-monospace,monospace; white-space:pre-wrap; overflow-wrap:anywhere }
+    article { max-width:48rem; padding:1.5rem; margin:auto; overflow-wrap:anywhere }
+    article pre,code,th { background:#8881; border-radius:5px }
+    table { border-collapse:collapse }
+    td,th { border:1px solid #8885; padding:5px 9px }
+    blockquote { margin-left:0; padding-left:1em; border-left:3px solid #84a9ea }
+  </style>
+</head>
+<body>
+<script>
+(() => {
+  'use strict';
+  const origin = new URLSearchParams(location.search).get('parentOrigin');
+  if (!origin || !/^https?:\/\//.test(origin) || new URL(origin).origin !== origin || parent === window) return;
+  let previous, pending, timer;
+  const componentTypes = new Map([
+    ['application/vnd.fish.react', 'react'], ['text/jsx', 'react'], ['text/tsx', 'react'],
+    ['application/vnd.fish.mermaid', 'mermaid'], ['text/mermaid', 'mermaid'],
+  ]);
+
+  // This function only runs inside an opaque-origin child. No runtime library
+  // or generated program has access to the protocol listener or the app DOM.
+  async function runComponent(kind, source, dark, language) {
+    const app = document.getElementById('root');
+    const fail = error => {
+      const message = document.createElement('pre');
+      message.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;padding:16px;color:#b94946';
+      message.textContent = String(error?.message || error);
+      app.replaceChildren(message);
+    };
+    const library = path => new Promise((resolve, reject) => {
+      const tag = document.createElement('script');
+      tag.onload = resolve;
+      tag.onerror = () => reject(new Error(language === 'zh' ? '无法加载预览组件，请检查网络或查看代码。' : 'Could not load the preview runtime. Check your connection or view the code.'));
+      tag.src = 'https://cdn.jsdelivr.net/npm/' + path;
+      document.head.append(tag);
+    });
+    addEventListener('error', event => fail(event.error || event.message));
+    try {
+      if (kind === 'mermaid') {
+        await library('mermaid@11.4.0/dist/mermaid.min.js');
+        mermaid.initialize({ securityLevel: 'strict', startOnLoad: false, theme: dark ? 'dark' : 'default' });
+        const drawing = await mermaid.render('fishDiagram', source);
+        app.innerHTML = drawing.svg;
+        return;
+      }
+      await Promise.all([
+        library('react@18.3.1/umd/react.production.min.js').then(() => library('react-dom@18.3.1/umd/react-dom.production.min.js')),
+        library('@babel/standalone@7.26.2/babel.min.js'),
+      ]);
+      const result = Babel.transform(source, {
+        filename: 'Preview.tsx', presets: ['typescript', 'react'], plugins: ['transform-modules-commonjs'],
+      });
+      const imports = new Map([['react', React], ['react-dom', ReactDOM], ['react-dom/client', ReactDOM]]);
+      const load = name => {
+        if (imports.has(name)) return imports.get(name);
+        throw new Error((language === 'zh' ? '预览无法加载模块 ' : 'Unavailable preview module ') + name);
+      };
+      const exports = {};
+      Function('require', 'exports', result.code)(load, exports);
+      const component = exports.default || Object.values(exports).find(value => typeof value === 'function');
+      if (!component) throw new Error(language === 'zh' ? '请导出 React 组件。' : 'Export a React component to preview it.');
+      ReactDOM.createRoot(app).render(React.createElement(component));
+    } catch (error) { fail(error); }
+  }
+
+  function embedded(html, title) {
+    pending?.remove();
+    const next = document.createElement('iframe');
+    next.title = title;
+    next.setAttribute('sandbox', 'allow-scripts');
+    next.referrerPolicy = 'no-referrer';
+    next.hidden = !!document.body.querySelector('iframe:not([hidden])');
+    next.onload = () => {
+      if (pending !== next) return;
+      for (const child of [...document.body.children]) if (child !== next) child.remove();
+      next.hidden = false;
+      pending = null;
+    };
+    pending = next;
+    next.srcdoc = html;
+    document.body.append(next);
+  }
+
+  // The preview server serves a single document. Keep Markdown rendering
+  // self-contained and create text nodes for all untrusted input.
+  function documentView(source) {
+    const article = document.createElement('article');
+    const add = (owner, tag, text) => {
+      const el = document.createElement(tag);
+      owner.append(el);
+      if (text) {
+        for (const token of text.split(/(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g)) {
+          const marker = token.startsWith('**') ? '**' : token[0];
+          const type = { '**': 'strong', '*': 'em', '`': 'code' }[marker];
+          if (!type || !token.endsWith(marker)) el.append(token);
+          else add(el, type).textContent = token.slice(marker.length, -marker.length);
+        }
+      }
+      return el;
+    };
+    let list, code, table;
+    const lines = source.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (/^(```|~~~)/.test(line)) { code = code ? null : add(article, 'pre'); continue; }
+      if (code) { code.append(line + '\n'); continue; }
+      const bullet = line.match(/^\s*([-*+]|\d+\.)\s+(.+)/);
+      if (bullet) {
+        const kind = bullet[1].endsWith('.') ? 'ol' : 'ul';
+        if (list?.localName !== kind) list = add(article, kind);
+        add(list, 'li', bullet[2]);
+        continue;
+      }
+      list = null;
+      if (line.includes('|') && (table || /^\s*\|?\s*:?-{3,}/.test(lines[i + 1]))) {
+        const first = !table;
+        if (first) { table = add(article, 'table'); i++; }
+        const row = add(table, 'tr');
+        for (const cell of line.trim().replace(/^\||\|$/g, '').split('|')) add(row, first ? 'th' : 'td', cell.trim());
+        continue;
+      }
+      table = null;
+      const prefix = line.match(/^(#{1,6}|>)\s+(.+)/);
+      if (prefix) add(article, prefix[1] === '>' ? 'blockquote' : 'h' + prefix[1].length, prefix[2]);
+      else if (line.trim()) add(article, 'p', line);
+    }
+    return article;
+  }
+
+  function render({ content, title, dark }, mime, component) {
+    document.title = title || 'Fish AI';
+    document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+    if (mime.includes('html')) return embedded(content, document.title);
+    if (component) {
+      const args = [component, content, !!dark, document.documentElement.lang.slice(0, 2)];
+      const encoded = JSON.stringify(args).replaceAll('<', '\\u003c');
+      embedded(`<!doctype html><meta charset="utf-8"><meta name="referrer" content="no-referrer">
+        <style>body{margin:0;font:15px system-ui;color-scheme:${dark ? 'dark' : 'light'};background:Canvas;color:CanvasText}</style>
+        <div id="root"></div><script>(${runComponent})(...${encoded})<\/script>`, document.title);
+      return;
+    }
+    pending = null;
+    let node;
+    if (mime.includes('svg')) {
+      node = new Image();
+      node.alt = document.title;
+      node.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(content.toWellFormed());
+    } else if (mime.includes('markdown')) node = documentView(content);
+    else {
+      // application/vnd.fish.code and unknown formats are inert text.
+      node = document.createElement('pre');
+      node.textContent = content;
+    }
+    document.body.replaceChildren(node);
+  }
+
+  addEventListener('message', event => {
+    if (event.source !== parent || event.origin !== origin) return;
+    const msg = event.data;
+    if (msg?.channel !== 'fish-sandbox' || msg.action !== 'render' || typeof msg.content !== 'string') return;
+    if (previous && ['content', 'mimeType', 'dark', 'title'].every(k => previous[k] === msg[k])) return;
+    previous = msg;
+    clearTimeout(timer);
+    const mime = String(msg.mimeType).split(';', 1)[0].trim().toLowerCase();
+    const component = componentTypes.get(mime);
+    if (component) timer = setTimeout(() => render(msg, mime, component), 250);
+    else render(msg, mime);
+  });
+  parent.postMessage({ channel: 'fish-sandbox', event: 'ready' }, origin);
+})();
+</script>
+</body>
+</html>

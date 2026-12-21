@@ -1,0 +1,99 @@
+{
+  "name": "fish-ai-client",
+  "version": "0.6.0",
+  "description": "Fish AI desktop client",
+  "author": "Fish AI",
+  "license": "AGPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.mjs",
+  "scripts": {
+    "start": "node server.mjs",
+    "desktop": "electron .",
+    "build:native:mac": "bash native/mac/build.sh",
+    "build:native:win": "powershell -ExecutionPolicy Bypass -File native/win/build.ps1",
+    "build:mac": "electron-builder --mac --publish never",
+    "build:win": "electron-builder --win --publish never",
+    "build:win:store": "electron-builder --win appx --x64 --publish never",
+    "test:matrix": "node scripts/test-modes-matrix.mjs",
+    "test:read-image": "node scripts/test-read-image-e2e.mjs"
+  },
+  "build": {
+    "appId": "app.fishai.client",
+    "productName": "Fish AI",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "electron/**",
+      "desktop-agent/**/*.mjs",
+      "visual-canvas/**/*.mjs",
+      "agent-engine/**/*.mjs",
+      "local/**",
+      "build/icon.png",
+      "server.mjs",
+      "backend.mjs",
+      "local.mjs",
+      "work-agent.mjs",
+      "artifact-sandbox.html",
+      "package.json",
+      "!.env",
+      "!data/**",
+      "!logs/**",
+      "!tools/**"
+    ],
+    "mac": {
+      "icon": "build/icon.png",
+      "category": "public.app-category.developer-tools",
+      "target": [
+        "dmg"
+      ],
+      "extraResources": [
+        {
+          "from": "resources/bin/fish-native-mac",
+          "to": "bin/fish-native-mac"
+        }
+      ]
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "target": [
+        "nsis"
+      ],
+      "extraResources": [
+        {
+          "from": "resources/bin/fish-native-win.exe",
+          "to": "bin/fish-native-win.exe"
+        }
+      ]
+    },
+    "appx": {
+      "applicationId": "FishAI",
+      "identityName": "handsomefish.FishAI",
+      "publisher": "CN=6178EF74-73B0-43E0-A46D-6A99B92B1520",
+      "publisherDisplayName": "handsome fish",
+      "displayName": "Fish AI",
+      "backgroundColor": "#2563eb",
+      "showNameOnTiles": true,
+      "minVersion": "10.0.17763.0",
+      "maxVersionTested": "10.0.22621.0",
+      "languages": [
+        "zh-CN",
+        "en-US"
+      ],
+      "capabilities": [
+        "runFullTrust",
+        "internetClient"
+      ],
+      "artifactName": "Fish-AI-${version}-${arch}-Store.${ext}"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "unpdf": "^3.0.0"
+  }
+}

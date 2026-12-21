@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>帅鱼 · Handsome Fish</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --glass: linear-gradient(145deg, #fffffff7, #f0f6ffed);
+    --edge: #9cb4d457; --ink: #18263b; --muted: #60738b;
+    --accent: #2363ca; --hover: #3268ab14; --shadow: #162c5026;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --glass: linear-gradient(145deg, #26354bf5, #141d2bf2);
+      --edge: #c5dcff38; --ink: #f1f6ff; --muted: #afc1db;
+      --accent: #93c2ff; --hover: #c6dcff1a; --shadow: #0005;
+    }
+    img { filter: brightness(1.2); }
+  }
+  body {
+    background: transparent; overflow: hidden; margin: 0; color: var(--ink);
+    font: 13.5px/21px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  #bubble {
+    margin: 6px; padding: 8px 12px 12px; border-radius: 14px;
+    background: var(--glass); border: 1px solid var(--edge);
+    backdrop-filter: blur(18px) saturate(130%); box-shadow: 0 2px 6px var(--shadow);
+  }
+  header {
+    display: flex; align-items: center; height: 24px; margin: 0 -6px 5px 0;
+    color: var(--muted); font-size: 11.5px; font-weight: 600; user-select: none;
+  }
+  #label { margin: 0 auto 0 6px; }
+  button {
+    display: grid; place-items: center; width: 24px; height: 24px;
+    padding: 0; border: 0; border-radius: 8px; background: transparent;
+    color: inherit; cursor: pointer; font: 18px/1 system-ui;
+    transition: background-color .12s, color .12s;
+  }
+  button:hover { background: var(--hover); color: var(--ink); }
+  button:active { color: var(--accent); }
+  #text {
+    min-height: 21px; max-height: 175px; overflow-y: auto; overscroll-behavior: contain;
+    white-space: pre-wrap; overflow-wrap: anywhere; scrollbar-width: thin;
+    scrollbar-color: var(--edge) transparent;
+  }
+  #text.typing::after {
+    content: ""; display: inline-block; width: 2px; height: 1em;
+    margin: 0 -4px 0 2px; vertical-align: -.12em; border-radius: 1px;
+    background: var(--accent); animation: blink .85s ease-in-out infinite alternate;
+  }
+  @keyframes blink { to { opacity: .18; } }
+  @media (prefers-reduced-motion: reduce) { #text.typing::after { animation: none; } }
+</style>
+</head>
+<body>
+<main id="bubble" hidden>
+  <header>
+    <img src="/_local/fish-icon.svg" width="16" height="16" draggable="false" alt="">
+    <span id="label">帅鱼</span>
+    <button id="disableBtn" type="button" title="关闭即时气泡">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 3l18 18M9 4h8a4 4 0 0 1 4 4v6a4 4 0 0 1-.4 1.7M5 5a4 4 0 0 0-2 3v6a4 4 0 0 0 4 4v3l4-3h7"/>
+      </svg>
+    </button>
+    <button id="closeBtn" type="button" title="关闭">×</button>
+  </header>
+  <div id="text" dir="auto"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const bubble = $('bubble'), text = $('text');
+function translate() {
+  const en = localStorage.getItem('__lc_lang') === 'en';
+  document.documentElement.lang = en ? 'en' : 'zh-CN';
+  $('label').textContent = en ? 'Handsome Fish' : '帅鱼';
+  $('disableBtn').title = en ? 'Disable speech bubble' : '关闭即时气泡';
+  $('closeBtn').title = en ? 'Dismiss' : '关闭';
+  for (const button of document.querySelectorAll('button')) button.setAttribute('aria-label', button.title);
+}
+translate();
+window.addEventListener('storage', event => { if (event.key === '__lc_lang') translate(); });
+
+function post(action, height) {
+  return fetch('/_local/api/desktop/bubble', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'x-local-app': '1' },
+    body: JSON.stringify({ action, height }),
+  }).catch(() => {});
+}
+$('closeBtn').onclick = () => post('hide');
+$('disableBtn').onclick = () => post('disable');
+
+let lastHeight = 0, resizeTimer;
+new ResizeObserver(() => {
+  if (resizeTimer || bubble.hidden) return;
+  resizeTimer = setTimeout(() => {
+    resizeTimer = null;
+    if (bubble.hidden) return;
+    const height = bubble.offsetHeight + 12;
+    if (Math.abs(height - lastHeight) < 2) return;
+    lastHeight = height;
+    post('resize', height);
+  }, 48);
+}).observe(bubble);
+
+const segments = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+let target = '', pending = [], typingTimer;
+function tick() {
+  const follow = text.scrollHeight - text.clientHeight - text.scrollTop < 5;
+  const count = pending.length > 100 ? 3 : pending.length > 40 ? 2 : 1;
+  text.textContent += pending.splice(0, count).join('');
+  text.classList.toggle('typing', pending.length > 0);
+  if (follow) text.scrollTop = text.scrollHeight;
+  typingTimer = pending.length ? setTimeout(tick, 22) : null;
+}
+
+function receive(message) {
+  if (message.type === 'hide') {
+    clearTimeout(typingTimer);
+    typingTimer = null;
+    pending = [];
+    target = text.textContent = '';
+    text.classList.remove('typing');
+    bubble.hidden = true;
+    return;
+  }
+  if (message.type !== 'show') return;
+  const next = message.append ? (message.prefix ?? target) + message.text : message.text;
+  if (!bubble.hidden && target === next) return;
+  bubble.hidden = false;
+  if (!next.startsWith(text.textContent)) text.textContent = '';
+  target = next;
+  pending = Array.from(segments.segment(target.slice(text.textContent.length)), part => part.segment);
+  if (!typingTimer) tick();
+}
+
+window.__onBubbleEvent = receive;
+if (Array.isArray(window.__pendingBubbleEvents)) {
+  const queued = window.__pendingBubbleEvents.splice(0);
+  for (const ev of queued) receive(ev);
+}
+
+let source, retry;
+const nativePush = new URLSearchParams(location.search).get('native') === '1';
+function connect() {
+  if (nativePush || source) return;
+  source = new EventSource('/_local/api/desktop/bubble-stream');
+  source.onmessage = ({ data }) => {
+    let message;
+    try { message = JSON.parse(data); } catch { return; }
+    receive(message);
+  };
+  source.onerror = () => {
+    disconnect();
+    retry = setTimeout(connect, 1500);
+  };
+}
+function disconnect() {
+  clearTimeout(retry);
+  source?.close();
+  source = null;
+}
+window.addEventListener('pagehide', disconnect);
+window.addEventListener('pageshow', connect);
+connect();
+</script>
+</body>
+</html>

@@ -1,0 +1,792 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>帅鱼 · Handsome Fish</title>
+<link rel="stylesheet" href="/_local/common.css">
+<script src="/_local/common.js"></script>
+<style>
+  :root {
+    --bg:#fff; --ink:#1c2534; --muted:#647186; --border:#dce2eb; --soft:#f3f5f8;
+    --shadow:0 8px 30px #12244926, 0 2px 6px #12244914;
+    --blue:#215cd5; --tint:#eaf2ff; --bad:#ba2637; --alert:#fff1f2;
+    --glass:linear-gradient(145deg,#fffffff5,#e3f1ffdb); --rim:#ffffffdf;
+  }
+  @media (prefers-color-scheme:dark) {
+    :root {
+      color-scheme:dark; --bg:#17191d; --panel:#22252b; --ink:#edf0f6; --muted:#a4adbd;
+      --border:#3a414c; --soft:#262a31; --blue:#91baff; --tint:#213755; --bad:#ffa3ac; --alert:#41252d;
+      --shadow:0 8px 30px #0006, 0 2px 6px #0004;
+      --glass:linear-gradient(145deg,#354563ec,#101a2ee6); --rim:#c6ddff55;
+    }
+    #foldBtn img,#fishOrb img{filter:brightness(1.2)}
+  }
+  html,body{height:100%;overflow:hidden;background:transparent}
+  body{display:grid;place-items:center;grid-template:100% / 100%;font-size:12.5px;-webkit-font-smoothing:antialiased}
+  .shell{display:flex;flex-direction:column;width:276px;height:320px;max-width:100%;max-height:100%;border-radius:12px;overflow:hidden;border:1px solid var(--border);background:var(--bg);box-shadow:var(--shadow)}
+  header,#modes,form{display:flex;align-items:center}
+  header{flex:none;height:36px;gap:2px;padding:0 4px;border-bottom:1px solid var(--border);-webkit-app-region:drag;user-select:none}
+  button,select{-webkit-app-region:no-drag;border:0;border-radius:99px;font-size:11.5px;font-weight:550;white-space:nowrap}
+  button:focus-visible,#modelPicker:has(:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+  #foldBtn,#bubbleBtn,#clearCanvasBtn,#newChatBtn,#closeBtn{display:grid;place-items:center;flex:none;width:20px;height:24px;padding:0;font-size:17px;font-weight:400;line-height:1}
+  #foldBtn{width:24px;height:24px}
+  #foldBtn img,#fishOrb img{pointer-events:none;user-select:none}
+  #modes{flex:none;padding:2px;background:var(--soft);border-radius:99px}
+  #modes button,#foldBtn,#bubbleBtn,#clearCanvasBtn,#newChatBtn,#closeBtn{background:transparent;color:var(--muted)}
+  #bubbleBtn[aria-pressed="true"]{color:var(--blue)}
+  #bubbleBtn[aria-pressed="true"] .slash{display:none}
+  #bubbleBtn[aria-pressed="false"] svg{opacity:.65}
+  #bubbleBtn:hover{background:var(--soft)}
+  #modes button{padding:0 4px;line-height:20px;font-size:11px}
+  #modes button:enabled:hover{color:var(--blue)}
+  #modes button[aria-pressed="true"]{background:var(--panel);color:var(--blue);box-shadow:0 1px 4px #1224491a;opacity:1}
+  /* Keep the native picker flexible so right-side buttons (clear, +, ×) NEVER clip off the 276px bar. */
+  #modelPicker{position:relative;flex:1 1 0;min-width:34px;max-width:74px;margin-left:auto;border-radius:99px;-webkit-app-region:no-drag}
+  #modelPicker::before{content:attr(title);display:block;padding:0 14px 0 4px;line-height:24px;font-size:11px;font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #modelPicker::after{content:"";position:absolute;top:9px;right:4px;width:4px;height:4px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);pointer-events:none}
+  #modelSel{position:absolute;inset:0;width:100%;height:100%;padding:0;cursor:pointer;opacity:0;overflow:hidden;text-overflow:ellipsis}
+  #modelPicker:has(:disabled){opacity:.65}
+  #foldBtn:hover,#clearCanvasBtn:hover,#newChatBtn:enabled:hover,#closeBtn:hover,#modelPicker:has(:enabled:hover){color:var(--ink);background:var(--soft)}
+  #betaBar{flex:none;display:flex;align-items:center;gap:5px;padding:3px 8px;border-bottom:1px solid var(--border);background:color-mix(in srgb,#f59e0b 10%,var(--bg));font-size:10.5px;line-height:1.3;color:var(--muted);user-select:none}
+  #betaBadge{flex:none;padding:0 5px;border-radius:99px;background:#f59e0b29;color:#b45309;font-weight:650;font-size:10px;line-height:16px}
+  @media (prefers-color-scheme:dark){#betaBadge{background:#f59e0b33;color:#fbbf24}}
+  #betaHint{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #messages{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:8px;font-size:12.5px}
+  #empty{margin:auto;color:var(--muted);text-align:center}
+  .bubble{flex:none;align-self:flex-start;max-width:91%;padding:5px 9px;border-radius:12px 12px 12px 4px;background:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere}
+  .user{align-self:flex-end;background:var(--tint);border-radius:12px 12px 4px 12px}
+  .error{color:var(--bad);background:var(--alert)}
+  #live{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12.5px;color:var(--muted)}
+  form{flex:none;align-items:flex-end;gap:4px;margin:0 7px 7px;padding:4px 4px 4px 10px;border:1px solid var(--border);border-radius:18px;background:var(--panel);box-shadow:0 2px 8px #1429500a}
+  form:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px var(--tint)}
+  #prompt{flex:1;min-width:0;min-height:28px;max-height:min(80px,25vh);field-sizing:content;resize:none;border:0;padding:4px 0;line-height:20px;background:transparent}
+  #prompt::placeholder{color:var(--muted)}
+  #micBtn{flex:none;display:grid;place-items:center;width:28px;height:28px;padding:0;border-radius:50%;background:color-mix(in srgb,var(--muted) 10%,transparent);color:var(--muted);touch-action:none;user-select:none}
+  #micBtn:enabled:hover{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+  #micBtn[aria-pressed="true"]{background:var(--tint);color:var(--blue)}
+  #micBtn[aria-pressed="true"] svg{display:none}
+  #micBtn.listening::after{content:"";width:9px;height:9px;border-radius:50%;background:#0caa96;animation:mic-pulse 2s ease-out infinite}
+  #micBtn.speaking{background:#2563eb;color:white}
+  #micBtn.speaking::after{content:"";width:3px;height:16px;border-radius:2px;background:currentColor;box-shadow:-5px 0 0 -0.5px,5px 0 0 -0.5px;animation:mic-wave .36s ease-in-out infinite alternate}
+  #micBtn.transcribing::after{content:"";width:13px;height:13px;border:2px solid;border-right-color:transparent;border-radius:50%;animation:mic-spin .8s linear infinite}
+  @keyframes mic-spin{to{transform:rotate(360deg)}}
+  @keyframes mic-pulse{from{box-shadow:0 0 0 0 #0caa9666}to{box-shadow:0 0 0 7px #0caa9600}}
+  @keyframes mic-wave{from{transform:scaleY(.45)}to{transform:scaleY(1.1)}}
+  #startBtn{flex:none;height:28px;min-width:46px;padding:0 9px;color:white;background:#2563eb}
+  #startBtn.stop{background:#c92d3c}
+  #startBtn:enabled:hover{filter:brightness(.92)}
+
+  body.collapsed .shell{display:none}
+  #fishOrb{
+    display:none;position:relative;place-items:center;width:56px;height:56px;padding:0;
+    border:1px solid var(--rim);border-radius:50%;background:var(--glass);backdrop-filter:blur(12px);
+    box-shadow:0 2px 5px #091d4240,inset 0 0 0 1px #7fa6d529;
+    touch-action:none;user-select:none;cursor:grab;
+  }
+  body.collapsed #fishOrb{display:grid}
+  #fishOrb:active{cursor:grabbing}
+  #fishOrb::before{content:"";position:absolute;inset:-2px;border:2px solid transparent;border-radius:50%;pointer-events:none}
+  #fishOrb[data-state="running"]::before{border-color:#4c91ff;box-shadow:0 0 4px #2563eb88}
+  #fishOrb[data-state="listening"]::before{border-color:#49a5ff;animation:orb-breathe 2.4s ease-in-out infinite alternate}
+  #fishOrb[data-state="speaking"]::before{border-color:#11d5ee;box-shadow:0 0 3px #11d5ee88;animation:orb-wave .42s ease-in-out infinite alternate}
+  @keyframes orb-breathe{to{border-color:#19c6a1;box-shadow:0 0 5px #10b99888;transform:scale(1.035)}}
+  @keyframes orb-wave{to{border-color:#fb5268;box-shadow:0 0 4px #fb526888;transform:scale(1.09)}}
+  @media(prefers-reduced-motion:reduce){#micBtn::after,#fishOrb::before{animation:none!important}}
+</style>
+</head>
+<body>
+<main class="shell">
+  <header>
+    <button id="foldBtn" type="button" title="折叠成圣诞帽帅鱼" aria-label="折叠成圣诞帽帅鱼">
+      <img src="/_local/fish-icon.svg" width="22" height="22" alt="" draggable="false">
+    </button>
+    <div id="modes" role="group" aria-label="模式选择">
+      <button data-mode="drive" aria-pressed="true">操控</button>
+      <button data-mode="guide" aria-pressed="false">指导</button>
+    </div>
+    <div id="modelPicker"><select id="modelSel" aria-label="模型选择"></select></div>
+    <button id="bubbleBtn" type="button" aria-label="即时气泡：开" aria-pressed="true">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M5 2.5h6a3 3 0 0 1 3 3v3a3 3 0 0 1-3 3H7L3 14v-3.25A3 3 0 0 1 2 8.5v-3a3 3 0 0 1 3-3Z"/>
+        <path class="slash" d="M1.5 1.5l13 13"/>
+      </svg>
+    </button>
+    <button id="clearCanvasBtn" type="button" title="清除屏幕画板 / Clear drawings" aria-label="清画板">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M5.5 13.5 2 10a1.5 1.5 0 0 1 0-2.1L8 2a1.5 1.5 0 0 1 2.1 0l3.4 3.4a1.5 1.5 0 0 1 0 2.1l-6 6h-2ZM5 5l5.5 5.5M7.5 13.5h6.75"/>
+      </svg>
+    </button>
+    <button id="newChatBtn" aria-label="新对话">+</button>
+    <button id="closeBtn" aria-label="关闭">×</button>
+  </header>
+  <div id="betaBar" role="note">
+    <span id="betaBadge">测试版</span>
+    <span id="betaHint">功能仍在测试中 · 双击 Esc 急停</span>
+  </div>
+  <div id="messages" role="log" aria-live="polite">
+    <div id="empty">告诉帅鱼你想做什么</div>
+    <div id="live" class="bubble" hidden></div>
+  </div>
+  <form>
+    <textarea id="prompt" rows="1" placeholder="告诉帅鱼…" aria-label="消息"></textarea>
+    <button id="micBtn" type="button" aria-label="开启免手点实时语音" aria-pressed="false">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3"/>
+      </svg>
+    </button>
+    <button id="startBtn" type="submit" disabled>发送</button>
+  </form>
+</main>
+<button id="fishOrb" type="button" aria-label="展开帅鱼" data-state="off">
+  <img src="/_local/fish-icon.svg" width="44" height="44" alt="" draggable="false">
+</button>
+<script type="module">
+import { createLiveVoiceController } from './voice-vad.js';
+
+const $ = id => document.getElementById(id);
+const box = $('prompt'), models = $('modelSel'), send = $('startBtn');
+const modes = $('modes'), messages = $('messages'), live = $('live');
+const newChat = $('newChatBtn');
+const bubbleBtn = $('bubbleBtn'), bubbleKey = '__lc_fish_bubble';
+let bubbleEnabled = true;
+try { bubbleEnabled = localStorage.getItem(bubbleKey) !== '0'; } catch {}
+const fold = $('foldBtn'), orb = $('fishOrb');
+let lang = getAppLang(), languageChanged = false, mode = 'drive', catalog, task;
+let clearing = false, historyCleared = false;
+let source, retry;
+const tr = (zh, en) => lang === 'en' ? en : zh;
+const mic = $('micBtn');
+let voiceState = 'off', voiceEnabled = true, voiceSuspended = false, voiceTurn;
+
+function renderOrb() {
+  // Speech takes priority over the task it can interrupt.
+  const state = voiceState === 'speaking' ? 'speaking' : task ? 'running'
+    : voiceState === 'off' ? 'off' : 'listening';
+  orb.dataset.state = state;
+  const status = state === 'running' ? tr('帅鱼执行中', 'Task running') : voiceState === 'off' ? '' : mic.title;
+  orb.title = [tr('展开帅鱼', 'Expand Handsome Fish'), status].filter(Boolean).join(' · ');
+  orb.setAttribute('aria-label', orb.title);
+}
+
+function renderMic() {
+  const label = {
+    off: tr('开启免手点实时语音', 'Enable hands-free live voice'),
+    listening: tr('实时监听中 · 直接说话或喊停', 'Live listening · just speak or say stop'),
+    speaking: tr('正在听你说话…', 'Listening…'),
+    transcribing: tr('识别中…', 'Transcribing…'),
+  }[voiceState];
+  mic.className = voiceState;
+  mic.title = label;
+  mic.setAttribute('aria-label', label);
+  mic.setAttribute('aria-pressed', String(voiceState !== 'off'));
+  mic.setAttribute('aria-busy', String(voiceState === 'transcribing'));
+  renderOrb();
+}
+
+function suspendVoice() {
+  voiceSuspended = true;
+  voiceTurn = null;
+  liveVoice.stop();
+}
+
+function resumeVoice() {
+  if (!voiceEnabled || document.hidden) return;
+  voiceSuspended = false;
+  liveVoice.start({ automatic: true });
+}
+
+window.addEventListener('pagehide', suspendVoice);
+window.addEventListener('pageshow', resumeVoice);
+window.addEventListener('focus', resumeVoice);
+document.addEventListener('visibilitychange', () => document.hidden ? suspendVoice() : resumeVoice());
+
+const liveVoice = createLiveVoiceController({
+  onState(state) {
+    voiceState = state;
+    if (state === 'off') voiceTurn = null;
+    renderMic();
+  },
+  isAgentRunning: () => !!task && !task.stopping,
+  onSpeechStart() {
+    hideBubble();
+    if (!voiceTurn) voiceTurn = {};
+    voiceTurn.prefetched = false;
+  },
+  onBargeIn() {
+    // Do NOT blindly abort a running task on raw sound energy before Apple Speech
+    // confirms it's a real command (not a cough, click, or trailing syllable!).
+    // Interruption happens cleanly in onUtterance once speech is verified (~80ms).
+  },
+  onEarlyPause() {
+    if (task || !voiceTurn) return;
+    voiceTurn.prefetched = true;
+    post('prefetch').catch(() => {});
+  },
+  onSpeechEnd() {
+    // Maximum-length utterances may finish without a trailing pause.
+    if (!task && !voiceTurn?.prefetched) post('prefetch').catch(() => {});
+  },
+  async onUtterance({ text, isStop }) {
+    if (clearing) return;
+    const turn = voiceTurn || (voiceTurn = {});
+    const stopping = turn.stop || (task && stopTask(isStop ? 'voice_barge_in' : 'voice_redirect'));
+    if (stopping && !(await stopping)) {
+      if (isStop && task === turn.interrupted) stopTask('voice_barge_in');
+      return;
+    }
+    if (voiceTurn === turn) voiceTurn = null;
+    if (task) return;
+    if (isStop) {
+      if (!stopping) finishStop('voice_barge_in');
+      return;
+    }
+    await startTask(text);
+  },
+  onError(error, phase) {
+    const detail = error?.message ? ` (${error.message})` : '';
+    if (phase === 'transcribe') message(tr('语音识别失败，请再说一次', 'Transcription failed. Please speak again') + detail, 'error');
+    else if (error?.name === 'NotAllowedError') message(tr('请允许使用麦克风。', 'Allow microphone access to record.'), 'error');
+    else message(tr('无法录音，请检查麦克风', 'Recording failed. Check your microphone') + detail, 'error');
+  },
+});
+
+mic.onclick = () => {
+  if (voiceState !== 'off') {
+    voiceEnabled = false;
+    suspendVoice();
+  } else {
+    voiceEnabled = true;
+    voiceSuspended = false;
+    liveVoice.start();
+  }
+};
+
+// common.js supplies the local API prefix, JSON encoding and x-local-app: 1.
+async function post(path, body = {}) {
+  const result = await api('/desktop/' + path, { method: 'POST', body });
+  if (result.ok === false) throw new Error(result.error || tr('操作失败', 'Action failed'));
+  return result;
+}
+
+function postBubble(payload) {
+  // A close click may remove the host iframe before the hide request finishes.
+  api('/desktop/bubble', { method: 'POST', body: payload, keepalive: payload.action === 'hide' })
+    .catch(() => {}); // The native bubble is optional in web mode.
+}
+
+function showBubble(text, final = false) {
+  const next = text?.trim();
+  if (!bubbleEnabled || !next) return;
+  const previous = task?.bubbleText;
+  if (next === previous) return;
+  // A final reply can repeat the preceding say, include it, or add new text.
+  const append = final && !!previous && !next.startsWith(previous);
+  if (task) task.bubbleText = next;
+  // The typewriter concatenates chunks verbatim, including on SSE replay.
+  postBubble({ action: 'show', text: append ? '\n' + next : text, append });
+}
+
+function hideBubble() {
+  if (task) task.bubbleText = '';
+  if (bubbleEnabled) postBubble({ action: 'hide' });
+}
+
+function renderBubbleButton() {
+  bubbleBtn.title = bubbleEnabled ? tr('即时气泡：开', 'Speech bubble: On') : tr('即时气泡：关', 'Speech bubble: Off');
+  bubbleBtn.setAttribute('aria-label', bubbleBtn.title);
+  bubbleBtn.setAttribute('aria-pressed', String(bubbleEnabled));
+}
+
+function setBubbleEnabled(enabled) {
+  if (!enabled) hideBubble();
+  bubbleEnabled = enabled;
+  try { localStorage.setItem(bubbleKey, enabled ? '1' : '0'); } catch {}
+  renderBubbleButton();
+}
+bubbleBtn.onclick = () => setBubbleEnabled(!bubbleEnabled);
+$('clearCanvasBtn').onclick = () => post('clear-overlay', {}).catch(error => message(error.message, 'error'));
+
+// The web overlay normally hosts a large, opaque settings page.
+function sizeOverlay(collapsed) {
+  const frame = window.frameElement;
+  if (frame?.parentElement?.id !== '__local_overlay') return;
+  Object.assign(frame.style, {
+    width: collapsed ? '68px' : '276px', height: collapsed ? '68px' : '320px',
+    maxWidth: '100vw', maxHeight: '100vh',
+    background: 'transparent', borderRadius: '0', boxShadow: 'none',
+  });
+}
+
+let followOnExpand;
+let togglingCollapse = false;
+async function setCollapsed(collapsed) {
+  if (togglingCollapse || document.body.classList.contains('collapsed') === collapsed) return;
+  togglingCollapse = true;
+  try {
+    if (collapsed) {
+      followOnExpand = nearBottom();
+      document.body.classList.add('collapsed');
+      sizeOverlay(true);
+      orb.focus({ preventScroll: true });
+      await post('set-window-collapsed', { collapsed: true }).catch(() => {});
+    } else {
+      // Wait for the native window to restore 276x320 BEFORE revealing .shell so it NEVER squishes inside 68x68!
+      await post('set-window-collapsed', { collapsed: false }).catch(() => {});
+      document.body.classList.remove('collapsed');
+      sizeOverlay(false);
+      fold.focus({ preventScroll: true });
+      if (followOnExpand) messages.scrollTop = messages.scrollHeight;
+    }
+  } finally {
+    togglingCollapse = false;
+  }
+}
+
+window.addEventListener('resize', () => {
+  if (togglingCollapse) return;
+  if (window.innerWidth <= 90 && window.innerHeight <= 90) document.body.classList.add('collapsed');
+  else if (window.innerWidth >= 220 && window.innerHeight >= 220) document.body.classList.remove('collapsed');
+});
+sizeOverlay(false);
+fold.onclick = () => setCollapsed(true);
+
+let drag;
+orb.addEventListener('pointerdown', event => {
+  if (drag || event.button > 0 || event.isPrimary === false) return;
+  if (event.isTrusted) orb.setPointerCapture(event.pointerId);
+  drag = { id: event.pointerId, x: event.screenX, y: event.screenY, moved: false };
+});
+
+function moveOrb(event) {
+  const gesture = drag;
+  if (!gesture || gesture.id !== event.pointerId) return;
+  const { screenX, screenY } = event;
+  if (!gesture.moved && Math.hypot(screenX - gesture.x, screenY - gesture.y) < 5) return;
+  gesture.moved = true;
+  gesture.nextX = screenX;
+  gesture.nextY = screenY;
+  if (gesture.frame) return;
+  // Measure from the last dispatched screen position, even as the window moves.
+  gesture.frame = requestAnimationFrame(() => {
+    gesture.frame = null;
+    const dx = gesture.nextX - gesture.x, dy = gesture.nextY - gesture.y;
+    gesture.x = gesture.nextX;
+    gesture.y = gesture.nextY;
+    if (dx || dy) post('move-window', { dx, dy }).catch(() => {});
+  });
+}
+orb.addEventListener('pointermove', moveOrb);
+orb.addEventListener('pointerup', event => {
+  if (!drag || drag.id !== event.pointerId) return;
+  moveOrb(event); // Include the final delta when release precedes the next frame.
+  const moved = drag.moved;
+  drag = null;
+  if (!moved) setCollapsed(false);
+});
+function cancelDrag(event) {
+  if (drag?.id === event.pointerId) drag = null;
+}
+orb.addEventListener('pointercancel', cancelDrag);
+orb.addEventListener('lostpointercapture', cancelDrag);
+orb.onclick = event => {
+  // Pointer clicks were handled on release. Allow keyboard and assistive activation.
+  if (!event.detail && !event.pointerType) setCollapsed(false);
+};
+
+const DEFAULT_MODEL = 'gpt-6.1-terra';
+const DEFAULT_MODEL_LABEL = 'GPT-6.1 Terra';
+let userSelectedModel = '';
+function updateModelLabel() {
+  $('modelPicker').title = models.selectedOptions[0]?.textContent || '';
+}
+models.onchange = () => {
+  userSelectedModel = models.value || '';
+  updateModelLabel();
+};
+
+function renderModels() {
+  const groups = new Map();
+  models.replaceChildren();
+  for (const category of catalog?.categories || []) {
+    const group = document.createElement('optgroup');
+    group.label = tr(category.nameZh, category.nameEn) || category.id;
+    groups.set(category.id, group);
+  }
+  const entries = catalog?.models || [];
+  for (const model of entries) {
+    if (!model.id || model.hiddenByTest) continue;
+    const group = groups.get(model.category) || models;
+    group.append(new Option(model.name || model.id, model.id));
+    // The catalog usually lists effort levels under the base model ID.
+    if (!model.bare && model.efforts?.some(effort => `${model.id}-${effort}` === DEFAULT_MODEL)
+        && !entries.some(entry => entry.id === DEFAULT_MODEL)) {
+      group.append(new Option(DEFAULT_MODEL_LABEL, DEFAULT_MODEL));
+    }
+  }
+  for (const group of groups.values()) if (group.childElementCount) models.append(group);
+  if (!models.length) models.append(new Option(DEFAULT_MODEL_LABEL, DEFAULT_MODEL));
+  if (task?.model && ![...models.options].some(o => o.value === task.model)) {
+    models.append(new Option(task.model, task.model));
+  }
+  const opts = [...models.options];
+  const preferred = [task?.model, userSelectedModel, DEFAULT_MODEL, catalog?.active?.model]
+    .find(v => v && opts.some(o => o.value === v));
+  if (preferred) models.value = preferred;
+  updateModelLabel();
+}
+
+function controls() {
+  renderOrb();
+  for (const button of modes.children) {
+    button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+    button.disabled = !!task;
+  }
+  models.disabled = !!task || !models.value;
+  newChat.disabled = !!task || clearing;
+  send.disabled = task ? !!task.stopping : clearing || !box.value.trim();
+  send.classList.toggle('stop', !!task);
+  send.textContent = task ? tr('停止', 'Stop') : tr('发送', 'Send');
+}
+
+function nearBottom() {
+  return messages.scrollHeight - messages.scrollTop - messages.clientHeight < 40;
+}
+
+function progress() {
+  if (!task) return;
+  const follow = nearBottom();
+  let action = task.command || tr('执行中…', 'Working…');
+  if (task.op === 'type') action = tr('输入文本', 'Typing text');
+  else if (['pen', 'fill', 'text', 'circle', 'box', 'arrow', 'highlight', 'point'].includes(task.op)) action = tr('绘制中…', 'Drawing…');
+  if (task.thinking) action = tr('查看屏幕中…', 'Reading screen…');
+  if (task.stopping) action = tr('正在停止…', 'Stopping…');
+  const step = task.step ? tr('第 ' + task.step + ' 步', 'Step ' + task.step) + ' · ' : '';
+  live.textContent = step + action;
+  live.hidden = false;
+  if (follow) messages.scrollTop = messages.scrollHeight;
+}
+
+function translate() {
+  document.documentElement.lang = tr('zh-CN', 'en');
+  fold.title = tr('折叠成圣诞帽帅鱼', 'Collapse to Santa-hat fish');
+  fold.setAttribute('aria-label', fold.title);
+  modes.setAttribute('aria-label', tr('模式选择', 'Mode'));
+  modes.children[0].textContent = tr('操控', 'Drive');
+  modes.children[1].textContent = tr('指导', 'Guide');
+  models.setAttribute('aria-label', tr('模型选择', 'Model'));
+  renderBubbleButton();
+  $('clearCanvasBtn').setAttribute('aria-label', tr('清画板', 'Clear drawings'));
+  newChat.title = tr('新对话', 'New Chat');
+  newChat.setAttribute('aria-label', newChat.title);
+  $('closeBtn').title = tr('隐藏', 'Hide');
+  $('closeBtn').setAttribute('aria-label', $('closeBtn').title);
+  $('betaBadge').textContent = tr('测试版', 'Beta');
+  $('betaHint').textContent = tr('功能仍在测试中 · 双击 Esc 急停', 'Experimental beta · Double-Esc to stop');
+  $('empty').textContent = tr('告诉帅鱼你想做什么', 'Tell Handsome Fish what to do');
+  box.placeholder = tr('告诉帅鱼…', 'Tell Handsome Fish…');
+  box.setAttribute('aria-label', tr('消息', 'Message'));
+  renderMic();
+  renderModels();
+  controls();
+  progress();
+}
+
+function message(text, kind = 'fish') {
+  const follow = nearBottom();
+  const node = document.createElement('div');
+  node.className = 'bubble ' + kind;
+  node.textContent = text;
+  $('empty').hidden = true;
+  messages.insertBefore(node, live);
+  if (follow || kind === 'user') messages.scrollTop = messages.scrollHeight;
+}
+
+function clearMessages() {
+  historyCleared = true; // Ignore a late response to the initial status request.
+  voiceTurn = null;
+  if (task) return;
+  messages.replaceChildren($('empty'), live);
+  $('empty').hidden = false;
+}
+
+function hydrate({ conversation, currentTask }) {
+  if (!conversation?.length || $('empty').hidden) return;
+  // begin() renders the in-flight user message and enables Stop.
+  const turns = currentTask && conversation.at(-1).role === 'user' ? conversation.slice(0, -1) : conversation;
+  for (const { role, text } of turns) message(text, role === 'user' ? 'user' : 'fish');
+  messages.scrollTop = messages.scrollHeight;
+}
+
+let taskWatchdog = null;
+function startTaskWatchdog() {
+  clearInterval(taskWatchdog);
+  taskWatchdog = setInterval(async () => {
+    if (!task) { clearInterval(taskWatchdog); taskWatchdog = null; return; }
+    try {
+      const s = await api('/desktop/status');
+      if (task && !s.running && !s.currentTask) {
+        const lastAssistant = [...(s.conversation || [])].reverse().find(m => m.role === 'assistant');
+        finish(lastAssistant?.text || tr('已完成', 'Done'));
+      }
+    } catch {}
+  }, 3500);
+}
+
+function begin(info) {
+  task = { ...info };
+  mode = task.mode;
+  message(task.goal, 'user');
+  renderModels();
+  controls();
+  progress();
+  startTaskWatchdog();
+}
+
+function finish(text, kind) {
+  clearInterval(taskWatchdog);
+  taskWatchdog = null;
+  task = null;
+  live.hidden = true;
+  live.textContent = '';
+  message(text, kind);
+  renderModels();
+  controls();
+}
+
+function finishStop(reason) {
+  if (reason === 'user_takeover') {
+    const text = tr('检测到你接管了键鼠，帅鱼已暂停让路', 'You took over the mouse or keyboard. Handsome Fish paused.');
+    showBubble(text);
+    finish(text);
+  } else if (reason === 'voice_barge_in') {
+    const text = tr('已语音喊停', 'Stopped by voice');
+    showBubble(text);
+    finish(text);
+  } else finish(reason === 'escape' ? tr('已停止（双击 Esc）', 'Stopped by double Esc') : tr('已停止', 'Stopped'), 'error');
+}
+
+function handleEvent(event) {
+  if (event.type === 'bubble_disabled') return setBubbleEnabled(false);
+  if (event.type === 'history_cleared') return clearMessages();
+  if (event.type === 'status' && 'currentTask' in event) {
+    hydrate(event);
+    const current = event.currentTask;
+    if (!current) {
+      // Only ignore an idle snapshot if /start hasn't even returned yet AND the event isn't a full reconnect snapshot.
+      if (task?.start && !task.id && !task.streamConfirmed && !event.conversation) return;
+      if (task?.stopping) finishStop(task.stopReason);
+      else if (task) finish(tr('已完成', 'Done'));
+    } else if (!task || (task.id && task.id !== current.id)) {
+      begin(current);
+    } else {
+      // The stream can confirm a start before the HTTP response arrives.
+      Object.assign(task, current);
+      task.streamConfirmed = true;
+      controls();
+      progress();
+    }
+    return;
+  }
+  if (!task) return;
+  if (event.taskId) {
+    if (!task.id) task.id = event.taskId;
+    else if (event.taskId !== task.id) return;
+  }
+  if (event.type === 'takeover') {
+    finishStop('user_takeover');
+  } else if (event.type === 'status' && event.status === 'thinking') {
+    task.thinking = true;
+    progress();
+  } else if (event.type === 'step') {
+    task.step = event.step;
+    task.op = event.op;
+    task.command = event.op === 'say' ? '' : event.command || event.op;
+    task.thinking = false;
+    progress();
+  } else if (event.type === 'say') {
+    showBubble(event.text);
+    message(event.text);
+  } else if (event.type === 'done') {
+    showBubble(event.text, true);
+    finish(event.text || tr('已完成', 'Done'));
+  } else if (event.type === 'error') {
+    const text = String(event.message || event.error || event.text || tr('任务失败', 'Task failed'));
+    const summary = text.trim().split('\n', 1)[0];
+    showBubble(summary.length > 120 ? summary.slice(0, 119) + '…' : summary);
+    finish(text, 'error');
+  } else if (event.type === 'interrupted') {
+    finishStop(event.reason || task.stopReason);
+  }
+}
+
+async function startTask(voiceGoal) {
+  const goal = voiceGoal ?? box.value.trim();
+  if (!goal || task || clearing) return;
+  hideBubble();
+  const request = { goal, mode, model: models.value || null, restoreCursor: true };
+  if (!voiceGoal) {
+    box.value = '';
+    voiceTurn = null;
+  }
+  begin(request);
+  const pending = task;
+  try {
+    pending.start = post('start', request);
+    const result = await pending.start;
+    if (task !== pending || (task.id && task.id !== result.taskId)) return;
+    task.id = result.taskId || result.currentTask?.id;
+    // If an instant/fast task already finished before the HTTP response returned, don't leave UI stuck!
+    if (result.running === false && !result.currentTask) {
+      const lastAssistant = [...(result.conversation || [])].reverse().find(m => m.role === 'assistant');
+      finish(lastAssistant?.text || tr('已完成', 'Done'));
+      return;
+    }
+    controls();
+    if (!task.stopping && window.parent !== window && request.mode === 'drive') post('minimize-main').catch(() => {});
+  } catch (error) {
+    if (task !== pending || task.id) return;
+    if (!voiceGoal && !box.value) box.value = goal;
+    finish(error.message, 'error');
+  }
+}
+
+function stopTask(reason = 'user') {
+  if (!task || task.stopping) return task?.stopping;
+  if (reason === 'user') voiceTurn = null;
+  const current = task;
+  current.stopReason = reason;
+  current.stopping = requestStop(current, reason);
+  controls();
+  progress();
+  return current.stopping;
+}
+
+async function requestStop(current, reason) {
+  try {
+    // Dispatch even if /start hasn't returned an id yet. If /stop overtook
+    // it, check the id before retrying so we never stop a newer task.
+    const pendingStart = !current.id && current.start;
+    await post('stop', { reason });
+    if (task === current && pendingStart) {
+      await pendingStart;
+      const status = await api('/desktop/status');
+      if (task === current && current.id && status.currentTask?.id === current.id) await post('stop', { reason });
+    }
+    if (task === current) finishStop(reason);
+    return true;
+  } catch (error) {
+    if (task !== current) return true;
+    task.stopping = false;
+    message(error.message, 'error');
+    controls();
+    progress();
+    return false;
+  }
+}
+
+function disconnect() {
+  clearTimeout(retry);
+  source?.close();
+  source = null;
+}
+
+function connect() {
+  if (source) return;
+  const stream = source = new EventSource('/_local/api/desktop/events');
+  stream.onopen = () => {
+    if (source !== stream) return;
+    // Reconcile state whenever SSE connects/reconnects so UI can NEVER stay stuck on a finished task.
+    if (task && !task.stopping) {
+      api('/desktop/status').then(s => {
+        if (source === stream && task && !s.running && !s.currentTask) handleEvent({ type: 'status', ...s });
+      }).catch(() => {});
+    }
+  };
+  stream.onmessage = ({ data }) => {
+    if (source !== stream) return;
+    let event;
+    try { event = JSON.parse(data); } catch { return; }
+    if (event?.type) handleEvent(event);
+  };
+  stream.onerror = () => {
+    if (source !== stream) return;
+    disconnect();
+    retry = setTimeout(connect, 2500);
+  };
+}
+
+for (const button of modes.children) {
+  button.onclick = () => { mode = button.dataset.mode; controls(); };
+}
+box.oninput = controls;
+box.form.onsubmit = event => {
+  event.preventDefault();
+  if (task) stopTask();
+  else startTask();
+};
+box.onkeydown = event => {
+  if (event.key !== 'Enter' || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+  event.preventDefault();
+  if (!event.repeat) startTask();
+};
+// Keep the overlay open while the native helper listens for double Esc.
+document.addEventListener('keydown', event => {
+  if (task && event.key === 'Escape') event.stopImmediatePropagation();
+}, true);
+newChat.onclick = async () => {
+  if (task || clearing) return;
+  hideBubble();
+  voiceTurn = null;
+  clearing = true;
+  controls();
+  try {
+    await Promise.all([post('clear-history'), post('clear-overlay', { hideCursor: true }).catch(() => {})]);
+    clearMessages();
+    box.focus();
+  } catch (error) {
+    message(error.message, 'error');
+  } finally {
+    clearing = false;
+    controls();
+  }
+};
+$('closeBtn').onclick = () => {
+  hideBubble();
+  suspendVoice();
+  if (task) stopTask('user');
+  post('clear-overlay', { hideCursor: true }).catch(() => {});
+  if (window.parent !== window) return window.parent.postMessage('close-overlay', '*');
+  // A hidden native window can reopen without reloading, so keep its task stream alive.
+  post('hide-window').catch(error => message(error.message, 'error'));
+};
+window.addEventListener('pagehide', disconnect);
+window.addEventListener('pageshow', event => { if (event.persisted) connect(); });
+window.addEventListener('message', ({ data, source }) => {
+  if (source && source !== window.parent) return;
+  if (data?.type !== 'lang-changed' || !['zh', 'en'].includes(data.lang)) return;
+  languageChanged = true;
+  lang = setAppLang(data.lang, false);
+  translate();
+});
+window.addEventListener('storage', event => {
+  if (event.key !== '__lc_lang') return;
+  languageChanged = true;
+  lang = getAppLang();
+  translate();
+});
+
+translate();
+api('/quick/info').then(info => {
+  catalog = info.catalog;
+  if (!languageChanged && info.language) lang = setAppLang(info.language, false);
+  translate();
+}).catch(() => {}); // Keep the default model available offline.
+api('/desktop/status').then(status => {
+  if (!historyCleared && !$('empty').hidden) handleEvent({ type: 'status', currentTask: null, ...status });
+}).catch(() => {}); // The event stream also supplies an initial snapshot.
+connect();
+resumeVoice();
+</script>
+</body>
+</html>

@@ -1,0 +1,819 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>视觉画布 · Fish AI</title>
+<link rel="icon" href="/_local/fish-icon.svg">
+<base href="/_local/">
+<script src="./common.js"></script>
+<style>
+  :root {
+    color-scheme: light;
+    --blue: #2563eb;
+    --ink: #1d293c;
+    --muted: #637187;
+    --hair: rgba(15,23,42,.08);
+    --edge: 18px;
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "PingFang SC", sans-serif;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  * { box-sizing: border-box }
+  [hidden] { display: none !important }
+  html, body, #artifactFrame, #penLayer {
+    position: fixed; inset: 0; margin: 0; width: 100vw; height: 100vh; overflow: hidden;
+  }
+  html, body, #artifactFrame { background: #FFFFFF }
+  #artifactFrame { z-index: 1; display: block; border: 0 }
+  button, select, input {
+    font: inherit; color: inherit; background: transparent; border: 0; margin: 0; padding: 0;
+  }
+  button, select { cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent }
+  button {
+    display: inline-flex; align-items: center; justify-content: center; flex: none; gap: 6px;
+    border-radius: 99px; white-space: nowrap; transition: color .16s, background .16s, transform .16s;
+  }
+  button:enabled:hover { color: var(--blue); background: #eff5ff }
+  button:enabled:active { transform: scale(.96) }
+  button:disabled { cursor: default; opacity: .36 }
+  button:focus-visible, select:focus-visible, pre:focus-visible {
+    outline: 2px solid #90b8fe; outline-offset: 2px;
+  }
+  button svg, .picker svg {
+    width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7;
+    stroke-linecap: round; stroke-linejoin: round; flex: none;
+  }
+
+  #penLayer { z-index: 10; pointer-events: none; user-select: none }
+  #ink, #notes { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
+  .ink-text, .ink-label {
+    position: absolute; left: 0; top: 0; width: max-content; max-width: calc(100vw - 12px);
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .ink-text {
+    font: 600 21px/1.3 "Bradley Hand", "Segoe Print", "Kaiti SC", KaiTi, system-ui, sans-serif;
+    -webkit-text-stroke: 3.5px white; paint-order: stroke fill; text-shadow: 0 0 3px white;
+  }
+  .ink-label {
+    background: #fffffff5; border: 1px solid #d6e4fc; box-shadow: 0 3px 12px #1c447f12;
+    border-radius: 16px; color: #1d438b; font-size: 12px; font-weight: 560; padding: 4px 11px;
+    max-width: min(320px, 100vw - 12px);
+  }
+  #penCursor, .pen-fish { position: absolute; top: 0; left: 0; pointer-events: none }
+  #penCursor {
+    width: 0; height: 0; will-change: transform; filter: drop-shadow(0 2px 3px #173f7c32);
+  }
+  #penCursor::after {
+    content: ""; position: absolute; left: -3px; top: -3px; width: 4px; height: 4px;
+    border-radius: 100%; background: var(--blue); border: 1px solid white;
+  }
+  .pen-fish { width: 36px; height: 36px; margin: -18px; overflow: hidden }
+  .pen-fish svg { width: 100%; height: auto; display: block; fill: var(--blue) }
+  .pen-fish path { stroke: white; stroke-width: 5px; paint-order: stroke fill; stroke-linejoin: round }
+  .lc-xmas-hat { display: none }
+
+  .glass {
+    display: flex; align-items: center; border-radius: 99px; border: 1px solid rgba(15,23,42,.07);
+    background: rgba(255,255,255,.82); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    box-shadow: 0 1px 4px #0f172a08;
+  }
+  .toolbar {
+    position: fixed; z-index: 20; top: max(14px, env(safe-area-inset-top)); padding: 3px; gap: 1px;
+    height: 36px; color: #526075; font-size: 12px; font-weight: 500; opacity: .78; transition: opacity .18s;
+  }
+  .toolbar:hover, .toolbar:focus-within { opacity: 1 }
+  .icon { width: 28px; height: 28px }
+  .line { width: 1px; height: 14px; background: var(--hair); margin: 0 3px; flex: none }
+  #sceneTools { left: 14px; max-width: calc(100vw - 320px) }
+  #sceneTitle {
+    color: var(--ink); font-size: 12.5px; font-weight: 560; padding: 0 8px 0 4px;
+    min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
+  }
+  #modes { display: flex; flex: none; border-radius: 99px; background: #f3f5f8; padding: 2px }
+  #modes button { height: 24px; width: 34px; color: var(--muted); font-size: 11.5px; font-weight: 560 }
+  #modes button[aria-pressed="true"] {
+    color: var(--blue); background: #fff; box-shadow: 0 1px 3px #0f172a14;
+  }
+  #stepper { display: flex; align-items: center; flex: none; font-variant-numeric: tabular-nums }
+  #stepper button { width: 22px; height: 26px }
+  #stepper svg { width: 14px; height: 14px }
+  #editTools { right: 14px }
+  .picker { display: flex; position: relative; min-width: 0; align-items: center }
+  .picker svg { position: absolute; right: 5px; pointer-events: none; width: 13px; color: var(--muted) }
+  #modelSel {
+    appearance: none; padding: 0 22px 0 10px; height: 28px; width: 128px; min-width: 0;
+    text-overflow: ellipsis; border-radius: 99px; color: #344155; font-size: 12px;
+  }
+  #modelSel:hover { background: #f7f9fb }
+  #editTools button[aria-pressed="true"] { background: #e8f2fc; color: var(--blue) }
+  #resetBtn svg { width: 18px; height: 18px }
+
+  #voiceDock {
+    position: fixed; bottom: max(18px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+    z-index: 20; width: min(380px, calc(100vw - 32px)); pointer-events: none;
+  }
+  #whisper {
+    margin: 0 auto 8px; width: fit-content; max-width: 100%; padding: 2px 10px;
+    font-size: 12.5px; line-height: 1.5; font-weight: 450; color: #55637a; text-align: center;
+    background: #ffffffed; border-radius: 12px;
+    overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+    overflow-wrap: anywhere; opacity: 0; transition: opacity .4s ease;
+  }
+  #whisper.visible { opacity: 1; transition-duration: .16s }
+  #whisper.error { color: #ae3c38 }
+  #composer {
+    pointer-events: auto; gap: 6px; height: 40px; padding: 3px 4px;
+    box-shadow: 0 1px 6px #0f172a0a;
+  }
+  #composer:focus-within { border-color: #2563eb3a }
+  #promptInput {
+    flex: 1; width: 0; min-width: 0; padding: 0 4px; height: 30px; color: var(--ink);
+    outline: none; font-size: 13.5px; caret-color: var(--blue);
+  }
+  #promptInput::placeholder { color: #94a3b8 }
+  #micBtn, #sendBtn { width: 30px; height: 30px; color: white; background: var(--blue) }
+  #micBtn { position: relative; width: 32px; height: 32px }
+  #micBtn.off { color: #475569; background: #f1f5f9 }
+  #micBtn.off:hover { color: var(--blue); background: #e8f1ff }
+  #micBtn:not(.off):hover, #sendBtn:enabled:hover { background: #1d4ed8 }
+  #micBtn::after {
+    content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 1.5px solid transparent;
+  }
+  #micBtn.listening::after { border-color: #7baafb; animation: breathe 2.8s ease-in-out infinite }
+  #micBtn.speaking::after { border-color: #73a5fc; animation: pulse 1s ease-out infinite }
+  #micBtn.speaking svg, #micBtn.transcribing svg { display: none }
+  #micBtn.speaking::before {
+    content: ""; width: 3px; height: 16px; border-radius: 3px; background: white;
+    box-shadow: -5px 0 0 -1px, 5px 0 0 -1px; animation: wave .36s ease-in-out infinite alternate;
+  }
+  #micBtn.transcribing::after {
+    inset: 8px; border: 2px solid #ffffff70; border-top-color: white; animation: spin .85s linear infinite;
+  }
+  #stopBtn { width: 29px; height: 29px; color: #243044; background: #eef2f7 }
+  #stopBtn::after { content: ""; width: 10px; height: 10px; background: currentColor; border-radius: 2px }
+  #sendBtn:disabled { color: #8895a9; background: #f1f4f8; opacity: 1 }
+  #sendBtn svg { stroke-width: 2 }
+  @keyframes breathe { 0%, 100% { opacity: .35 } 50% { opacity: .88; transform: scale(1.07) } }
+  @keyframes pulse { from { opacity: 1 } to { transform: scale(1.25); opacity: 0 } }
+  @keyframes wave { from { transform: scaleY(.46) } to { transform: scaleY(1.15) } }
+  @keyframes spin { to { transform: rotate(1turn) } }
+
+  #codeDrawer {
+    position: fixed; margin: 0 0 0 auto; padding: 0; border: 0; border-left: 1px solid var(--hair);
+    width: min(650px, 100vw); height: 100%; max-width: 100%; max-height: 100%;
+    color: var(--ink); background: white; box-shadow: -10px 0 50px #1226490d;
+  }
+  #codeDrawer[open] { display: flex; flex-direction: column; animation: slide .22s ease-out }
+  #codeDrawer::backdrop { background: #172c4e0a }
+  @keyframes slide { from { transform: translateX(100%) } }
+  #codeDrawer header {
+    display: flex; align-items: center; gap: 6px; padding: 14px; border-bottom: 1px solid var(--hair);
+  }
+  #codeTitle { font-size: 14px; font-weight: 600; margin: 0 auto 0 4px }
+  #codeDrawer header button { height: 32px; padding: 0 10px; font-size: 12px; background: #f3f6fa }
+  #codeDrawer header svg { width: 16px }
+  #codeDrawer #closeCode { background: transparent; padding: 0 }
+  #source {
+    flex: 1; margin: 0; overflow: auto; padding: 20px; tab-size: 2;
+    font: 12.5px/1.72 ui-monospace, "SFMono-Regular", Consolas, monospace; color: #294264;
+  }
+  #emptyCode { margin: auto; color: var(--muted) }
+  @media (max-width: 790px) {
+    :root { --edge: 12px }
+    #sceneTools { max-width: calc(100vw - 304px) }
+    #modelSel { width: 116px }
+    .toolbar { gap: 0 }
+    .line { margin: 0 3px }
+    .starters { gap: 9px }
+  }
+  @media (max-width: 655px) {
+    #sceneTools { max-width: calc(100vw - 2 * var(--edge)) }
+    #editTools { top: calc(max(var(--edge), env(safe-area-inset-top)) + 48px); max-width: calc(100vw - 2 * var(--edge)) }
+    #modelSel { width: 142px }
+    #welcomeOverlay { padding: 105px 12px 86px }
+    h1 { font-size: 20px }
+    :lang(en) h1 span { display: block; font-size: 16px; margin-top: 2px }
+    .starters { margin-top: 22px; flex-direction: column; align-items: center }
+    .starters button { height: 36px }
+    #voiceDock { bottom: max(14px, env(safe-area-inset-bottom)) }
+    #codeDrawer header { padding: 8px; gap: 4px }
+    #codeDrawer header button { padding: 0 7px }
+  }
+  @media (max-height: 530px) {
+    #welcomeOverlay { padding: 100px 10px 76px; overflow: auto; align-items: safe center }
+    .mark { height: 40px; margin-bottom: 4px }
+    .starters { flex-direction: row; margin-top: 12px }
+    .starters button { height: 32px; font-size: 12px; padding: 0 10px }
+    #voiceDock { bottom: 12px }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important }
+  }
+</style>
+</head>
+<body>
+<iframe id="artifactFrame" title="视觉画布" sandbox="allow-scripts"></iframe>
+<div id="penLayer">
+  <svg id="ink" aria-hidden="true"></svg>
+  <div id="notes"></div>
+  <div id="penCursor" hidden aria-hidden="true"></div>
+</div>
+<nav id="sceneTools" class="glass toolbar">
+  <button class="icon" id="backBtn"><svg viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+  <i class="line"></i>
+  <strong id="sceneTitle">画布</strong>
+  <div id="modes">
+    <button data-mode="2d" aria-pressed="true">2D</button>
+    <button data-mode="3d" aria-pressed="false">3D</button>
+  </div>
+  <div id="stepper" hidden>
+    <i class="line"></i>
+    <button id="prevBtn"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg></button>
+    <span id="versionLabel"></span>
+    <button id="nextBtn"><svg viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg></button>
+  </div>
+</nav>
+<div id="editTools" class="glass toolbar" role="group">
+  <div class="picker">
+    <select id="modelSel"><option value="gpt-6.1-terra">GPT 6.1 Terra</option></select>
+    <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+  </div>
+  <i class="line"></i>
+  <button class="icon" id="userDrawBtn" aria-pressed="false">
+    <svg viewBox="0 0 24 24"><path d="m4 15.5 12-12a2.1 2.1 0 0 1 3 0L20.5 5a2.1 2.1 0 0 1 0 3l-12 12L3 21zM14 5.5l4.5 4.5"/></svg>
+  </button>
+  <button class="icon" id="clearMarksBtn">
+    <svg viewBox="0 0 24 24"><path d="M8.5 19.5 3 14a2 2 0 0 1 0-3L11 3a2 2 0 0 1 3 0l6 6a2 2 0 0 1 0 3l-7.5 7.5H8.5Zm-2-12 9 9m-4 3H22"/></svg>
+  </button>
+  <button class="icon" id="codeBtn" aria-haspopup="dialog" aria-controls="codeDrawer" aria-expanded="false">
+    <svg viewBox="0 0 24 24"><path d="m6 7-5 5 5 5m12-10 5 5-5 5M14 4l-4 16"/></svg>
+  </button>
+  <i class="line"></i>
+  <button class="icon" id="resetBtn"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg></button>
+</div>
+<div id="voiceDock">
+  <div id="whisper" role="status" aria-live="polite" aria-atomic="true"></div>
+  <form class="glass" id="composer">
+    <button type="button" class="off" id="micBtn" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-3 0h6"/></svg>
+    </button>
+    <button type="button" id="stopBtn" hidden></button>
+    <input type="text" id="promptInput" autocomplete="off" placeholder="点击麦克风说话，或输入…" enterkeyhint="send">
+    <button type="submit" id="sendBtn" disabled><svg viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button>
+  </form>
+</div>
+<dialog id="codeDrawer" aria-labelledby="codeTitle">
+  <header>
+    <h2 id="codeTitle">HTML</h2>
+    <button id="copyBtn"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h1"/></svg><span>复制</span></button>
+    <button id="downloadBtn"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span>下载 HTML</span></button>
+    <button id="closeCode" class="icon"><svg viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></svg></button>
+  </header>
+  <pre id="source" tabindex="0" hidden></pre>
+  <p id="emptyCode"></p>
+</dialog>
+<script type="module">
+import { CanvasPenOverlay } from './canvas-pen.js';
+import { createLiveVoiceController, isStopCommand } from './voice-vad.js';
+
+const $ = id => document.getElementById(id);
+const frame = $('artifactFrame'), input = $('promptInput'), model = $('modelSel');
+const mic = $('micBtn'), drawer = $('codeDrawer'), whisper = $('whisper');
+const pen = new CanvasPenOverlay({
+  container: $('penLayer'), svg: $('ink'), notesEl: $('notes'), cursorEl: $('penCursor'),
+});
+const sessionKey = '__lc_visual_canvas_sid';
+const sessions = '/canvas/sessions';
+const sessionPath = id => sessions + '/' + encodeURIComponent(id);
+const tr = (zh, en) => lang === 'en' ? en : zh;
+let lang = getAppLang(), voiceState = 'off', voiceEnabled = false;
+let session = { mode: '2d', html: '', versions: [], activeVersion: 0, sceneMap: [], lastInteraction: null };
+let userSketch = null, drawing = false, running = false, switching = false;
+let opening, stream, reconnectTimer, pageHidden = false;
+let pendingScripts = [], frameReady = false, scriptId = 0;
+let inkController = new AbortController(), inkQueue = Promise.resolve();
+let whisperTimer, progressTimer, copyTimer;
+let commandId = 0, stopping, modeChange = Promise.resolve();
+
+function label(el, text) {
+  el.title = text;
+  el.setAttribute('aria-label', text);
+}
+
+function renderMic() {
+  const state = {
+    off: tr('点击开启语音', 'Click to start voice'),
+    listening: tr('语音已开启 · 点击关闭（或说「停」）', 'Listening · click to mute (or say “stop”)'),
+    speaking: tr('正在听你说话…', 'Hearing you…'),
+    transcribing: tr('正在识别语音…', 'Transcribing…'),
+  }[voiceState];
+  label(mic, state);
+  mic.className = voiceState;
+  mic.setAttribute('aria-pressed', String(voiceState !== 'off'));
+  mic.setAttribute('aria-busy', String(voiceState === 'transcribing'));
+}
+
+function translate() {
+  document.documentElement.lang = lang === 'en' ? 'en' : 'zh-CN';
+  const labels = {
+    sceneTools: tr('画布导航', 'Canvas navigation'), editTools: tr('画布工具', 'Canvas tools'),
+    backBtn: tr('返回', 'Back'), modelSel: tr('选择模型', 'Select model'),
+    userDrawBtn: tr('画笔圈选或点选', 'Sketch or point'), clearMarksBtn: tr('清除所有笔迹', 'Clear all pen marks'),
+    codeBtn: tr('查看 HTML 源码', 'View HTML source'), resetBtn: tr('新建纯白画布', 'New white canvas'),
+    prevBtn: tr('上一版本', 'Previous version'), nextBtn: tr('下一版本', 'Next version'),
+    stopBtn: tr('停止', 'Stop'), sendBtn: tr('发送指令', 'Send command'), closeCode: tr('关闭源码', 'Close source'),
+  };
+  for (const [id, text] of Object.entries(labels)) label($(id), text);
+  for (const button of $('modes').children) label(button, tr('切换到 ', 'Switch to ') + button.textContent);
+  input.placeholder = tr('点击麦克风说话，或输入…', 'Click mic to speak, or type…');
+  input.setAttribute('aria-label', input.placeholder);
+  $('copyBtn').lastElementChild.textContent = tr('复制', 'Copy');
+  $('downloadBtn').lastElementChild.textContent = tr('下载 HTML', 'Download HTML');
+  $('emptyCode').textContent = tr('生成画布后，HTML 源码会显示在这里。', 'HTML will appear here when you create a visual.');
+  renderMic();
+  controls();
+}
+
+function say(text = '', duration = 3000, error = false) {
+  clearTimeout(whisperTimer);
+  clearTimeout(progressTimer);
+  whisperTimer = progressTimer = null;
+  if (whisper.textContent !== text) whisper.textContent = text;
+  whisper.classList.toggle('error', error);
+  whisper.classList.toggle('visible', Boolean(text));
+  if (text && duration) whisperTimer = setTimeout(() => whisper.classList.remove('visible'), duration);
+}
+
+function report(error) {
+  say(error?.message || String(error || tr('画布连接失败，请重试', 'Canvas unavailable. Please try again.')), 5200, true);
+}
+
+function progress(tool) {
+  return tool === 'update_artifact' || (!tool && session.html)
+    ? tr('正在实时更新…', 'Updating the canvas…')
+    : tr('正在构建视觉画布…', 'Building the visual…');
+}
+
+function welcome() {}
+
+function controls() {
+  const title = (session.html && session.title) || tr('画布', 'Canvas');
+  $('sceneTitle').textContent = $('sceneTitle').title = frame.title = title;
+  document.title = title + ' · Fish AI';
+  for (const button of $('modes').children) {
+    button.setAttribute('aria-pressed', String(button.dataset.mode === session.mode));
+    button.disabled = switching;
+  }
+  const index = session.versions.findIndex(v => v.version === session.activeVersion);
+  $('stepper').hidden = session.versions.length <= 1;
+  $('versionLabel').textContent = `v${index + 1}/${session.versions.length}`;
+  $('prevBtn').disabled = switching || index <= 0;
+  $('nextBtn').disabled = switching || index < 0 || index >= session.versions.length - 1;
+  $('userDrawBtn').setAttribute('aria-pressed', String(drawing));
+  $('resetBtn').disabled = switching;
+  $('stopBtn').hidden = !running;
+  $('sendBtn').disabled = switching || !input.value.trim();
+  $('copyBtn').disabled = $('downloadBtn').disabled = !session.html;
+  $('emptyCode').hidden = Boolean(session.html);
+  $('source').hidden = !session.html;
+  welcome();
+}
+
+function setDrawing(enabled) {
+  drawing = enabled;
+  pen.setUserDrawEnabled(enabled, sketch => {
+    userSketch = sketch;
+    say(tr('已选中区域，直接说出或输入指令', 'Selection ready. Speak or type a command.'));
+  });
+  controls();
+}
+
+function interruptInk(clear = false) {
+  inkController.abort();
+  inkController = new AbortController();
+  inkQueue = Promise.resolve();
+  if (clear) {
+    userSketch = null;
+    pen.clearMarks();
+  } else pen.hideCursor();
+}
+
+function annotate({ actions = [], clearBefore = false }, animate = true) {
+  if (clearBefore || actions[0]?.type === 'clear') interruptInk(true);
+  if (actions.some(a => a.type === 'clear')) userSketch = null;
+  const { signal } = inkController;
+  inkQueue = inkQueue.then(() => pen.playActions(actions, { signal, animate })).catch(report);
+}
+
+// Keep transient scripts in order, even when the server sends an update
+// immediately after a new srcdoc and the iframe's listener is not installed yet.
+function flushScripts() {
+  if (!frameReady || !session.html) return;
+  for (const message of pendingScripts) frame.contentWindow.postMessage(message, '*');
+  pendingScripts = [];
+}
+
+frame.addEventListener('load', () => {
+  frameReady = true;
+  flushScripts();
+});
+
+function renderArtifact(data) {
+  interruptInk(true);
+  pendingScripts = [];
+  frameReady = false;
+  session.html = data.html || '';
+  session.title = data.title || '';
+  session.mode = data.mode || session.mode;
+  session.sceneMap = data.sceneMap || [];
+  session.lastInteraction = data.lastInteraction || null;
+  frame.srcdoc = session.html ? data.wrappedHtml || session.html : '';
+  if (drawer.open) $('source').textContent = session.html;
+  controls();
+}
+
+function restore(data) {
+  session = { ...data, versions: (data.versions || []).map(v => typeof v === 'number' ? { version: v } : v) };
+  if ('activeJob' in data) running = Boolean(data.activeJob);
+  renderArtifact(data);
+  if (data.annotations?.length) annotate({ actions: data.annotations }, false);
+}
+
+function handleEvent(event) {
+  switch (event.type) {
+    case 'status':
+      if (event.status === 'idle') {
+        if (running) say();
+        running = false;
+      } else {
+        running = true;
+        if (!progressTimer || event.message) say(event.message || progress(event.tool), 0);
+      }
+      controls();
+      break;
+    case 'artifact_progress':
+      running = true;
+      $('stopBtn').hidden = false;
+      if (!progressTimer) say(progress(event.tool), 0);
+      break;
+    case 'artifact_render':
+      if (!session.versions.some(v => v.version === event.version)) session.versions.push({ version: event.version });
+      session.activeVersion = event.version;
+      renderArtifact(event);
+      if (event.summary) say(event.summary);
+      break;
+    case 'artifact_live_script':
+      pendingScripts.push({ type: 'fish-live-script', id: event.id ?? ++scriptId, code: event.code });
+      flushScripts();
+      say(event.summary || tr('正在实时更新…', 'Updating the canvas…'));
+      break;
+    case 'annotate':
+      if (event.actions?.some(a => a.type !== 'clear')) say(tr('正在画笔标注…', 'Annotating…'));
+      else say();
+      annotate(event);
+      break;
+    case 'caption':
+      if (event.text) say(event.text, 4200);
+      break;
+    case 'done':
+      running = false;
+      if (event.title) session.title = event.title;
+      if (event.mode) session.mode = event.mode;
+      if (event.version != null) session.activeVersion = event.version;
+      if (!whisperTimer) say();
+      controls();
+      break;
+    case 'stopped':
+    case 'error':
+      running = false;
+      interruptInk();
+      if (event.type === 'error') report(event.error || event.message);
+      else say(tr('已停止', 'Stopped'), 1400);
+      controls();
+      break;
+  }
+}
+
+async function post(action, body = {}) {
+  const result = await api(sessionPath(session.id) + '/' + action, { method: 'POST', body });
+  if (result.ok === false) throw new Error(result.error);
+  return result;
+}
+
+function disconnect() {
+  clearTimeout(reconnectTimer);
+  stream?.close();
+  stream = null;
+}
+
+function connect(recover = false) {
+  disconnect();
+  if (pageHidden || !session.id) return;
+  const source = stream = new EventSource('/_local/api' + sessionPath(session.id) + '/events');
+  source.onopen = async () => {
+    if (!recover || source !== stream) return;
+    // The stream carries deltas. Recover changes made during a disconnection.
+    try {
+      const { session: snapshot } = await api(sessionPath(session.id));
+      if (source === stream && recover && snapshot) restore(snapshot);
+    } catch (error) { if (source === stream) report(error); }
+  };
+  source.onmessage = ({ data }) => {
+    if (source !== stream) return;
+    let event;
+    try { event = JSON.parse(data); } catch { return; }
+    if (!event?.type) return;
+    if (event.type !== 'status') recover = false;
+    handleEvent(event);
+  };
+  source.onerror = () => {
+    if (source !== stream) return;
+    disconnect();
+    reconnectTimer = setTimeout(() => connect(true), 2000);
+  };
+}
+
+async function openSession() {
+  let savedId, snapshot;
+  try { savedId = localStorage.getItem(sessionKey); } catch {}
+  if (savedId) {
+    // common.js throws away HTTP status. Only a missing session warrants a new one.
+    const response = await fetch('/_local/api' + sessionPath(savedId), { headers: { 'x-local-app': '1' } });
+    if (response.status !== 404) {
+      const result = await response.json();
+      snapshot = result.session;
+      if (!response.ok || !snapshot) throw new Error(result.error || response.statusText);
+    }
+  }
+  if (!snapshot) ({ session: snapshot } = await api(sessions, { method: 'POST', body: {} }));
+  if (!snapshot?.id) throw new Error(tr('无法打开画布', 'Could not open the canvas'));
+  try { localStorage.setItem(sessionKey, snapshot.id); } catch {}
+  restore(snapshot);
+  connect();
+}
+
+function ready() {
+  if (session.id) return Promise.resolve();
+  return opening ||= openSession().finally(() => { opening = null; });
+}
+
+async function loadModels() {
+  const catalog = await api('/models');
+  const models = (catalog.models || []).map(m => typeof m === 'string' ? { id: m } : m)
+    .filter(m => m?.id && !m.hiddenByTest);
+  if (!models.length) return;
+  model.replaceChildren(...models.map(m => new Option(m.name || m.id, m.id)));
+  model.value = (models.find(m => m.id === 'gpt-6.1-terra') ||
+    models.find(m => m.category === 'gpt' || /^gpt-/i.test(m.id)) || models[0]).id;
+}
+
+function changeMode(mode) {
+  // Serialize mode changes so a quick toggle followed by Enter uses the last selection.
+  const change = modeChange.then(async () => {
+    await ready();
+    if (session.mode === mode) return;
+    await post('mode', { mode });
+    session.mode = mode;
+    controls();
+  });
+  modeChange = change.catch(() => {});
+  return change;
+}
+
+async function stopCurrent() {
+  interruptInk();
+  if (stopping) return stopping;
+  if (!running) return;
+  stopping = post('stop').then(() => {
+    running = false;
+    controls();
+  }).finally(() => { stopping = null; });
+  return stopping;
+}
+
+function stop() {
+  ++commandId;
+  stopCurrent().then(() => say(tr('已停止', 'Stopped'), 1400)).catch(report);
+}
+
+async function submit(text, { mode, typed = false } = {}) {
+  text = text.trim();
+  if (!text || switching) return;
+  if (isStopCommand(text)) return stop();
+  const token = ++commandId;
+  try {
+    await ready();
+    if (token !== commandId) return;
+    await stopCurrent();
+    if (mode) await changeMode(mode);
+    else await modeChange;
+    if (token !== commandId) return;
+    const { sceneMap, lastInteraction } = session;
+    const sketch = userSketch;
+    if (drawing) setDrawing(false);
+    running = true;
+    controls();
+    say(text, 0);
+    progressTimer = setTimeout(() => {
+      progressTimer = null;
+      if (running) say(progress(), 0);
+    }, 1050);
+    await post('turn', { text, model: model.value, mode: session.mode, sceneMap, userSketch: sketch, lastInteraction });
+    if (userSketch === sketch) userSketch = null;
+  } catch (error) {
+    if (token !== commandId) return;
+    running = false;
+    if (typed && !input.value) input.value = text;
+    controls();
+    report(error);
+  }
+}
+
+async function navigate(action, body = {}) {
+  if (switching) return;
+  const token = ++commandId;
+  switching = true;
+  controls();
+  try {
+    await ready();
+    await stopCurrent();
+    await modeChange;
+    if (token !== commandId) return;
+    const result = await post(action, body);
+    let snapshot = result.session;
+    if (!snapshot && action === 'version' && result.html) {
+      snapshot = { ...session, ...result, activeVersion: body.version, annotations: [], sceneMap: [], lastInteraction: null, activeJob: null };
+    }
+    if (!snapshot) ({ session: snapshot } = await api(sessionPath(session.id)));
+    if (!snapshot) throw new Error(tr('无法恢复画布', 'Could not restore the canvas'));
+    setDrawing(false);
+    restore(snapshot);
+    say();
+    if (action === 'reset') {
+      input.value = '';
+      if (session.mode !== '2d') await changeMode('2d');
+    }
+  } catch (error) { report(error); }
+  finally { switching = false; controls(); }
+}
+
+function step(delta) {
+  const i = session.versions.findIndex(v => v.version === session.activeVersion);
+  const next = session.versions[i + delta];
+  if (next) navigate('version', { version: next.version });
+}
+
+window.addEventListener('message', ({ data, source }) => {
+  if (source === parent && data?.type === 'lang-changed' && ['en', 'zh'].includes(data.lang)) {
+    lang = setAppLang(data.lang, false);
+    translate();
+    return;
+  }
+  // A sandboxed srcdoc has an opaque origin. Only trust the current frame's window.
+  if (source !== frame.contentWindow || !session.html || !data) return;
+  if (data.type === 'fish-scene-map' && Array.isArray(data.nodes)) {
+    const nodes = data.nodes.slice(0, 40).filter(n => typeof n?.id === 'string')
+      .map(({ id, label, x, y, w, h }) => ({ id, label, x, y, w, h }));
+    session.sceneMap = nodes;
+    post('scene-map', { nodes }).catch(report);
+  } else if (data.type === 'fish-user-interaction' && typeof data.nodeId === 'string') {
+    const { nodeId, label, x, y } = data;
+    session.lastInteraction = { nodeId, label, x, y };
+    post('interaction', session.lastInteraction).catch(report);
+  } else if (data.type === 'fish-live-result' && data.ok === false) {
+    say(tr('实时更新未能应用', 'Could not apply the live update'), 3600, true);
+  }
+});
+
+window.addEventListener('storage', event => {
+  if (event.key !== '__lc_lang') return;
+  lang = getAppLang();
+  translate();
+});
+
+const liveVoice = createLiveVoiceController({
+  onState(state) { voiceState = state; renderMic(); },
+  isAgentRunning: () => running,
+  // Raw VAD energy may be a cough. Only verified speech can interrupt a turn.
+  onUtterance({ text, isStop }) {
+    if (pageHidden || document.hidden || !voiceEnabled) return;
+    return isStop ? stop() : submit(text);
+  },
+  onError(error, phase) {
+    if (phase === 'transcribe') say(tr('识别失败，请再说一次', 'Could not transcribe. Please speak again.'), 3500, true);
+    else say(tr('麦克风不可用，请检查设备和权限', 'Check your microphone and its permissions.'), 3500, true);
+  },
+});
+
+function stopVoice() {
+  voiceEnabled = false;
+  liveVoice.stop();
+}
+
+mic.onclick = () => {
+  if (voiceState === 'off') {
+    voiceEnabled = true;
+    liveVoice.start();
+  } else {
+    stopVoice();
+  }
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopVoice(); });
+window.addEventListener('pagehide', () => {
+  pageHidden = true;
+  stopVoice();
+  interruptInk();
+  disconnect();
+});
+window.addEventListener('pageshow', event => {
+  pageHidden = false;
+  if (event.persisted) connect(true);
+});
+
+$('backBtn').onclick = () => {
+  voiceEnabled = false;
+  liveVoice.stop();
+  closeOverlay();
+};
+for (const button of $('modes').children) {
+  button.onclick = () => changeMode(button.dataset.mode).catch(report);
+}
+$('prevBtn').onclick = () => step(-1);
+$('nextBtn').onclick = () => step(1);
+$('userDrawBtn').onclick = () => setDrawing(!drawing);
+$('clearMarksBtn').onclick = () => {
+  interruptInk(true);
+  welcome();
+  ready().then(() => post('clear-marks')).catch(report);
+};
+$('resetBtn').onclick = () => navigate('reset');
+$('stopBtn').onclick = stop;
+input.addEventListener('input', () => { $('sendBtn').disabled = switching || !input.value.trim(); });
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) e.preventDefault();
+});
+$('composer').onsubmit = event => {
+  event.preventDefault();
+  if (switching || !input.value.trim()) return;
+  const text = input.value;
+  input.value = '';
+  $('sendBtn').disabled = true;
+  submit(text, { typed: true });
+};
+
+$('codeBtn').onclick = () => {
+  if (drawer.open) return drawer.close();
+  $('source').textContent = session.html;
+  drawer.showModal();
+  $('codeBtn').setAttribute('aria-expanded', 'true');
+};
+$('closeCode').onclick = () => drawer.close();
+drawer.onclose = () => {
+  $('codeBtn').setAttribute('aria-expanded', 'false');
+  $('source').textContent = '';
+};
+drawer.addEventListener('click', event => {
+  if (event.target === drawer && event.clientX < drawer.getBoundingClientRect().left) drawer.close();
+});
+$('copyBtn').onclick = async () => {
+  const text = $('copyBtn').lastElementChild;
+  try {
+    await navigator.clipboard.writeText(session.html);
+    text.textContent = tr('已复制', 'Copied');
+  } catch {
+    const range = document.createRange();
+    range.selectNodeContents($('source'));
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    text.textContent = tr('请手动复制', 'Copy selection');
+  }
+  clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => { text.textContent = tr('复制', 'Copy'); }, 1800);
+};
+$('downloadBtn').onclick = () => {
+  const url = URL.createObjectURL(new Blob([session.html], { type: 'text/html;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = (session.title || 'Fish Canvas').replace(/[\\/:*?"<>|]/g, '-') + '.html';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
+// common.js handles Escape for the outer app. Close the innermost control first.
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || event.isComposing) return;
+  if (drawer.open) drawer.close();
+  else if (drawing) setDrawing(false);
+  else if (running) stop();
+  else return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}, true);
+
+translate();
+loadModels().catch(() => {}); // The default option stays available if discovery is offline.
+ready().catch(report);
+</script>
+</body>
+</html>
